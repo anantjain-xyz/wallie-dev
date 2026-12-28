@@ -13,6 +13,7 @@ import {
   parseBotMemoryNotice,
   parseBotNotice,
   parseBotSessionEventNotice,
+  parseBotSessionStart,
   parseBotToolStep,
 } from "@/lib/bots/message-payload";
 import {
@@ -101,6 +102,8 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
         if (event) return { ...base, view: "session_event", event };
         const memory = parseBotMemoryNotice(row.payload);
         if (memory) return { ...base, view: "memory", memory };
+        const start = parseBotSessionStart(row.payload);
+        if (start) return { ...base, view: "session_started", start };
       }
       return { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
     }

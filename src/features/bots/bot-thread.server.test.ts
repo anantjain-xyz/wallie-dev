@@ -228,6 +228,34 @@ describe("bot thread serialization", () => {
       ),
     ).toMatchObject({ view: "notice", text: "Saved" });
   });
+
+  it("reads a started session from the system only, with nothing to confirm", () => {
+    const payload = {
+      code: "session_started",
+      step: 0,
+      session: {
+        id: "b0730000-0000-4000-8000-000000000041",
+        number: 41,
+        title: "CSV export",
+        path: "/w/acme/sessions/41",
+      },
+      factory: { slug: "platform", name: "Platform" },
+      input: { title: null, prompt: "Add a CSV export." },
+    };
+    expect(
+      serializeBotMessage(row({ author: "system", kind: "notice", body_md: "Started.", payload })),
+    ).toMatchObject({
+      view: "session_started",
+      start: {
+        session: { number: 41 },
+        factory: { name: "Platform" },
+        prompt: "Add a CSV export.",
+      },
+    });
+    expect(serializeBotMessage(row({ author: "bot", kind: "notice", payload }))).toMatchObject({
+      view: "notice",
+    });
+  });
 });
 
 type Call = [string, ...unknown[]];

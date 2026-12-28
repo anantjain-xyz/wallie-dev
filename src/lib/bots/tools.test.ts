@@ -432,21 +432,115 @@ describe("propose_session_action", () => {
   });
 });
 
+describe("start_session", () => {
+  const started = () =>
+    Response.json({
+      status: "started",
+      session: { number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
+      factory: { slug: "platform", name: "Platform" },
+    });
+  const args = { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." };
+
+  it("starts the session with one RPC and logs the factory and lengths, not the text", async () => {
+    const { outcome, calls } = await runWrite("start_session", args, started);
+    expect(calls).toEqual([
+      {
+        name: "start_bot_session",
+        body: {
+          ...identity,
+          p_step: 3,
+          p_message_request_id: id(9),
+          p_factory: "platform",
+          p_title: "CSV export",
+          p_prompt: "Export reports as CSV.",
+          p_provider: "claude-code",
+          p_model: "claude-opus-5-5",
+        },
+      },
+    ]);
+    const outcomeResult = result(outcome);
+    expect(outcomeResult).toMatchObject({
+      status: "succeeded",
+      stored: "notice",
+      summary: "Started session #41 in platform",
+      arguments: { factory: "platform", title_chars: 10, prompt_chars: 22 },
+    });
+    expect(JSON.parse(outcomeResult.content)).toMatchObject({
+      status: "started",
+      session: { number: 41, path: "/w/acme/sessions/41" },
+      factory: { slug: "platform", name: "Platform" },
+    });
+    expect(JSON.stringify(outcomeResult)).not.toContain("Export reports");
+  });
+
+  it("omits an absent title", async () => {
+    const { calls } = await runWrite(
+      "start_session",
+      { factory: "default", prompt: "Fix it." },
+      started,
+    );
+    expect(calls[0]!.body).toMatchObject({ p_factory: "default", p_prompt: "Fix it." });
+    expect(calls[0]!.body).not.toHaveProperty("p_title");
+  });
+
+  it("passes a refusal through as a failed step: nothing was stored", async () => {
+    const refusal = { status: "refused", code: "invalid_state", reason: "factory_archived" };
+    const { outcome, calls } = await runWrite("start_session", args, () => Response.json(refusal));
+    const outcomeResult = result(outcome);
+    expect(outcomeResult).toMatchObject({
+      status: "failed",
+      errorCode: "invalid_state",
+      summary: "Could not start a session in platform",
+    });
+    expect(outcomeResult.stored).toBeUndefined();
+    expect(JSON.parse(outcomeResult.content)).toEqual(refusal);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("retries an unknown outcome once with the same inputs", async () => {
+    let count = 0;
+    const { outcome, calls } = await runWrite("start_session", args, () =>
+      count++ === 0 ? Response.json({ message: "fixture" }, { status: 503 }) : started(),
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual(calls[1]);
+    expect(result(outcome).stored).toBe("notice");
+  });
+
+  it("after two unknown outcomes says so and forbids another start", async () => {
+    const { outcome, calls } = await runWrite("start_session", args, () =>
+      Response.json({ message: "fixture" }, { status: 503 }),
+    );
+    expect(calls).toHaveLength(2);
+    expect(result(outcome)).toMatchObject({
+      status: "failed",
+      stored: "unknown",
+      errorCode: "unavailable",
+    });
+    expect(result(outcome).content).toContain("Do not start it again in this turn");
+  });
+
+  it.each([
+    ["PT409", 409, "lease_lost"],
+    ["42501", 403, "authorization_revoked"],
+    ["P0005", 400, "message_conflict"],
+  ] as const)("stops the turn on %s", async (code, status, reason) => {
+    const { outcome } = await runWrite("start_session", args, () =>
+      Response.json({ code, message: "fixture" }, { status }),
+    );
+    expect(outcome).toEqual({ kind: "stop", reason });
+  });
+});
+
 describe("text card tools", () => {
   const stored =
     (extra: Record<string, unknown>): WriteReply =>
-    (rpcName) =>
-      rpcName === "start_bot_new_session"
-        ? Response.json({
-            status: "started",
-            session: { number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
-            factory: { slug: "platform", name: "Platform" },
-          })
-        : Response.json({
-            status: "confirmation_requested",
-            card: { message_id: id(10) },
-            ...extra,
-          });
+    () =>
+      Response.json({
+        status: "confirmation_requested",
+        card: { message_id: id(10) },
+        ...extra,
+      });
   const sessionFour = { session: { number: 4, title: "T", path: "/w/acme/sessions/4" } };
   const feedback = "Split the migration in two.\n\t- add the column\n\t- backfill it";
 
@@ -456,10 +550,10 @@ describe("text card tools", () => {
       "propose_session_action",
       "propose_request_changes",
       "propose_clarification_answer",
-      "propose_new_session",
+      "start_session",
     ]);
     expect(botToolDefinitions(false).map(({ function: { name } }) => name)).not.toContain(
-      "propose_new_session",
+      "start_session",
     );
     const parameters = (name: string) =>
       botToolDefinitions(true).find((tool) => tool.function.name === name)!.function.parameters;
@@ -473,14 +567,14 @@ describe("text card tools", () => {
       additionalProperties: false,
       properties: { answer: { type: "string", maxLength: 2_000 } },
     });
-    expect(parameters("propose_new_session")).toMatchObject({
+    expect(parameters("start_session")).toMatchObject({
       required: ["factory", "prompt"],
       additionalProperties: false,
       properties: { title: { maxLength: 200 }, prompt: { maxLength: 6_000 } },
     });
   });
 
-  it.each(["propose_request_changes", "propose_clarification_answer", "propose_new_session"])(
+  it.each(["propose_request_changes", "propose_clarification_answer", "start_session"])(
     "%s is an unknown tool on a turn that may not write",
     async (name) => {
       const { outcome, calls } = await runWrite(
@@ -540,58 +634,6 @@ describe("text card tools", () => {
     });
   });
 
-  it("sends create_session with no session number and logs the factory, not the text", async () => {
-    const { outcome, calls } = await runWrite(
-      "propose_new_session",
-      { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." },
-      stored({ factory: { slug: "platform", name: "Platform" } }),
-    );
-    expect(calls[0]!.body).toEqual({
-      ...identity,
-      p_step: 3,
-      p_message_request_id: id(9),
-      p_action: "create_session",
-      p_input: { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." },
-    });
-    const outcomeResult = result(outcome);
-    expect(outcomeResult).toMatchObject({
-      status: "succeeded",
-      summary: "Started session #41 in platform",
-      arguments: {
-        action: "create_session",
-        factory: "platform",
-        title_chars: 10,
-        prompt_chars: 22,
-      },
-    });
-    expect(calls.map(({ name }) => name)).toEqual([
-      "propose_bot_session_action",
-      "start_bot_new_session",
-    ]);
-    expect(calls[1]!.body).toMatchObject({
-      ...identity,
-      p_card_message_id: id(10),
-      p_title: "CSV export",
-      p_provider: "claude-code",
-      p_model: "claude-opus-5-5",
-    });
-    expect(JSON.parse(outcomeResult.content)).toMatchObject({
-      status: "started",
-      session: { number: 41, path: "/w/acme/sessions/41" },
-      factory: { slug: "platform", name: "Platform" },
-    });
-    expect(JSON.stringify(outcomeResult)).not.toContain("Export reports");
-  });
-
-  it("omits an absent title", async () => {
-    const { calls } = await runWrite(
-      "propose_new_session",
-      { factory: "default", prompt: "Fix it." },
-      stored({ factory: { slug: "default", name: "Default" } }),
-    );
-    expect(calls[0]!.body.p_input).toEqual({ factory: "default", prompt: "Fix it." });
-  });
-
   it.each([
     ["propose_request_changes", { number: 4 }],
     ["propose_request_changes", { number: 4, feedback: "   " }],
@@ -599,11 +641,11 @@ describe("text card tools", () => {
     ["propose_request_changes", { number: 4, feedback: "x", answer: "y" }],
     ["propose_clarification_answer", { number: 4, answer: "a".repeat(2_001) }],
     ["propose_clarification_answer", { answer: "a" }],
-    ["propose_new_session", { factory: "default" }],
-    ["propose_new_session", { factory: "default", prompt: "p".repeat(6_001) }],
-    ["propose_new_session", { factory: "default", prompt: "p", title: "t".repeat(201) }],
-    ["propose_new_session", { factory: "default", prompt: "p", title: " " }],
-    ["propose_new_session", { factory: "default", prompt: "p", number: 3 }],
+    ["start_session", { factory: "default" }],
+    ["start_session", { factory: "default", prompt: "p".repeat(6_001) }],
+    ["start_session", { factory: "default", prompt: "p", title: "t".repeat(201) }],
+    ["start_session", { factory: "default", prompt: "p", title: " " }],
+    ["start_session", { factory: "default", prompt: "p", number: 3 }],
   ])("%s refuses %j before calling the RPC, never shortening text", async (name, args) => {
     const { outcome, calls } = await runWrite(name, args);
     expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "invalid_arguments" });

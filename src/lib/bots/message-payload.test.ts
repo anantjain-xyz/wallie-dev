@@ -15,6 +15,7 @@ import {
   parseBotNotice,
   parseBotMemoryNotice,
   parseBotSessionEventNotice,
+  parseBotSessionStart,
   parseBotToolStep,
 } from "./message-payload";
 
@@ -691,5 +692,40 @@ describe("parseBotMemoryNotice", () => {
       "memory_saved",
     ])
       expect(parseBotMemoryNotice(payload)).toBeNull();
+  });
+});
+
+describe("parseBotSessionStart", () => {
+  const session = {
+    id: "6a700000-0000-4000-8000-000000000041",
+    number: 41,
+    title: "CSV export",
+    path: "/w/acme/sessions/41",
+  };
+  const payload = {
+    code: "session_started",
+    step: 0,
+    session,
+    factory: { slug: "platform", name: "Platform" },
+    input: { title: null, prompt: "Add a CSV export.\n\n- one file" },
+  };
+
+  it("reads the session, the factory and the exact prompt", () => {
+    expect(parseBotSessionStart(payload)).toEqual({
+      session,
+      factory: { slug: "platform", name: "Platform" },
+      prompt: "Add a CSV export.\n\n- one file",
+    });
+  });
+
+  it.each([
+    { ...payload, code: "session_event" },
+    { ...payload, session: { ...session, path: "https://example.test/w/acme/sessions/41" } },
+    { ...payload, session: undefined },
+    { ...payload, factory: { slug: "Not a slug" } },
+    { ...payload, input: {} },
+    null,
+  ])("reads nothing from %j", (value) => {
+    expect(parseBotSessionStart(value)).toBeNull();
   });
 });

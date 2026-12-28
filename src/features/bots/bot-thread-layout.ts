@@ -10,7 +10,7 @@ type BotToolStep = Extract<BotThreadRow, { type: "tools" }>["steps"][number];
  * How the conversation is laid out on screen, from the thread's rows: a day
  * line where the day changes, the member's messages on their own, and the
  * bot's rows of one turn gathered under one avatar, name and time (its
- * activity, answer, cards and outcome). Session events and memory notices
+ * activity, answer, cards, started sessions and outcome). Session events and memory notices
  * stand on their own in the same column. Pure, so the grouping is tested
  * without rendering.
  */
@@ -84,6 +84,7 @@ function isBotRow(row: BotThreadRow) {
       return (
         row.message.view === "bot" ||
         row.message.view === "tool_step" ||
+        row.message.view === "session_started" ||
         (row.message.view === "notice" && row.message.turnId !== null)
       );
     case "pending":

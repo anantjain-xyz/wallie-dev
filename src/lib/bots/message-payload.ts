@@ -40,8 +40,8 @@ import {
  *   oldest counted spend ages out; null if unknown) and `settings` for
  *   `bot_spend_limit`.
  * - `card` (author bot, written by `propose_bot_session_action`): see `parseBotCard`.
- * - `notice` (author system, turn null, written by `resolve_bot_card` or
- *   `start_bot_new_session`): payload
+ * - `notice` (author system, turn null, written by `resolve_bot_card`, and by
+ *   the workers that started sessions from cards): payload
  *   `{ code: "card_resolved", card_message_id, outcome, result_code, sent_text?,
  *   session_number?, session_path? }`; see `parseBotCardResolution`.
  * - `notice` (author system, turn null, written by the session-event drain): payload
@@ -50,6 +50,9 @@ import {
  * - `notice` (author system, written by the memory RPCs): payload `{ code:
  *   "memory_saved" | "memory_forgotten", note_id, note, by?, step? }`; see
  *   `parseBotMemoryNotice`.
+ * - `notice` (author system, written by `start_bot_session`): payload `{ code:
+ *   "session_started", step, session: { id, number, title, path }, factory: {
+ *   slug, name }, input: { title, prompt } }`; see `parseBotSessionStart`.
  */
 
 const TEXT_LIMIT = 300;
@@ -602,6 +605,31 @@ export function parseBotMemoryNotice(payload: unknown): BotMemoryNotice | null {
           : null
       : null;
   return { change, noteId: noteId.toLowerCase(), note, by };
+}
+
+/**
+ * A session the bot started because the member asked for it
+ * (docs/architecture/bots.md, "Starting a session"). It says what happened:
+ * nothing in it waits for the member. Null for any other notice, and for one
+ * this build cannot read, which then shows its sentence.
+ */
+export type BotSessionStart = {
+  session: { id: string; number: number; title: string; path: string };
+  factory: { slug: string; name: string };
+  /** The prompt the bot drafted and the session started with. */
+  prompt: string;
+};
+
+export function parseBotSessionStart(payload: unknown): BotSessionStart | null {
+  const raw = looseObject.parse(payload);
+  if (raw.code !== "session_started") return null;
+  const session = sessionReference(raw.session);
+  const factory = looseObject.parse(raw.factory);
+  const slug =
+    typeof factory.slug === "string" && FACTORY_SLUG.test(factory.slug) ? factory.slug : null;
+  const prompt = exactText(looseObject.parse(raw.input).prompt, BOT_CARD_INPUT_LIMITS.prompt);
+  if (!session || !slug || prompt === undefined) return null;
+  return { session, factory: { slug, name: text.parse(factory.name) ?? slug }, prompt };
 }
 
 /**

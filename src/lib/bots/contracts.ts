@@ -28,7 +28,7 @@ export const BOT_TURN_LIMITS = {
   heartbeatIntervalMs: 30_000,
   /** One database RPC. */
   rpcTimeoutMs: 8_000,
-  /** Starting a session from a new-session card; longer than a read RPC. */
+  /** Starting a session; longer than a read RPC. */
   sessionStartTimeoutMs: 20_000,
   /** One provider response body. */
   maxResponseBytes: 256 * 1024,
@@ -488,6 +488,21 @@ export const BOT_CARD_REFUSAL_CODES = [
 ] as const;
 export type BotCardRefusalCode = (typeof BOT_CARD_REFUSAL_CODES)[number];
 
+/** Why `start_bot_session` started nothing. */
+export const BOT_SESSION_START_REFUSAL_CODES = [
+  "not_allowed_on_this_turn",
+  "invalid_arguments",
+  "not_found",
+  "invalid_state",
+  "limit_reached",
+  "rate_limited",
+  "unready",
+  "session_options_changed",
+  "forbidden",
+  "failed",
+] as const;
+export type BotSessionStartRefusalCode = (typeof BOT_SESSION_START_REFUSAL_CODES)[number];
+
 /** How the member resolved a card (`resolve_bot_card`). */
 export const BOT_CARD_OUTCOMES = ["confirmed", "dismissed", "failed"] as const;
 export type BotCardOutcome = (typeof BOT_CARD_OUTCOMES)[number];
@@ -549,6 +564,9 @@ export type BotSessionActionCardPayload = {
  * POST /api/sessions checks) and `workspace_default` for the workspace's
  * default factory without one (Confirm sends neither, as the New session
  * dialog does). `input.title` is null when the bot drafted none.
+ *
+ * Only workers from before `start_bot_session` wrote these; a stored one that
+ * still waits keeps Confirm until it expires.
  */
 export type BotNewSessionCardPayload = {
   card: "new_session";

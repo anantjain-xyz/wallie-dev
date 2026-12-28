@@ -153,7 +153,7 @@ function thread(now: number) {
       name: string,
       summary: string,
       args: Record<string, string | number>,
-      failed?: "not_found",
+      failed?: "not_found" | "invalid_state",
     ) =>
       add(minutesAgo, turn, {
         author: "bot",
@@ -236,6 +236,25 @@ function thread(now: number) {
           input,
         },
       }),
+    /** The notice `start_bot_session` writes: the session the bot started. */
+    sessionStarted: (minutesAgo: number, turn: string, input: { title: string; prompt: string }) =>
+      add(minutesAgo, turn, {
+        author: "system",
+        kind: "notice",
+        body_md: `Started session #151 "${input.title}" in Platform.`,
+        payload: {
+          code: "session_started",
+          step: step++,
+          session: {
+            id: "00000000-0000-4000-b500-000000000151",
+            number: 151,
+            title: input.title,
+            path: "/w/acme/sessions/151",
+          },
+          factory: { slug: "platform", name: "Platform" },
+          input,
+        },
+      }),
     /** The notice `resolve_bot_card` appends: it settles its card and is no row of its own. */
     resolved: (
       minutesAgo: number,
@@ -244,7 +263,6 @@ function thread(now: number) {
       resultCode: string | null = null,
       /** The member's edit, when that is what was sent instead of the draft. */
       sentText: string | null = null,
-      session?: { number: number; path: string },
     ) =>
       add(minutesAgo, null, {
         author: "system",
@@ -256,7 +274,6 @@ function thread(now: number) {
           outcome,
           result_code: resultCode,
           ...(sentText === null ? {} : { sent_text: sentText }),
-          ...(session ? { session_number: session.number, session_path: session.path } : {}),
         },
       }),
     /** A session-event notice as `internal.deliver_bot_session_event` writes it. */
@@ -758,14 +775,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
     case "started": {
       const turns = history(t);
       t.user(6, c, "Start a session in Platform to add a CSV export of the sessions list.");
-      const start = t.newSessionCard(5.4, c, {
-        title: "Weekly report CSV export",
-        prompt: PROMPT,
-      });
-      t.resolved(5.2, start, "confirmed", null, null, {
-        number: 151,
-        path: "/w/acme/sessions/151",
-      });
+      t.sessionStarted(5.2, c, { title: "Weekly report CSV export", prompt: PROMPT });
       t.reply(5, c, "Started [#151](/w/acme/sessions/151) in Platform.");
       return {
         page: page(FIXTURE_WALLIE, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
@@ -775,11 +785,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
     case "start-failed": {
       const turns = history(t);
       t.user(6, c, "Start a session in Platform to add a CSV export of the sessions list.");
-      const start = t.newSessionCard(5.4, c, {
-        title: "Weekly report CSV export",
-        prompt: PROMPT,
-      });
-      t.resolved(5.2, start, "failed", "factory_archived");
+      t.tool(5.2, c, "start_session", "Could not start a session in platform", {}, "invalid_state");
       t.reply(5, c, "The factory is archived, so no session was started.");
       return {
         page: page(FIXTURE_WALLIE, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),

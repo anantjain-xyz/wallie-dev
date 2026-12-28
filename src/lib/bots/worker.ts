@@ -67,13 +67,7 @@ import {
   selectSummaryInput,
   type BotThreadSummaryLimits,
 } from "./summary";
-import {
-  botToolDefinitions,
-  resumeNewSessionStart,
-  runBotTool,
-  type BotToolOutcome,
-  type BotTurnFence,
-} from "./tools";
+import { botToolDefinitions, runBotTool, type BotToolOutcome, type BotTurnFence } from "./tools";
 
 type Admin = SupabaseClient<Database>;
 export type BotWorkerRuntime = "node" | "workerd";
@@ -138,10 +132,16 @@ export function resolveBotModel(input: Record<string, string | undefined> = proc
   return botEnvSchema.parse({ WALLIE_BOT_MODEL: input.WALLIE_BOT_MODEL }).WALLIE_BOT_MODEL;
 }
 
-/** A note this turn saved or forgot: its notice is the step's message, like a card. */
-function isMemoryNotice(message: BotLogMessage) {
-  const code = message.payload.code;
-  return message.kind === "notice" && (code === "memory_saved" || code === "memory_forgotten");
+/** The notices that are their step's message, like a card. */
+const STEP_NOTICE_CODES: ReadonlySet<unknown> = new Set([
+  "memory_saved",
+  "memory_forgotten",
+  "session_started",
+]);
+
+/** A note this turn saved or forgot, or a session it started. */
+function isStepNotice(message: BotLogMessage) {
+  return message.kind === "notice" && STEP_NOTICE_CODES.has(message.payload.code);
 }
 
 function errorCode(error: unknown) {
@@ -592,37 +592,18 @@ export async function runClaimedBotTurn(
     }
 
     // Resume after the steps earlier attempts of this turn already stored. A
-    // card is the message of the step that proposed it, so it counts as a step.
+    // card or a started session's notice is the message of its step, so it counts as one.
     const stored = await readOwnMessages();
     let priorToolSteps = 0;
     for (const message of stored) {
       const storedStep = Number(message.payload.step);
       if (Number.isSafeInteger(storedStep) && storedStep >= step) step = storedStep + 1;
-      if (message.kind === "tool_step" || message.kind === "card" || isMemoryNotice(message))
+      if (message.kind === "tool_step" || message.kind === "card" || isStepNotice(message))
         priorToolSteps++;
     }
     // An earlier attempt already answered: finish as it would have.
     const terminal = storedTerminal(stored);
     if (terminal) return await finishAsStored(terminal);
-
-    // An earlier attempt may have stored a new-session card and stopped before
-    // starting its session: start it now, or learn how its start ended.
-    const starts = new Map<number, string>();
-    for (const message of stored) {
-      assertLease();
-      const start = await resumeNewSessionStart(
-        admin,
-        fence,
-        message,
-        lost.signal,
-        context.data.workspace_id,
-      );
-      if (start?.kind === "stop") return await stopForTool(start.reason);
-      if (start) {
-        starts.set(message.sequence, start.content);
-        log("new_session_start_resumed", claim, { status: start.status, runtime });
-      }
-    }
 
     // A brief reads no conversation and no thread summary: it is about one
     // session (see brief.ts).
@@ -655,7 +636,7 @@ export async function runClaimedBotTurn(
     const tools = botToolDefinitions(writesAllowed);
     const messages: BotChatMessage[] = conversation
       ? buildBotMessages(context.data, conversation.messages, new Date(), {
-          proposals: turnProposals(stored, starts),
+          proposals: turnProposals(stored),
           earlier: conversation.earlier,
           recordGroups: conversation.recordGroups,
           summary: summaryState?.summary

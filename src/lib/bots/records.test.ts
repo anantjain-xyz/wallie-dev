@@ -560,3 +560,39 @@ describe("memory records", () => {
     ).toEqual([]);
   });
 });
+
+describe("started session records", () => {
+  const started = (extra: Record<string, unknown> = {}) =>
+    row(3, {
+      author: "system",
+      kind: "notice",
+      turn_id: uuid(2),
+      body_md: 'Started session #41 "CSV export" in Platform.',
+      payload: {
+        code: "session_started",
+        step: 0,
+        session: {
+          id: uuid(41),
+          number: 41,
+          title: "CSV export",
+          path: "/w/acme/sessions/41",
+        },
+        factory: { slug: "platform", name: "Platform" },
+        input: { title: null, prompt: `Add a CSV export.${" More.".repeat(400)}` },
+        ...extra,
+      },
+    });
+
+  it("names the session, its path and factory, and only how the prompt starts", () => {
+    const [record] = buildBotContextRecords([started()], new Map(), turnId, now);
+    const value = JSON.parse(record!.json) as Record<string, unknown>;
+    expect(value).toMatchObject({
+      type: "session_started",
+      session: { number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
+      factory: "platform",
+    });
+    expect(value.text_start).toMatch(/^Add a CSV export\./u);
+    expect((value.text_start as string).length).toBeLessThan(1_000);
+    expect(value).not.toHaveProperty("outcome");
+  });
+});

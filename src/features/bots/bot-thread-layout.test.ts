@@ -103,6 +103,26 @@ describe("buildBotThreadLayout", () => {
     expect(first.key).toBe("bot-t1-0");
   });
 
+  it("keeps a session the bot started inside its turn's group", () => {
+    const started = {
+      ...base("t1", at(20, 9)),
+      view: "session_started",
+      start: {
+        session: { id: "s1", number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
+        factory: { slug: "platform", name: "Platform" },
+        prompt: "Add a CSV export.",
+      },
+    } as BotThreadMessage;
+    const items = layout(
+      [user("t1", at(20, 9)), step("t1", at(20, 9)), started, reply("t1", at(20, 9))],
+      [turn("t1", "succeeded")],
+    );
+    expect(items.map((item) => item.kind)).toEqual(["day", "member", "bot"]);
+    expect(items[2]).toMatchObject({
+      rows: [{ type: "tools" }, { message: { view: "session_started" } }, { type: "message" }],
+    });
+  });
+
   it("ends the working turn's group in a live line, or adds one with the same key", () => {
     const working = layout(
       [user("t1", at(20, 9)), step("t1", at(20, 9))],
