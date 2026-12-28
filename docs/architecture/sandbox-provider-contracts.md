@@ -216,12 +216,16 @@ A repository capability check records:
 - Playwright and Chromium.
 - Screenshot smoke behavior.
 
-A session is ready only when the latest check row for the workspace and
-repository is itself successful, matches agent provider/model, sandbox
+A session without a pinned factory definition is ready only when the latest
+workspace check row for the repository is itself successful, matches agent provider/model, sandbox
 provider, and connection revision, and reports every required capability as
 passed. An older successful row is not authoritative when a newer check is
 running, failed, or mismatched. Checks are ordered by `checked_at`, the time they
 started, so an older check that finishes late cannot replace a newer result.
+
+A factory definition is ready when each runtime it declares has a passing check.
+[Checking a saved runtime](factory-definition-activation.md#checking-a-saved-runtime)
+says which check decides.
 
 Only the process that runs a check completes its row, and it stops the check
 and records an error after 14 minutes (`SANDBOX_CAPABILITY_CHECK_LIMIT_MS`).
@@ -241,10 +245,11 @@ Replacing a connection gives it a new revision, so every factory check that ran
 against the old revision is stale and those factories cannot start runs. In
 **Workspace → Integrations → Sandbox connections**, a workspace owner or admin
 sees, under each connected provider, the active factories whose live release or
-current draft runs on that provider. Each declared runtime shows its latest
-check as **Passing**, **Stale** (another provider or an earlier revision),
-**Failed**, **Running**, or **Never run**, with a **Run check** button. The
-list reloads when the connection is saved or replaced.
+current draft runs on that provider. Each declared runtime shows its deciding
+check as **Passing**, **Failed**, or **Running**. Without one it shows
+**Stale** when the runtime was last checked on an earlier revision, or **Never
+run**. Each has a **Run check** button. The list reloads when the connection is
+saved or replaced.
 
 - The list comes from
   `GET /api/workspaces/[workspaceId]/sandbox-connections/[provider]/factory-checks`.

@@ -220,6 +220,43 @@ select throws_ok($$select pg_temp.authority(pg_temp.claude_definition() || '{"mo
   'PT422', 'Model routing cannot be combined with a stage runtime override.',
   'authority rejects model routing combined with a stage override');
 
+-- A check proves only the runtime it tested. An edit gives the definition a new
+-- digest, so a workspace check for the same runtime stands in until it has its own.
+create function pg_temp.edited(p_rules text) returns jsonb language sql immutable as $$
+  select pg_temp.definition() || jsonb_build_object('operatingRulesMd', p_rules)
+$$;
+select pg_temp.probe(null, 'codex', 'gpt-5.5', p_digest => false);
+select pg_temp.probe(null, 'claude-code', 'claude-sonnet-4-5', p_digest => false);
+select lives_ok($$select pg_temp.authority(pg_temp.edited('Workspace moved on.'))$$,
+  'a workspace check still proves its runtime after the workspace checked another runtime');
+select throws_ok($$select pg_temp.authority(pg_temp.definition()
+    || '{"agent":{"provider":"codex","model":"gpt-5.5-mini"}}')$$, 'PT422',
+  'A current capability check is required for this repository, sandbox, and agent.',
+  'a check of another runtime is no proof for a runtime nobody checked');
+
+select pg_temp.probe(pg_temp.edited('Checked before the connection changed.'), 'codex', 'gpt-5.5');
+update public.sandbox_capability_checks set sandbox_connection_revision = gen_random_uuid()
+where factory_definition_digest = pg_temp.digest(pg_temp.edited('Checked before the connection changed.'));
+select lives_ok($$select pg_temp.authority(pg_temp.edited('Checked before the connection changed.'))$$,
+  'a definition''s check from an earlier connection does not hide a workspace check of the current one');
+
+select pg_temp.probe(pg_temp.edited('Failed its own check.'), 'codex', 'gpt-5.5', p_ok => false);
+select pg_temp.probe(null, 'codex', 'gpt-5.5', p_digest => false);
+select throws_ok($$select pg_temp.authority(pg_temp.edited('Failed its own check.'))$$, 'PT422',
+  'A current capability check is required for this repository, sandbox, and agent.',
+  'a definition''s own failed check decides before a workspace check of the same runtime');
+
+select pg_temp.probe(null, 'codex', 'gpt-5.5', p_ok => false, p_digest => false);
+select throws_ok($$select pg_temp.authority(pg_temp.edited('Workspace moved on.'))$$, 'PT422',
+  'A current capability check is required for this repository, sandbox, and agent.',
+  'the latest workspace check of the runtime decides, not an older one that passed');
+select pg_temp.probe(null, 'codex', 'gpt-5.5', p_digest => false);
+update public.workspace_e2b_sandbox_connections set encrypted_api_key = 'stage-runtime-rotated'
+where workspace_id = pg_temp.rid(10);
+select throws_ok($$select pg_temp.authority(pg_temp.edited('Workspace moved on.'))$$, 'PT422',
+  'A current capability check is required for this repository, sandbox, and agent.',
+  'a check made with a replaced sandbox connection proves nothing about the new one');
+
 -- Required probes may be scoped to one agent provider.
 create function pg_temp.opencode_definition() returns jsonb language sql immutable as $$
   select pg_temp.definition('{"provider":"opencode","model":"opencode/qwen3-coder","effort":null}')

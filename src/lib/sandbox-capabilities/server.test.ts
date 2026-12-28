@@ -157,35 +157,26 @@ describe("startSandboxCapabilityCheck", () => {
 });
 
 describe("getLatestSandboxCapabilityCheck", () => {
-  it.each([undefined, candidate.definitionDigest])(
-    "loads only the newest receipt for definition digest %s",
-    async (definitionDigest) => {
-      const query = {
-        select: vi.fn(() => query),
-        eq: vi.fn(() => query),
-        is: vi.fn(() => query),
-        order: vi.fn(() => query),
-        limit: vi.fn(() => query),
-        maybeSingle: async () => ({ data: null, error: null }),
-      };
-      const admin = { from: vi.fn(() => query) };
-      const check = await getLatestSandboxCapabilityCheck({
-        admin: admin as never,
-        repositoryId: "repo-1",
-        workspaceId: "workspace-1",
-        definitionDigest,
-      });
-      expect(check).toBeNull();
-      expect(query.eq).toHaveBeenCalledWith("workspace_id", "workspace-1");
-      expect(query.eq).toHaveBeenCalledWith("github_repository_id", "repo-1");
-      if (definitionDigest) {
-        expect(query.eq).toHaveBeenCalledWith("factory_definition_digest", definitionDigest);
-        expect(query.is).not.toHaveBeenCalled();
-      } else {
-        expect(query.is).toHaveBeenCalledWith("factory_definition_digest", null);
-      }
-    },
-  );
+  it("loads only the newest workspace receipt", async () => {
+    const query = {
+      select: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      is: vi.fn(() => query),
+      order: vi.fn(() => query),
+      limit: vi.fn(() => query),
+      maybeSingle: async () => ({ data: null, error: null }),
+    };
+    const admin = { from: vi.fn(() => query) };
+    const check = await getLatestSandboxCapabilityCheck({
+      admin: admin as never,
+      repositoryId: "repo-1",
+      workspaceId: "workspace-1",
+    });
+    expect(check).toBeNull();
+    expect(query.eq).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(query.eq).toHaveBeenCalledWith("github_repository_id", "repo-1");
+    expect(query.is).toHaveBeenCalledWith("factory_definition_digest", null);
+  });
 });
 
 function adminMock() {

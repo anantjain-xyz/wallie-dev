@@ -4,8 +4,8 @@ import type { SandboxProvider } from "@/lib/sandbox/types";
 
 /**
  * Where a factory's sandbox check stands for one sandbox connection.
- * `stale` means the latest check ran against another provider or an earlier
- * connection revision, so it no longer lets runs start.
+ * `stale` means the runtime was last checked on an earlier connection revision,
+ * so that check no longer lets runs start.
  */
 export type FactoryConnectionCheckStatus = "passing" | "stale" | "failed" | "running" | "never_run";
 

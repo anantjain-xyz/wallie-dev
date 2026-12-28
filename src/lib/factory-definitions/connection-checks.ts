@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
+import { getDefinitionRuntimeCheck } from "@/lib/sandbox-capabilities/definition-check";
 import { sandboxConnectionTables } from "@/lib/sandbox-connections/tables";
 import type { SandboxProvider } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
@@ -25,7 +25,11 @@ type StoredRecord = { id: string; definition_json: string; canonical_digest: str
  * The connected revision a factory check must match. Reads only the preview
  * columns members may select, never credential material.
  */
-async function connectedRevision(client: Client, workspaceId: string, provider: SandboxProvider) {
+export async function connectedSandboxRevision(
+  client: Client,
+  workspaceId: string,
+  provider: SandboxProvider,
+) {
   const { data, error } = await client
     .from(sandboxConnectionTables[provider])
     .select("connection_revision, status")
@@ -66,7 +70,7 @@ async function factoryRecords(client: Client, workspaceId: string, factoryId: st
 
 /**
  * The active factories whose live release or current draft runs on `provider`,
- * with each declared runtime's latest capability check and the provider's
+ * with each declared runtime's deciding capability check and the provider's
  * connected revision. The caller must be a workspace manager; the
  * client is the caller's RLS client, so it only sees factories they can manage.
  */
@@ -88,7 +92,7 @@ export async function loadSandboxConnectionFactoryChecks(input: {
         .order("id", { ascending: true })
         .range(from, to),
     ),
-    connectedRevision(client, workspaceId, provider),
+    connectedSandboxRevision(client, workspaceId, provider),
   ]);
 
   const perFactory = await Promise.all(
@@ -141,12 +145,13 @@ export async function loadSandboxConnectionFactoryChecks(input: {
             runtimes: await Promise.all(
               factoryDefinitionRuntimes(bundle).map(
                 async ({ provider: agent, model, stageIds }, index) => {
-                  const latestCheck = await getLatestSandboxCapabilityCheck({
-                    admin: client,
+                  const latestCheck = await getDefinitionRuntimeCheck({
+                    client,
                     workspaceId,
                     repositoryId: bundle.repositoryId,
                     definitionDigest: record.canonical_digest,
                     agent: { provider: agent, model },
+                    connection: { provider, revision: connectionRevision },
                   });
                   return {
                     provider: agent,

@@ -2487,7 +2487,7 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 
 ### Sandbox capability check
 
-**State lives in** `public.sandbox_capability_checks.status`, `.checked_at`. **Owners**: `src/lib/sandbox-capabilities/{server,readiness}.ts`, `src/lib/factory-definitions/capability-checks.ts`, `start_sandbox_capability_check`, `start_factory_definition_capability_check`.
+**State lives in** `public.sandbox_capability_checks.status`, `.checked_at`. **Owners**: `src/lib/sandbox-capabilities/{server,readiness,definition-check}.ts`, `src/lib/factory-definitions/capability-checks.ts`, `start_sandbox_capability_check`, `start_factory_definition_capability_check`.
 **States**: `running`; `success`; `error`.
 
 | From      | Event / function                                | To                                            | Guard                                                                                                                               |
@@ -2495,7 +2495,7 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 | none      | start RPC                                       | `running`, `checked_at` set to the start time | no mutation lock; a workspace check records the current connection revision, a candidate check requires a live connection (`PT422`) |
 | `running` | `updateCheck` in the route's `after()` callback | `success` or `error`; `checked_at` unchanged  | status `running`; a check that already finished is read back unchanged                                                              |
 
-Readiness is derived from the row with the newest `checked_at`, the check started last: `current`, `stale` (other connection revision, agent or model), `running`, `failed` or missing. Session execution (`assertCurrentSandboxCapabilityCheck`) and factory authority (`internal.assert_factory_authority`) require `current`.
+Workspace readiness is derived from the row with the newest `checked_at`, the check started last: `current`, `stale` (other connection revision, agent or model), `running`, `failed` or missing. For a factory definition, only rows of the exact repository, connection revision, agent and model count, and the definition's own newest row comes before the newest workspace row. A workspace row has no agent or model until its sandbox is created, so a check that fails before that counts for no runtime. Session execution (`assertCurrentSandboxCapabilityCheck`) and factory authority (`internal.assert_factory_authority`) require `current`.
 
 **Invariants**
 
