@@ -12,11 +12,6 @@ drop index public.sessions_workspace_current_stage_idx;
 -- number fix one workspace, so they can scan the unique index backwards.
 drop index public.sessions_workspace_number_desc_idx;
 
--- Built for a usage total over successful runs. get_workspace_usage now counts
--- every started run, and all other reads of successful runs start from a run,
--- job, session or trial.
-drop index public.agent_runs_workspace_success_usage_idx;
-
 -- No query filters active runs by Vercel team and project. The sandbox cleanup
 -- filters those columns for runs in every status, so it cannot use this partial
 -- index; agent_runs_sandbox_id_active_idx and
