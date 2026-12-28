@@ -152,7 +152,8 @@ test("keeps Usage & retention scoped by role", async ({ page }) => {
 
 test("a factory query never retargets or drops the default factory edit", async ({ page }) => {
   await page.goto(`/dev/settings?page=integrations&factory=${selectedFactoryId}`);
-  const factory = page.locator("#factory-configuration");
+  // Next.js streams this section in a hidden copy, which can outlast the first render by a moment.
+  const factory = page.locator("#factory-configuration").filter({ visible: true });
   await expect(factory).toContainText("Product factory is the workspace default.");
   await expect(factory.getByRole("button", { name: "Publish draft" })).toHaveCount(0);
   const review = factory.getByRole("link", { name: "Review and test saved draft" });
