@@ -12,7 +12,7 @@ import { legacySettingsQueryHome } from "@/features/settings/settings-section-ho
 import { SettingsSections } from "@/features/settings/settings-server-shell";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceConnectorsPath } from "@/lib/routes";
-import { readFirstValue } from "@/lib/utils";
+import { readFirstValue, toURLSearchParams } from "@/lib/utils";
 
 type SettingsSearchParams = Record<string, string | string[] | undefined>;
 
@@ -23,16 +23,6 @@ type SettingsPageProps = {
   searchParams: Promise<SettingsSearchParams>;
 };
 
-function searchParamsOf(query: SettingsSearchParams) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
-      params.append(key, item);
-    }
-  }
-  return params;
-}
-
 /**
  * Settings: the signed-in member's own profile, provider access, archived bots, Slack account, connected apps,
  * and leaving the workspace. Old Settings URLs for sections that moved to the Workspace area or under Factory are
@@ -42,7 +32,7 @@ function searchParamsOf(query: SettingsSearchParams) {
 export default async function SettingsPage({ params, searchParams }: SettingsPageProps) {
   const { workspaceSlug } = await params;
   const resolvedSearchParams = await searchParams;
-  const query = searchParamsOf(resolvedSearchParams);
+  const query = toURLSearchParams(resolvedSearchParams);
   const legacyHref = legacySettingsQueryHome(workspaceSlug, query);
   // A factory connector return carries no hash worth keeping, so it moves on the server.
   if (legacyHref?.startsWith(workspaceConnectorsPath(workspaceSlug))) redirect(legacyHref);

@@ -22,6 +22,7 @@ import {
   readSessionSearchContinuation,
   sessionSearchCookieName,
 } from "@/lib/session-search-continuation";
+import { toURLSearchParams } from "@/lib/utils";
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
 import SessionsLoading from "./loading";
@@ -109,14 +110,8 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
         : undefined;
   let browseSearch = search;
   if (search.q === undefined && typeof search[SESSION_SEARCH_RESUME_PARAM] === "string") {
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(search)) {
-      for (const entry of typeof value === "string" ? [value] : (value ?? [])) {
-        query.append(key, entry);
-      }
-    }
     const savedSearch = readSessionSearchContinuation(
-      `${workspaceSessionsPath(workspaceSlug)}?${query}`,
+      `${workspaceSessionsPath(workspaceSlug)}?${toURLSearchParams(search)}`,
       (await cookies()).get(sessionSearchCookieName)?.value,
     );
     if (savedSearch !== null) browseSearch = { ...search, q: savedSearch };
