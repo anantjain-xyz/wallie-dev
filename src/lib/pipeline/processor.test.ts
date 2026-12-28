@@ -4094,7 +4094,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       p_attempt_count: 1,
       p_prompt_sha256: createHash("sha256").update("rendered prompt", "utf8").digest("hex"),
       p_prompt_utf8_bytes: Buffer.byteLength("rendered prompt", "utf8"),
-      p_renderer_version: 14,
+      p_renderer_version: 15,
       p_checkout_sha: "a".repeat(40),
       p_predecessors: [predecessor],
       p_worker_runtime: "node",
