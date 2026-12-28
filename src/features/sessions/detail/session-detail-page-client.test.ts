@@ -588,8 +588,12 @@ describe("SessionDetailPageClient", () => {
       return { moveToBuild, request };
     }
 
+    // The panel remounts while a stage change settles, so look the text up again on every try.
+    const expectBody = (text: string) =>
+      waitFor(() => expect(screen.getByText(text)).toBeVisible());
+
     async function expectBuildReview(request: { mock: { calls: unknown[][] } }) {
-      expect(await screen.findByText("build-v1 body")).toBeVisible();
+      await expectBody("build-v1 body");
       expect(screen.queryByText("Artifact not found.")).toBeNull();
       expect(screen.queryByText(/^Older version/)).toBeNull();
       const urls = request.mock.calls.map(([url]) => String(url));
@@ -602,7 +606,7 @@ describe("SessionDetailPageClient", () => {
       "opens the next stage's first artifact after the session advances from %s",
       async (query) => {
         const { moveToBuild, request } = openLink(query, "product");
-        expect(await screen.findByText("product-v1 body")).toBeVisible();
+        await expectBody("product-v1 body");
 
         moveToBuild(false);
         await waitFor(() => expect(screen.queryByText("product-v1 body")).toBeNull());
@@ -620,7 +624,7 @@ describe("SessionDetailPageClient", () => {
           `artifactId=product-v1&artifactVersion=1&artifactStage=product${suffix}`,
           "build",
         );
-        expect(await screen.findByText("product-v1 body")).toBeVisible();
+        await expectBody("product-v1 body");
 
         fireEvent.click(screen.getByRole("button", { name: "Build: In progress" }));
         expect(screen.queryByRole("region", { name: "Build artifact" })).toBeNull();
@@ -630,7 +634,7 @@ describe("SessionDetailPageClient", () => {
         expect(new URLSearchParams(window.location.search).has("artifactId")).toBe(false);
 
         fireEvent.click(screen.getByRole("button", { name: /^Product: / }));
-        expect(await screen.findByText("product-v2 body")).toBeVisible();
+        await expectBody("product-v2 body");
         expect(screen.queryByText("product-v1 body")).toBeNull();
       },
     );
