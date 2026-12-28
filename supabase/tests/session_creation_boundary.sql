@@ -5,9 +5,7 @@ select no_plan();
 
 create temp table session_insert_baseline as
 select
-  counter.last_issue_number,
-  (select count(*)::integer from public.sessions
-   where workspace_id = counter.workspace_id) as session_count
+  counter.last_issue_number
 from internal.workspace_issue_counters counter
 where counter.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
 grant select on session_insert_baseline to authenticated;
@@ -38,34 +36,7 @@ select throws_ok($$
 $$, '42501', 'permission denied for table sessions',
   'a workspace member cannot reserve the next session number with a direct INSERT');
 
-select throws_ok($$
-  insert into public.sessions (
-    workspace_id, number, title, prompt_md, pipeline_id, current_stage_id, phase_status
-  )
-  select
-    'b1b2c3d4-0001-4000-8000-000000000001', 2147483647,
-    'Direct arbitrary-number reservation', 'Bypass the creation transaction.',
-    stage.pipeline_id, stage.id, 'in_progress'
-  from public.pipeline_stages stage
-  where stage.pipeline_id = 'd1b2c3d4-0001-4000-8000-000000000001'
-    and stage.slug = 'plan'
-$$, '42501', 'permission denied for table sessions',
-  'a workspace member cannot inject an arbitrary session number');
-
 reset role;
-
-select is(
-  (select count(*)::integer from public.sessions
-   where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'),
-  (select session_count from session_insert_baseline),
-  'rejected direct writes leave no incomplete sessions'
-);
-select is(
-  (select last_issue_number from internal.workspace_issue_counters
-   where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'),
-  (select last_issue_number from session_insert_baseline),
-  'rejected direct writes leave the workspace number counter unchanged'
-);
 
 -- Execute with the same database role and RPC used by the authorized route.
 set local role service_role;

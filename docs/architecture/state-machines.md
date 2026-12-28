@@ -743,7 +743,7 @@ The worker reads feedback with `loadJobFeedback()` (`src/lib/pipeline/job-feedba
 
 ### Run retention policy
 
-**State lives in** `public.factory_run_retention` (limits, `last_swept_at`); `public.workspace_run_retention` holds workspace-level limits that no sweep reads, and `save_workspace_run_retention` always refuses (PT409).
+**State lives in** `public.factory_run_retention` (limits, `last_swept_at`).
 Saves compare the expected limits (PT409), and shortening a limit needs confirmation (PT422). Shortening the transcript or evidence limit expires the workspace's running and completed exports (trigger `revoke_exports_on_stricter_retention`). A save that changes a limit clears `last_swept_at`. Sweeps pick the policy with the oldest `last_swept_at`.
 
 ### Run export
@@ -1152,7 +1152,7 @@ A delegated child outside a branch that fails or is canceled writes no node resu
 | queued, started  | delivery deadline                            | canceled; delivery `blocked` | dispatcher or start                                            |
 | queued           | authority or repository head lost at start   | canceled; delivery `blocked` | authority check                                                |
 
-**Invariants**: (1) one validation job per target and generation, one session per job — unique indexes; (2) one attempt per job — unique index; (3) a validation session never writes a checkpoint or publication — triggers; (4) any other ended job blocks the delivery with `validation_unavailable` — code only; (5) an attempt ends at the earliest of the delivery deadline, the worker deadline, 30 min after its claim and the session's remaining execution time — code only.
+**Invariants**: (1) one validation job per target and generation, one session per job — unique indexes; (2) one attempt per job — unique index; (3) a validation session never writes a checkpoint or publication — triggers; (4) any other ended job blocks the delivery with `validation_unavailable` — code only; (5) an attempt ends at the earliest of the delivery deadline, the worker deadline, 30 min after its claim and the session's remaining execution time — code only; (6) flow analytics, the sidebar, the bot's session list and the factory API's session list leave a validation session out, by `internal.repository_validation_session_ids` or the marker — code only. The session stays readable by its number, which the workflow timeline links to.
 
 **Retry, race and double-submit behaviour**: evidence from a retired attempt cannot seal its replacement. Two dispatchers serialize on the root and delivery rows. With no free capacity the delivery waits; once the attempt budget is spent for good it blocks. A second start of the same attempt returns `started_elsewhere`; a superseded one returns `retired`.
 

@@ -61,8 +61,6 @@ from public.session_artifacts artifact
 where artifact.session_id = s.id
   and s.id in (select ('46100000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from unnest(array[101, 102, 103, 105]) n);
 set local session_replication_role = origin;
-set local role service_role;
-
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0001-4000-8000-000000000001';

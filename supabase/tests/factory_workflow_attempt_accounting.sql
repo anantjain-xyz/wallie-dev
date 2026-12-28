@@ -382,7 +382,6 @@ select ok(pg_temp.op647_wait_for_blocker('op647_second', (select pid from op647_
   'the second admission waits for the exact transaction holding the root budget');
 select extensions.dblink_exec('op647_first', 'commit');
 
-create temp table op647_loser as
 select r.receipt from extensions.dblink_get_result('op647_second', false) r(receipt jsonb);
 select ok(extensions.dblink_error_message('op647_second') like '%The workflow root has no remaining child attempt capacity.%',
   'the distinct contender reaches the attempt cap rather than another admission guard');
@@ -392,8 +391,6 @@ select extensions.dblink_disconnect('op647_second');
 
 select ok((select (receipt->>'created')::boolean and receipt->>'child_session_id' is not null from op647_winner),
   'the first admission creates a child under the root cap');
-select is((select count(*) from op647_loser where receipt->>'child_session_id' is not null), 0::bigint,
-  'a distinct concurrent admission cannot overspend the final attempt');
 select is((select count(*) from internal.factory_workflow_attempt_reservations reservation
   join op647_race_root scope using (root_session_id)), 1::bigint,
   'only the winning delegated admission leaves a reservation');

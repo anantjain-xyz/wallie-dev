@@ -185,16 +185,8 @@ select is(extensions.dblink_send_query('machine_command', format($sql$
     %L, repeat('a', 64), 'sessions:read', %L, repeat('b', 64), 'api', null)
 $sql$, pg_temp.fixture_id(4), pg_temp.factory_id(), pg_temp.fixture_id(31), pg_temp.fixture_id(41))),
   1, 'start a competing command admission while revocation is pending');
-do $$
-declare deadline timestamptz := clock_timestamp() + interval '8 seconds';
-begin
-  while not exists (select 1 from pg_catalog.pg_stat_activity
-    where application_name = 'op567_protected_command' and wait_event_type = 'Lock') loop
-    if clock_timestamp() > deadline then raise exception 'Command admission did not wait on revocation'; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
+select pg_temp.wait_for_lock('op567_protected_command');
 select extensions.dblink_exec('machine_revoker', 'commit');
 select ok((select status = 'unauthorized' and admission_id is null and lease_id is null
   from extensions.dblink_get_result('machine_command') as result(status text, admission_id uuid, lease_id uuid)),

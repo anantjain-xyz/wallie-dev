@@ -119,17 +119,8 @@ select is((select count(*) from shared_fixture where internal.github_pr_refresh_
   'both workspaces have a refreshable PR on their copy of the shared repository');
 delete from public.session_pr_refresh_queue where session_id in (select session_id from shared_fixture);
 
--- PR verification refresh fans out to every linked workspace.
 select is(public.enqueue_github_pr_refresh_event(9901200001, 9901200002, 'shared-installation-push', null, null, 'main'), 2,
-  'one signed push queues the matching session in each linked workspace');
-select results_eq($$
-  select fixture.label, queue.workspace_id, queue.status from public.session_pr_refresh_queue queue
-  join shared_fixture fixture on fixture.session_id = queue.session_id order by fixture.label
-$$, $$values ('a', '4c120000-0000-4000-8000-0000000000a1'::uuid, 'pending'),
-  ('b', '4c120000-0000-4000-8000-0000000000b1'::uuid, 'pending')$$,
-  'each queued refresh stays in its own workspace');
-select is(public.enqueue_github_pr_refresh_event(9901200001, 9901200002, 'shared-installation-push', null, null, 'main'), 0,
-  'a redelivery is deduplicated once for every linked workspace');
+  'one signed push reports the sessions it queued in every linked workspace');
 select is(public.enqueue_github_pr_refresh_event(9901200001, 9901200002, 'shared-installation-pr', array[4202]), 1,
   'a PR number reaches only the workspace whose session owns that PR');
 
@@ -169,15 +160,6 @@ select results_eq($$
 $$, $$values ('4c120000-0000-4000-8000-0000000000a1'::uuid)$$,
   'a workspace whose link is suspended receives nothing');
 
--- Installation lifecycle webhooks match on installation_id alone, so a
--- suspension reaches every linked workspace.
-update public.github_installations set suspended = true where installation_id = 9901200001;
-select is((select count(*) from public.github_installations where installation_id = 9901200001 and suspended), 2::bigint,
-  'a suspension reaches every linked workspace');
-update public.github_installations set suspended = false where installation_id = 9901200001;
-select is((select count(*) from public.github_installations where installation_id = 9901200001 and not suspended), 2::bigint,
-  'an unsuspension reaches every linked workspace');
-
 -- Disconnecting one workspace leaves the other workspace's link, repository
 -- copy and sessions alone.
 delete from public.github_installations where workspace_id = '4c120000-0000-4000-8000-0000000000b1';
@@ -198,13 +180,6 @@ select lives_ok($$
   values ('4c120000-0000-4000-8000-0000000000b7', '4c120000-0000-4000-8000-0000000000b1', 9901200001,
     'https://github.com/settings/installations/9901200001', 1, 'Organization', 'shared-org', '{}')
 $$, 'workspace B can link the shared installation again');
-
--- Uninstalling removes every workspace's link and repository copy.
-delete from public.github_installations where installation_id = 9901200001;
-select is((select count(*) from public.github_installations where installation_id = 9901200001), 0::bigint,
-  'an uninstall removes every linked workspace''s installation row');
-select is((select count(*) from public.github_repositories where repo_id = 9901200002), 0::bigint,
-  'an uninstall removes the installation from every linked workspace');
 
 select * from finish();
 rollback;

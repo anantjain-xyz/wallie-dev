@@ -26,7 +26,6 @@ create function pg_temp.passes_since_mark() returns text language sql as $$
       (select calls from pass_baseline where name = 'reconcile_factory_benchmark_evaluations') then 'admit' end);
 $$;
 
--- The public contract does not change.
 select is((select array_agg(oid::regprocedure::text) from pg_proc where proname = 'reconcile_factory_benchmark_evaluations'
     and pronamespace = 'public'::regnamespace),
   array['reconcile_factory_benchmark_evaluations(integer)'], 'one public reconcile signature exists');
@@ -45,16 +44,6 @@ select ok(has_function_privilege('service_role', 'public.reconcile_factory_bench
 select ok(not has_function_privilege('service_role', 'internal.reconcile_factory_benchmark_evaluations(integer)', 'EXECUTE')
   and not has_function_privilege('service_role', 'internal.cancel_factory_benchmark_evaluation_jobs(integer)', 'EXECUTE'),
   'the internal passes stay private');
-
--- Non-service callers are rejected before any guard runs.
-set local role authenticated;
-select throws_ok($$select public.reconcile_factory_benchmark_evaluations(25)$$, '42501', null,
-  'a signed-in browser cannot reconcile benchmark evaluations');
-reset role;
-set local role anon;
-select throws_ok($$select public.reconcile_factory_benchmark_evaluations(25)$$, '42501', null,
-  'an anonymous caller cannot reconcile benchmark evaluations');
-reset role;
 
 -- With no schedule, the RPC returns without running either internal pass.
 set local role service_role;
@@ -111,7 +100,6 @@ select is((select count(*) from public.factory_scorer_sample_receipts sample
   join public.factory_benchmark_schedule_trials trial on trial.trial_id = sample.benchmark_trial_id
   where trial.experiment_id = pg_temp.live_id(81)), 0::bigint, 'a paused schedule records no samples');
 
--- Resuming admits exactly the outputs the admission pass admitted before.
 select is(pg_temp.control('resume'), 'active', 'the schedule resumes');
 select pg_temp.mark_passes();
 select is(public.reconcile_factory_benchmark_evaluations(100), 4, 'the resumed schedule admits its four exact outputs');

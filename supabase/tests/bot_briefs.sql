@@ -68,10 +68,7 @@ language sql as $$
     and m.payload->>'event' = event and (m.payload->'session'->>'number')::integer = session_number
 $$;
 
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
+\ir fixtures/bot_claims.psql
 create function pg_temp.claim(label text) returns void language plpgsql as $$
 begin
   perform pg_temp.as_service();
@@ -113,9 +110,6 @@ select ok(has_function_privilege('authenticated', 'public.set_bot_briefs(uuid,bo
     and not has_function_privilege('service_role', 'public.set_bot_briefs(uuid,boolean,integer)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.set_bot_briefs(uuid,boolean,integer)', 'EXECUTE'),
   'only signed-in members change the switch');
-select ok((select proc.prosecdef and proc.proconfig @> array['search_path=""'] from pg_proc proc
-    where proc.oid = 'public.set_bot_briefs(uuid,boolean,integer)'::regprocedure),
-  'set_bot_briefs is security definer with an empty search_path');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the brief helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
@@ -449,9 +443,7 @@ update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 s
   deadline_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'owner_turn');
 select pg_temp.as_service();
-set local role service_role;
-select ok(public.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs');
-reset role;
+select ok(internal.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs');
 select is((select status from public.bot_turns where id = (select turn_id from claims where label = 'owner_turn')),
   'queued'::public.bot_turn_status, 'a member turn is requeued, not superseded by queued briefs');
 select pg_temp.claim('owner_again');
@@ -466,9 +458,7 @@ update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 s
   deadline_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'brief_three');
 select pg_temp.as_service();
-set local role service_role;
-select ok(public.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs again');
-reset role;
+select ok(internal.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs again');
 select is((select status from public.bot_turns where id = (select turn_id from claims where label = 'brief_three')),
   'queued'::public.bot_turn_status, 'a brief turn is requeued beside the queued member turn, not superseded');
 

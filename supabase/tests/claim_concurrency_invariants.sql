@@ -90,6 +90,12 @@ $$;
 create temp table waiting(number integer primary key, job_id uuid);
 insert into waiting select number, (select job_id from pg_temp.create_pinned_session(number % 3, 100 + number))
 from generate_series(1, 7) number;
+select ok((select bool_and(session.execute_pinned_definition and revision.factory_id = fixture.factory_id)
+  from waiting join public.agent_jobs job on job.id = waiting.job_id
+  join public.sessions session on session.id = job.session_id
+  join public.factory_definition_revisions revision on revision.id = session.factory_definition_revision_id
+  join fixture_factory fixture on fixture.slot = waiting.number % 3),
+  'each job executes a definition pinned in its own factory');
 
 -- Claims until nothing is left to claim, for one saved limit, worker default and queue order, then undoes it.
 create function pg_temp.claimed(saved integer, worker_default integer, shuffle integer) returns integer[] language plpgsql as $$
@@ -109,6 +115,10 @@ begin
       exit when job is null;
       claimed := claimed || (select number from waiting where job_id = job);
     end loop;
+    if exists (select 1 from waiting join public.agent_jobs blocked on blocked.id = waiting.job_id
+      where waiting.number <> all (claimed) and (blocked.status <> 'queued' or blocked.attempt_count <> 0)) then
+      raise exception 'A job above the limit did not stay queued with its attempts unspent';
+    end if;
     raise exception 'undo' using errcode = 'P0777';
   exception when sqlstate 'P0777' then return claimed;
   end;

@@ -65,3 +65,11 @@ create function pg_temp.adopt_fixture(
   from live_scope scope cross join adoption_publication publication
   join public.factory_definition_revisions candidate on candidate.id = pg_temp.live_id(162);
 $$;
+
+-- Lets the including file admit sessions through the public RPC.
+select public.set_git_continuity_release(true,revision,'Improvement adoption fixture')
+from public.get_git_continuity_release_state() where not enabled;
+insert into internal.workspace_issue_counters(workspace_id,last_issue_number)
+select scope.workspace_id,max(session.number) from live_scope scope
+join public.sessions session on session.workspace_id = scope.workspace_id group by scope.workspace_id
+on conflict (workspace_id) do update set last_issue_number = excluded.last_issue_number;

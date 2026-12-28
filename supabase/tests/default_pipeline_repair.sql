@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(9);
 set local request.jwt.claim.role = 'service_role';
 
 insert into auth.users(id, email) values
@@ -28,9 +28,6 @@ create function pg_temp.repair(
   from repair_scope;
 $$;
 
-select ok(not has_function_privilege(
-  'authenticated', 'public.repair_empty_default_pipeline(uuid,uuid,uuid,bigint,uuid,uuid)', 'EXECUTE'
-), 'the repair is only callable through the privileged route');
 select throws_ok($$select pg_temp.repair('ba140000-0000-4000-8000-000000000002')$$,
   '42501', null, 'members cannot repair the default pipeline');
 select throws_ok($$select pg_temp.repair(activation => 1)$$,

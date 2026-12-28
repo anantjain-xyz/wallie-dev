@@ -1,10 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
--- Migration 20261220181700_member_read_latency changed how three member reads are computed,
--- not what they return. Each identity below reads through the new definitions and
--- through verbatim copies of the previous ones, and the results must be identical, in
--- order, for every case. Explicit expectations pin what each identity can see.
+-- What each kind of caller gets from internal.can_access_session, the policies built on it,
+-- the run catalog, the session list and the pipeline dashboard.
 set local request.jwt.claim.role = 'service_role';
 
 -- Fixture identities ----------------------------------------------------------------
@@ -81,7 +79,8 @@ insert into fixture_sessions values
   (7, 3, 1, 'Foreign session', 'in_progress', 1, false, 7, 'production', null);
 grant select on fixture_sessions to authenticated;
 insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_md, pipeline_id, current_stage_id,
-  phase_status, execution_purpose, archived_at, created_at, updated_at, github_repository_id, linear_issue_id)
+  phase_status, execution_purpose, archived_at, created_at, updated_at, github_repository_id, linear_issue_id,
+  linear_issue_url, rejection_count)
 select pg_temp.tid(6, session.slot), factory.workspace_id, factory.id, session.number, session.title, 'Prompt',
   pg_temp.tid(4, session.factory_slot), pg_temp.tid(5, session.factory_slot * 10 + session.stage_position),
   -- Review sessions start in progress and enter review once their artifact exists.
@@ -91,7 +90,8 @@ select pg_temp.tid(6, session.slot), factory.workspace_id, factory.id, session.n
   '2026-06-01T00:00:00Z'::timestamptz - make_interval(hours => 10 + session.age_hours),
   '2026-06-02T00:00:00Z'::timestamptz - make_interval(hours => session.age_hours),
   pg_temp.tid(9, session.repository_slot),
-  case when session.purpose = 'production' then 'LAT-' || session.slot end
+  case when session.purpose = 'production' then 'LAT-' || session.slot end,
+  case session.slot when 1 then 'https://linear.app/fixture/issue/LAT-1' end, case session.slot when 1 then 2 else 0 end
 from fixture_sessions session join fixture_factories factory on factory.slot = session.factory_slot;
 -- Artifacts (category 12): a session in review names its artifact
 -- (zz_enforce_session_review_artifact_*). Replica mode keeps updated_at as fixed above.
@@ -102,7 +102,8 @@ select pg_temp.tid(12, session.slot), factory.workspace_id, pg_temp.tid(6, sessi
 from fixture_sessions session join fixture_factories factory on factory.slot = session.factory_slot
 where session.phase = 'awaiting_review';
 set local session_replication_role = replica;
-update public.sessions target set phase_status = 'awaiting_review', current_artifact_id = pg_temp.tid(12, session.slot)
+update public.sessions target set phase_status = 'awaiting_review', current_artifact_id = pg_temp.tid(12, session.slot),
+  current_artifact_version = 1
 from fixture_sessions session
 where session.phase = 'awaiting_review' and target.id = pg_temp.tid(6, session.slot);
 set local session_replication_role = origin;
@@ -159,545 +160,6 @@ join fixture_factories factory on factory.slot = session.factory_slot;
 -- User 5 is an inactive member: membership rows stay, access does not.
 update public.workspace_members set is_active = false where id = pg_temp.tid(3, 5);
 
--- Previous definitions, kept verbatim as oracles ---------------------------------------
--- internal.can_access_session as defined before migration 20261220181700_member_read_latency.
-create function pg_temp.previous_can_access_session(target_session_id uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from public.sessions session
-    where session.id = target_session_id and session.execution_purpose = 'production'
-      and internal.can_access_factory(session.workspace_id, session.factory_id)
-  )
-$$;
-
--- public.list_workspace_run_catalog from migration 20261126010045_run_catalog_stage_ordinals_and_prompt_pins.
-create function pg_temp.previous_list_workspace_run_catalog(
-  p_workspace_id uuid,
-  p_before_created_at timestamptz default null,
-  p_before_id uuid default null,
-  p_session_id uuid default null,
-  p_status public.agent_run_status default null,
-  p_provider text default null,
-  p_stage_id uuid default null,
-  p_run_id uuid default null,
-  p_limit integer default 20,
-  p_factory_id uuid default null,
-  p_agent_id uuid default null,
-  p_agent_prompt_revision_id uuid default null
-) returns table (
-  run_id uuid,
-  session_id uuid,
-  session_number integer,
-  session_title text,
-  job_id uuid,
-  attempt_count integer,
-  stage_id uuid,
-  stage_name text,
-  model_provider text,
-  model_name text,
-  status public.agent_run_status,
-  created_at timestamptz,
-  started_at timestamptz,
-  finished_at timestamptz,
-  last_activity_at timestamptz,
-  source_recovery_required boolean,
-  has_events boolean,
-  capture_ended boolean,
-  capture_interrupted boolean,
-  failure_receipt text,
-  input_tokens bigint,
-  output_tokens bigint,
-  total_cost_usd numeric,
-  token_provenance text,
-  cost_provenance text,
-  usage_finalized_at timestamptz,
-  transcript_expired_at timestamptz,
-  factory_id uuid,
-  stage_ordinal integer,
-  newer_run_id uuid
-) language plpgsql stable security invoker set search_path = ''
-  set plan_cache_mode = force_custom_plan as $$
-begin
-  if not exists(select 1 from public.workspaces w
-    where w.id = p_workspace_id and w.deletion_requested_at is null) then
-    raise exception 'Run catalog workspace is unavailable.' using errcode = 'P0002';
-  end if;
-  -- RLS applies independently to runs, sessions, messages and events. The
-  -- bounded page is selected before any per-run transcript metadata lookup.
-  return query
-  with page as materialized (
-    select r.id, r.session_id, s.number, left(s.title, 200) as title,
-      r.agent_job_id, r.attempt_count, r.stage_id, left(r.stage_name, 128) as stage_name,
-      left(r.model_provider, 64) as model_provider, left(r.model_name, 128) as model_name,
-      r.status, r.created_at, r.started_at, r.finished_at, r.last_activity_at,
-      r.source_recovery_required, r.input_tokens, r.output_tokens, r.total_cost_usd,
-      r.token_provenance, r.cost_provenance, r.usage_finalized_at, s.factory_id
-    from public.agent_runs r
-    join public.sessions s on s.id = r.session_id and s.workspace_id = r.workspace_id
-    where r.workspace_id = p_workspace_id
-      and (p_factory_id is null or s.factory_id = p_factory_id)
-      and (p_session_id is null or r.session_id = p_session_id)
-      and (p_status is null or r.status = p_status)
-      and (p_provider is null or r.model_provider = p_provider)
-      and (p_stage_id is null or r.stage_id = p_stage_id)
-      and (p_run_id is null or r.id = p_run_id)
-      and (
-        (p_agent_id is null and p_agent_prompt_revision_id is null)
-        -- Legacy rows can have a synthetic default pin. Only a revision that
-        -- existed at creation on a versioned execution is attributable here.
-        or (
-          r.agent_id = p_agent_id and r.agent_prompt_revision_id = p_agent_prompt_revision_id
-          and s.execute_pinned_definition
-          and exists (
-            select 1 from public.factory_agent_prompt_revisions prompt
-            where (prompt.workspace_id, prompt.factory_id, prompt.agent_id, prompt.id) =
-              (r.workspace_id, s.factory_id, r.agent_id, r.agent_prompt_revision_id)
-              and prompt.created_at <= r.created_at
-          )
-          and exists (
-            select 1 from public.factory_definition_revisions definition
-            where (definition.workspace_id, definition.factory_id, definition.id) =
-              (s.workspace_id, s.factory_id, s.factory_definition_revision_id)
-              and definition.definition_json::jsonb ? 'implementationAgent'
-          )
-        )
-      )
-      and ((p_before_created_at is null and p_before_id is null)
-        or (p_before_created_at is not null and p_before_id is not null
-          and (r.created_at, r.id) < (p_before_created_at, p_before_id)))
-    order by r.created_at desc, r.id desc
-    limit least(greatest(coalesce(p_limit, 20), 1), 51)
-  )
-  select p.id, p.session_id, p.number, p.title, p.agent_job_id, p.attempt_count,
-    p.stage_id, p.stage_name, p.model_provider, p.model_name, p.status,
-    p.created_at, p.started_at, p.finished_at, p.last_activity_at, p.source_recovery_required,
-    event_presence.present is true,
-    capture_end.sequence is not null,
-    coalesce(capture_end.status = 'interrupted', false),
-    case when receipt.value->'version' = '1'::jsonb
-      and (receipt.value->>'category', receipt.value->>'code') in (
-        ('configuration', 'credentials'), ('configuration', 'sandbox_configuration'),
-        ('configuration', 'repository_configuration'), ('configuration', 'agent_configuration'),
-        ('agent_exit', 'agent_exit'), ('agent_exit', 'agent_incomplete'),
-        ('timeout', 'timeout'), ('budget', 'budget'), ('publication', 'publication'), ('unknown', 'unknown'))
-      then jsonb_build_object('version', 1, 'category', receipt.value->>'category',
-        'code', receipt.value->>'code')::text
-      else null end,
-    p.input_tokens, p.output_tokens, p.total_cost_usd,
-    p.token_provenance, p.cost_provenance, p.usage_finalized_at, expiry.expired_at,
-    p.factory_id, stage_history.ordinal, newer.id
-  from page p
-  cross join lateral (
-    select count(*)::integer as ordinal
-    from public.agent_runs prior
-    where prior.workspace_id = p_workspace_id and prior.session_id = p.session_id
-      and prior.stage_id is not distinct from p.stage_id
-      and (prior.created_at, prior.id) <= (p.created_at, p.id)
-  ) stage_history
-  left join lateral (
-    select later.id
-    from public.agent_runs later
-    where p.status in ('error', 'canceled') and later.workspace_id = p_workspace_id
-      and later.session_id = p.session_id and later.stage_id is not distinct from p.stage_id
-      and (later.created_at, later.id) > (p.created_at, p.id)
-    order by later.created_at, later.id
-    limit 1
-  ) newer on true
-  left join public.agent_run_transcript_expirations expiry
-    on expiry.run_id = p.id and expiry.workspace_id = p_workspace_id
-  left join lateral (
-    select true as present from public.agent_run_events e
-    where e.agent_run_id = p.id and e.workspace_id = p_workspace_id
-      and e.attempt_count = p.attempt_count
-    limit 1
-  ) event_presence on true
-  left join lateral (
-    select e.sequence, e.payload->>'status' as status
-    from public.agent_run_events e
-    where e.agent_run_id = p.id and e.workspace_id = p_workspace_id
-      and e.attempt_count = p.attempt_count and e.kind = 'capture_end'
-    order by e.sequence desc limit 1
-  ) capture_end on true
-  left join lateral (
-    select case when octet_length(m.message_md) <= 512 then
-      case when m.message_md is json object then m.message_md::jsonb else null end
-      else null end as value
-    from public.agent_run_messages m
-    where m.agent_run_id = p.id and m.workspace_id = p_workspace_id and m.kind = 'run_failure'
-    limit 1
-  ) receipt on true
-  order by p.created_at desc, p.id desc;
-end;
-$$;
-
--- public.get_session_list_page from migration 20261215000000_align_retrying_session_browse_status.
-create function pg_temp.previous_get_session_list_page(
-  target_workspace_slug text,
-  session_scope text default 'all',
-  stage_filter_slug text default null,
-  search_query text default null,
-  page_limit integer default 50,
-  cursor_updated_at timestamptz default null,
-  cursor_id uuid default null,
-  sort_key text default 'updated',
-  cursor_number integer default null,
-  target_factory_id uuid default null,
-  status_filter text default null
-)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = public, pg_temp
-as $$
-declare
-  v_workspace_id uuid;
-  v_factory_ids uuid[];
-  v_limit integer := least(greatest(coalesce(page_limit, 50), 1), 100);
-  v_scope text := case
-    when session_scope in ('all', 'active', 'archived') then session_scope
-    else 'all'
-  end;
-  v_sort text := case
-    when sort_key in ('updated', 'oldest', 'number') then sort_key
-    else 'updated'
-  end;
-  v_stage_slug text := nullif(stage_filter_slug, '');
-  v_status text := case
-    when status_filter in ('awaiting_review', 'in_progress', 'approved', 'rejected', 'failed')
-      then status_filter
-    else null
-  end;
-  v_search_raw text := nullif(
-    regexp_replace(coalesce(search_query, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'),
-    ''
-  );
-  v_search_digits text := null;
-  v_search_number integer := null;
-  v_search_query tsquery := null;
-  v_search_like_pattern text := null;
-  v_rows jsonb := '[]'::jsonb;
-  v_stage_facets jsonb := '[]'::jsonb;
-  v_scope_facets jsonb := jsonb_build_object('active', 0, 'archived', 0, 'all', 0);
-  v_has_any_session boolean := false;
-  v_has_more boolean := false;
-begin
-  if v_search_raw ~ '^#?[0-9]+$' then
-    v_search_digits := ltrim(ltrim(v_search_raw, '#'), '0');
-    -- Bound the cast first: malformed and arbitrarily large input stays text search.
-    if length(v_search_digits) between 1 and 10 then
-      if v_search_digits::bigint <= 2147483647 then
-        v_search_number := v_search_digits::integer;
-        v_search_raw := v_search_digits;
-      end if;
-    end if;
-  end if;
-
-  if v_search_raw is not null then
-    v_search_query := websearch_to_tsquery('simple', v_search_raw);
-    v_search_like_pattern := '%' ||
-      replace(
-        replace(
-          replace(lower(v_search_raw), '\', '\\'),
-          '%',
-          '\%'
-        ),
-        '_',
-        '\_'
-      ) ||
-      '%';
-  end if;
-
-  select w.id
-  into v_workspace_id
-  from public.workspaces w
-  join public.workspace_members wm
-    on wm.workspace_id = w.id
-  where w.slug = target_workspace_slug
-    and wm.user_id = auth.uid()
-    and wm.is_active
-    and wm.kind = 'human'
-  limit 1;
-
-  if v_workspace_id is null then
-    return null;
-  end if;
-
-  select coalesce(array_agg(factory.id), '{}'::uuid[])
-  into v_factory_ids
-  from public.factories factory
-  where factory.workspace_id = v_workspace_id
-    and (target_factory_id is null or factory.id = target_factory_id)
-    and internal.can_access_factory(factory.workspace_id, factory.id);
-
-  select exists (
-    select 1
-    from public.sessions s
-    where s.workspace_id = v_workspace_id
-      and s.factory_id = any(v_factory_ids)
-  )
-  into v_has_any_session;
-
-  with matching as materialized (
-    select
-      s.id,
-      s.archived_at,
-      ps.id as stage_id,
-      ps.created_at as stage_created_at,
-      ps.updated_at as stage_updated_at,
-      ps.name as stage_name,
-      ps.position as stage_position,
-      ps.slug as stage_slug,
-      lr.latest_run_status
-    from public.sessions s
-    join public.pipeline_stages ps on ps.id = s.current_stage_id
-    left join lateral (
-      select ar.status as latest_run_status
-      from public.agent_runs ar
-      where v_status is not null
-        and ar.workspace_id = v_workspace_id
-        and ar.session_id = s.id
-      order by ar.created_at desc, ar.id desc
-      limit 1
-    ) lr on true
-    where s.workspace_id = v_workspace_id
-      and s.factory_id = any(v_factory_ids)
-      and (
-        v_status is null
-        or v_status = 'failed'
-        or s.phase_status::text = v_status
-        or (v_status = 'in_progress' and s.phase_status = 'rejected')
-      )
-      and (
-        v_search_raw is null
-        or s.number = v_search_number
-        or s.search_document @@ v_search_query
-        or s.search_text like v_search_like_pattern escape '\'
-      )
-      and (
-        v_status is null
-        or v_status = case
-          when lr.latest_run_status = 'error' then 'failed'
-          when s.phase_status = 'rejected'
-            and lr.latest_run_status in ('queued', 'started', 'running')
-            then 'in_progress'
-          else s.phase_status::text
-        end
-      )
-  ), stage_groups as (
-    select
-      (array_agg(stage_name order by stage_updated_at desc, stage_created_at desc, stage_id desc))[1] as name,
-      (array_agg(stage_position order by stage_updated_at desc, stage_created_at desc, stage_id desc))[1] as position,
-      stage_slug as slug,
-      count(*)::integer as session_count
-    from matching
-    where (v_scope <> 'active' or archived_at is null)
-      and (v_scope <> 'archived' or archived_at is not null)
-    group by stage_slug
-  ), filtered as (
-    select
-      s.id,
-      s.archived_at,
-      s.created_at,
-      s.current_artifact_version,
-      s.current_stage_id,
-      s.linear_issue_id,
-      s.linear_issue_url,
-      s.number,
-      s.phase_status,
-      s.pipeline_id,
-      s.rejection_count,
-      s.title,
-      s.updated_at,
-      s.workspace_id,
-      match.stage_name as current_stage_name,
-      match.stage_position as current_stage_position,
-      match.stage_slug as current_stage_slug,
-      match.latest_run_status as matched_run_status,
-      gr.full_name as repository_full_name,
-      coalesce(prs.pull_request_count, 0)::integer as pull_request_count,
-      coalesce(prs.pull_requests, '[]'::jsonb) as pull_requests
-    from matching match
-    join public.sessions s on s.id = match.id and s.workspace_id = v_workspace_id
-    left join public.github_repositories gr
-      on gr.id = s.github_repository_id
-     and gr.workspace_id = v_workspace_id
-     and gr.factory_id = s.factory_id
-    left join lateral (
-      select
-        count(*)::integer as pull_request_count,
-        jsonb_agg(
-          jsonb_build_object(
-            'branchName', spr.branch_name,
-            'id', spr.id,
-            'isDraft', spr.is_draft,
-            'pullRequestNumber', spr.pull_request_number,
-            'pullRequestState', spr.pull_request_state,
-            'pullRequestUrl', spr.pull_request_url,
-            'repositoryFullName', repo.full_name,
-            'repositoryHtmlUrl', repo.html_url,
-            'updatedAt', spr.updated_at
-          )
-          order by spr.created_at desc
-        ) as pull_requests
-      from public.session_pull_requests spr
-      left join public.github_repositories repo
-        on repo.id = spr.github_repository_id
-       and repo.workspace_id = v_workspace_id
-       and repo.factory_id = s.factory_id
-      where spr.workspace_id = v_workspace_id
-        and spr.session_id = s.id
-        and (spr.github_repository_id is null or repo.id is not null)
-    ) prs on true
-    where (v_scope <> 'active' or match.archived_at is null)
-      and (v_scope <> 'archived' or match.archived_at is not null)
-      and (v_stage_slug is null or match.stage_slug = v_stage_slug)
-      and (
-        cursor_id is null
-        or (
-          v_search_number is not null
-          and cursor_number = v_search_number
-          and s.number <> v_search_number
-        )
-        or (
-          coalesce(s.number = v_search_number, false)
-            = coalesce(cursor_number = v_search_number, false)
-          and (
-            (
-              v_sort = 'updated'
-              and cursor_updated_at is not null
-              and (
-                s.updated_at < cursor_updated_at
-                or (s.updated_at = cursor_updated_at and s.id < cursor_id)
-              )
-            )
-            or (
-              v_sort = 'oldest'
-              and cursor_updated_at is not null
-              and (
-                s.updated_at > cursor_updated_at
-                or (s.updated_at = cursor_updated_at and s.id > cursor_id)
-              )
-            )
-            or (
-              v_sort = 'number'
-              and cursor_number is not null
-              and (
-                s.number < cursor_number
-                or (s.number = cursor_number and s.id < cursor_id)
-              )
-            )
-          )
-        )
-      )
-    order by
-      coalesce(s.number = v_search_number, false) desc,
-      case when v_sort = 'updated' then s.updated_at end desc nulls last,
-      case when v_sort = 'updated' then s.id::text end desc nulls last,
-      case when v_sort = 'oldest' then s.updated_at end asc nulls last,
-      case when v_sort = 'oldest' then s.id::text end asc nulls last,
-      case when v_sort = 'number' then s.number end desc nulls last,
-      case when v_sort = 'number' then s.id::text end desc nulls last
-    limit v_limit + 1
-  ),
-  numbered as (
-    select filtered.*, row_number() over () as rn
-    from filtered
-  ),
-  with_latest_run as (
-    select numbered.*, coalesce(numbered.matched_run_status, lr.latest_run_status) as latest_run_status
-    from numbered
-    left join lateral (
-      select ar.status as latest_run_status
-      from public.agent_runs ar
-      where v_status is null
-        and ar.workspace_id = v_workspace_id
-        and ar.session_id = numbered.id
-      order by ar.created_at desc, ar.id desc
-      limit 1
-    ) lr on true
-  )
-  select
-    coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'archivedAt', archived_at,
-          'createdAt', created_at,
-          'currentArtifactVersion', current_artifact_version,
-          'currentStageId', current_stage_id,
-          'currentStageName', current_stage_name,
-          'currentStagePosition', current_stage_position,
-          'currentStageSlug', current_stage_slug,
-          'id', id,
-          'linearIssueId', linear_issue_id,
-          'linearIssueUrl', linear_issue_url,
-          'number', number,
-          'phaseStatus', phase_status,
-          'latestRunStatus', latest_run_status,
-          'pipelineId', pipeline_id,
-          'pullRequestCount', pull_request_count,
-          'pullRequests', pull_requests,
-          'rejectionCount', rejection_count,
-          'repositoryFullName', repository_full_name,
-          'title', title,
-          'updatedAt', updated_at,
-          'workspaceId', workspace_id
-        )
-        order by rn
-      ) filter (where rn <= v_limit),
-      '[]'::jsonb
-    ),
-    count(*) > v_limit,
-    (
-      select coalesce(
-        jsonb_agg(
-          jsonb_build_object('count', session_count, 'name', name, 'position', position, 'slug', slug)
-          order by position, name
-        ),
-        '[]'::jsonb
-      )
-      from stage_groups
-    ),
-    (
-      select jsonb_build_object(
-        'active', count(*) filter (where archived_at is null)::integer,
-        'archived', count(*) filter (where archived_at is not null)::integer,
-        'all', count(*)::integer
-      )
-      from matching
-      where v_stage_slug is null or stage_slug = v_stage_slug
-    )
-  into v_rows, v_has_more, v_stage_facets, v_scope_facets
-  from with_latest_run;
-
-  if v_stage_slug is not null and not (v_stage_facets @> jsonb_build_array(jsonb_build_object('slug', v_stage_slug))) then
-    select v_stage_facets || coalesce((
-      select jsonb_build_array(
-        jsonb_build_object('count', 0, 'name', ps.name, 'position', ps.position, 'slug', ps.slug)
-      )
-      from public.pipeline_stages ps
-      join public.pipelines pipeline
-        on pipeline.id = ps.pipeline_id
-       and pipeline.workspace_id = ps.workspace_id
-      where pipeline.workspace_id = v_workspace_id
-        and pipeline.factory_id = any(v_factory_ids)
-        and ps.slug = v_stage_slug
-      order by ps.updated_at desc, ps.created_at desc, ps.id desc
-      limit 1
-    ), '[]'::jsonb)
-    into v_stage_facets;
-  end if;
-
-  return jsonb_build_object(
-    'hasAnySession', v_has_any_session,
-    'hasMore', v_has_more,
-    'scopeFacets', v_scope_facets,
-    'sessions', v_rows,
-    'stageFacets', v_stage_facets,
-    'workspaceId', v_workspace_id
-  );
-end;
-$$;
-
 -- Read helpers -------------------------------------------------------------------------
 create temp table fixture_probe_sessions as
 select 's' || slot as label, pg_temp.tid(6, slot) as id from fixture_sessions
@@ -706,9 +168,8 @@ union all select 'unknown', 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid;
 grant select on fixture_probe_sessions to authenticated;
 
 -- The helper's answer for every fixture session, a null and an unknown id.
-create function pg_temp.session_access(previous boolean) returns text language sql stable as $$
-  select string_agg(probe.label || '=' || (case when previous then pg_temp.previous_can_access_session(probe.id)
-      else internal.can_access_session(probe.id) end)::text, ' ' order by probe.label)
+create function pg_temp.session_access() returns text language sql stable as $$
+  select string_agg(probe.label || '=' || internal.can_access_session(probe.id)::text, ' ' order by probe.label)
   from fixture_probe_sessions probe;
 $$;
 
@@ -754,40 +215,21 @@ insert into catalog_cases values
   ('other-workspace', 2, null, null, null, null, null, null, 20, null);
 grant select on catalog_cases to authenticated;
 
-create function pg_temp.catalog_rows(c catalog_cases, previous boolean) returns text[] language plpgsql as $$
-declare
-  result text[];
-  cursor_created_at timestamptz := '2026-06-03T00:00:00Z'::timestamptz
-    + make_interval(mins => (select run.minute from fixture_runs run where run.slot = c.cursor_run));
+-- The runs on the page of every non-empty case, in order.
+create function pg_temp.catalog_case(c catalog_cases) returns text language plpgsql as $$
 begin
-  if previous then
-    select array_agg(page::text order by page.ordinality) into result
-    from pg_temp.previous_list_workspace_run_catalog(pg_temp.tid(1, c.workspace_slot), cursor_created_at,
+  return (select string_agg(pg_temp.run_slot(page.run_id)::text, ',' order by page.ordinality)
+    from public.list_workspace_run_catalog(pg_temp.tid(1, c.workspace_slot),
+      '2026-06-03T00:00:00Z'::timestamptz + make_interval(mins => (select minute from fixture_runs where slot = c.cursor_run)),
       pg_temp.tid(7, c.cursor_run), pg_temp.tid(6, c.session_slot), c.status, c.provider, pg_temp.tid(5, c.stage_slot),
       pg_temp.tid(7, c.run_slot), c.page_limit,
-      (select factory.id from fixture_factories factory where factory.slot = c.factory_slot)) with ordinality page;
-  else
-    select array_agg(page::text order by page.ordinality) into result
-    from public.list_workspace_run_catalog(pg_temp.tid(1, c.workspace_slot), cursor_created_at,
-      pg_temp.tid(7, c.cursor_run), pg_temp.tid(6, c.session_slot), c.status, c.provider, pg_temp.tid(5, c.stage_slot),
-      pg_temp.tid(7, c.run_slot), c.page_limit,
-      (select factory.id from fixture_factories factory where factory.slot = c.factory_slot)) with ordinality page;
-  end if;
-  return coalesce(result, '{}');
+      (select factory.id from fixture_factories factory where factory.slot = c.factory_slot)) with ordinality page);
 exception when sqlstate 'P0002' then
-  return array['unavailable: ' || sqlerrm];
+  return 'unavailable: ' || sqlerrm;
 end;
 $$;
-
--- Labels of catalog cases whose rows differ from the previous definition, and the row
--- count of every case (so a matrix of empty pages cannot pass unnoticed).
-create function pg_temp.catalog_mismatches() returns text language sql as $$
-  select coalesce(string_agg(c.label, ' ' order by c.label), '') from catalog_cases c
-  where pg_temp.catalog_rows(c, false) is distinct from pg_temp.catalog_rows(c, true);
-$$;
-create function pg_temp.catalog_counts() returns text language sql as $$
-  select string_agg(c.label || '=' || cardinality(pg_temp.catalog_rows(c, false)), ' ' order by c.label)
-  from catalog_cases c where cardinality(pg_temp.catalog_rows(c, false)) > 0;
+create function pg_temp.catalog_runs() returns text language sql as $$
+  select string_agg(c.label || '=' || pg_temp.catalog_case(c), ' ' order by c.label) from catalog_cases c;
 $$;
 
 -- The default page as "run:events/capture end/interrupted/expired/stage ordinal/newer run".
@@ -839,7 +281,7 @@ insert into list_cases values
   ('unknown-workspace', 'member-read-latency-missing', 'all', null, null, 50, 'updated', null, null);
 grant select on list_cases to authenticated;
 
-create function pg_temp.list_page(c list_cases, previous boolean, cursor_row jsonb default null) returns jsonb
+create function pg_temp.list_page(c list_cases, cursor_row jsonb default null) returns jsonb
 language plpgsql as $$
 declare
   factory uuid := (select factory.id from fixture_factories factory where factory.slot = c.factory_slot);
@@ -847,47 +289,35 @@ declare
   cursor_session uuid := (cursor_row->>'id')::uuid;
   cursor_session_number integer := (cursor_row->>'number')::integer;
 begin
-  if previous then
-    return pg_temp.previous_get_session_list_page(c.workspace_slug, c.scope, c.stage, c.search, c.page_limit,
-      cursor_updated, cursor_session, c.sort, cursor_session_number, factory, c.status);
-  end if;
   return public.get_session_list_page(c.workspace_slug, c.scope, c.stage, c.search, c.page_limit,
     cursor_updated, cursor_session, c.sort, cursor_session_number, factory, c.status);
 end;
 $$;
 
--- Labels of list cases whose first or second page differs from the previous definition.
-create function pg_temp.list_mismatches() returns text language plpgsql as $$
-declare
-  c list_cases;
-  first_page jsonb;
-  mismatches text[] := '{}';
-begin
-  for c in select * from list_cases order by label loop
-    first_page := pg_temp.list_page(c, false);
-    if first_page is distinct from pg_temp.list_page(c, true) then
-      mismatches := mismatches || c.label;
-    elsif coalesce((first_page->>'hasMore')::boolean, false) then
-      if pg_temp.list_page(c, false, first_page->'sessions'->-1)
-          is distinct from pg_temp.list_page(c, true, first_page->'sessions'->-1) then
-        mismatches := mismatches || (c.label || ':page-2');
-      end if;
-    end if;
-  end loop;
-  return array_to_string(mismatches, ' ');
-end;
+create function pg_temp.page_numbers(page jsonb) returns text language sql immutable as $$
+  select string_agg(session->>'number', ',' order by ordinality)
+  from jsonb_array_elements(page->'sessions') with ordinality item(session, ordinality);
+$$;
+-- Session numbers of every non-empty case, with the page after its last row when it has more.
+create function pg_temp.list_numbers() returns text language sql as $$
+  select string_agg(c.label || '=' || pg_temp.page_numbers(first.page)
+      || case when (first.page->>'hasMore')::boolean
+        then '/' || pg_temp.page_numbers(pg_temp.list_page(c, first.page->'sessions'->-1)) else '' end,
+    ' ' order by c.label)
+  from list_cases c cross join lateral (select pg_temp.list_page(c) as page) first
+  where jsonb_array_length(coalesce(first.page->'sessions', '[]')) > 0;
 $$;
 
--- Session numbers on the first page of every non-empty case, and how many cases page.
-create function pg_temp.list_numbers() returns text language sql as $$
-  select string_agg(c.label || '=' || (
-      select string_agg(session->>'number', ',' order by ordinality)
-      from jsonb_array_elements(pg_temp.list_page(c, false)->'sessions') with ordinality item(session, ordinality)),
-    ' ' order by c.label)
-  from list_cases c where jsonb_array_length(coalesce(pg_temp.list_page(c, false)->'sessions', '[]')) > 0;
-$$;
-create function pg_temp.list_paged_cases() returns integer language sql as $$
-  select count(*)::integer from list_cases c where (pg_temp.list_page(c, false)->>'hasMore')::boolean;
+-- What surrounds the rows, as "any session/active/archived/all stage:count,...", with the cases that share it.
+create function pg_temp.list_facets() returns text language sql as $$
+  select string_agg(envelope || ' = ' || labels, E'\n' order by labels) from (
+    select envelope, string_agg(label, ' ' order by label) as labels from (
+      select c.label, coalesce((page->>'hasAnySession') || '/' || (page#>>'{scopeFacets,active}') || '/'
+          || (page#>>'{scopeFacets,archived}') || '/' || (page#>>'{scopeFacets,all}') || ' '
+          || coalesce((select string_agg((facet->>'slug') || ':' || (facet->>'count'), ',' order by ordinality)
+            from jsonb_array_elements(page->'stageFacets') with ordinality item(facet, ordinality)), '-'), 'no page') as envelope
+      from list_cases c cross join lateral (select pg_temp.list_page(c) as page) read) cases
+    group by envelope) grouped;
 $$;
 
 -- One page row as "number:latest run status:pull request numbers:repository".
@@ -909,12 +339,6 @@ select ok(prosecdef and provolatile = 's' and proconfig = array['search_path=""'
 from pg_proc where oid = 'internal.can_access_session(uuid)'::regprocedure;
 select is((select pg_get_function_arguments('internal.can_access_session(uuid)'::regprocedure)),
   'target_session_id uuid', 'internal.can_access_session keeps its argument');
-select ok(has_function_privilege(role_name, 'internal.can_access_session(uuid)', 'EXECUTE'),
-  role_name || ' can evaluate internal.can_access_session')
-from (values ('authenticated'), ('service_role')) roles(role_name);
-select ok(not has_function_privilege(role_name, 'internal.can_access_session(uuid)', 'EXECUTE'),
-  role_name || ' cannot execute internal.can_access_session')
-from (values ('anon'), ('public')) roles(role_name);
 select is((select array_agg(acl.grantee::regrole::text order by acl.grantee::regrole::text)
     from pg_proc, aclexplode(proacl) acl where oid = 'internal.can_access_session(uuid)'::regprocedure),
   array['authenticated', 'postgres', 'service_role'], 'internal.can_access_session keeps its grants');
@@ -933,6 +357,12 @@ select is((select indexdef from pg_indexes where schemaname = 'public'
     and indexname = 'agent_runs_workspace_session_created_id_idx'),
   'CREATE INDEX agent_runs_workspace_session_created_id_idx ON public.agent_runs USING btree (workspace_id, session_id, created_at DESC, id DESC)',
   'latest-run lookups have a workspace and session ordered index');
+-- Session-only run reads (timeline, run pages, active run) need an index led
+-- by session_id; the workspace-led one cannot serve them.
+select is((select indexdef from pg_indexes where schemaname = 'public'
+    and indexname = 'agent_runs_session_created_id_idx'),
+  'CREATE INDEX agent_runs_session_created_id_idx ON public.agent_runs USING btree (session_id, created_at DESC, id DESC)',
+  'session-scoped run lookups keep their session ordered index');
 
 -- Dashboard cards as "number:latest run:status", lane by lane.
 create function pg_temp.dashboard_cards(factory_slot integer, workspace_slot integer default 1) returns text
@@ -948,21 +378,15 @@ $$;
 -- Identity matrix ------------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
--- Every read as one caller: the new helper answers like the previous definition, the
--- policies built on it expose the expected rows, and the catalog and the session list
--- return exactly what their previous definitions return for every case.
+-- Every read as one caller.
 create function pg_temp.check_identity(who text, expected_access text, expected_rows text,
   expected_catalog text, expected_cards text, expected_dashboard text)
 returns setof text language plpgsql as $$
 begin
-  return next is(pg_temp.session_access(false), expected_access, who || ': internal.can_access_session answers');
-  return next is(pg_temp.session_access(false), pg_temp.session_access(true),
-    who || ': internal.can_access_session matches its previous definition');
+  return next is(pg_temp.session_access(), expected_access, who || ': internal.can_access_session answers');
   return next is(pg_temp.visible_rows(), expected_rows, who || ': runs, pull requests and expiries visible through policies');
   return next is(pg_temp.catalog_page(), expected_catalog, who || ': run catalog default page');
-  return next is(pg_temp.catalog_mismatches(), '', who || ': run catalog matches its previous definition for every case');
   return next is(pg_temp.list_cards(), expected_cards, who || ': session list rows by number');
-  return next is(pg_temp.list_mismatches(), '', who || ': session list matches its previous definition for every case and next page');
   return next is(pg_temp.dashboard_cards(1) || ' | ' || pg_temp.dashboard_cards(2), expected_dashboard,
     who || ': pipeline dashboard cards and latest runs');
 end;
@@ -976,18 +400,62 @@ select * from pg_temp.check_identity('owner',
   '6:success:61@fixture/repo-2:fixture/repo-2 4:queued:-:- 3:canceled:-:- 2:running:-:- 1:error:12,11@fixture/repo-1:fixture/repo-1',
   '1:2:error 4:8:queued 2:4:running | 6:14:success');
 select is(pg_temp.list_numbers(),
-  'active=1,2,4,6 all-number=6,4,3,2,1 all-oldest=6,4,3,2,1 all-updated=1,2,3,4,6 archived=3 '
-  'bad-scope-and-sort=1,2,3,4,6 factory-1=1,2,3,4 factory-2=6 page-1-status=2 page-2-number=6,4 page-2-oldest=6,4 '
-  'page-2-updated=1,2 search-number=2 search-number-paged=3 search-prefix=6,4,3,2,1 search-text=1 stage-build-active=2 '
-  'stage-plan=1,4,6 status-approved=3 status-awaiting=6 status-failed=1 status-in-progress=2,4',
+  'active=1,2,4,6 all-number=6,4,3,2,1 all-oldest=6,4,3,2,1 all-updated=1,2,3,4,6 archived=3 bad-scope-and-sort=1,2,3,4,6 '
+  'factory-1=1,2,3,4 factory-2=6 page-1-status=2/4 page-2-number=6,4/3,2 '
+  'page-2-oldest=6,4/3,2 page-2-updated=1,2/3,4 search-number=2 search-number-paged=3 search-prefix=6,4,3,2,1 '
+  'search-text=1 stage-build-active=2 stage-plan=1,4,6 status-approved=3 status-awaiting=6 '
+  'status-failed=1 status-in-progress=2,4',
   'owner: every session list case returns the expected sessions in order');
-select is(pg_temp.list_paged_cases(), 4, 'owner: four session list cases continue on a second page');
-select is(pg_temp.catalog_counts(),
-  'cursor-run-10=2 cursor-run-13=4 cursor-run-6=4 default=12 factory-1=9 factory-2=3 limit-3=3 limit-null=12 '
-  'other-workspace=1 provider-codex=8 run-11=1 session-1=2 session-6=3 stage-build=3 status-canceled=2 status-error=2',
-  'owner: the catalog cases cover non-empty pages, cursors and every filter');
-select is(pg_temp.catalog_rows(row('other-workspace', 2, null, null, null, null, null, null, 20, null)::catalog_cases, false),
-  array['unavailable: Run catalog workspace is unavailable.'], 'owner: another workspace''s catalog fails closed');
+select is(pg_temp.list_facets(), $$true/4/1/5 plan:3,build:1 = active
+true/4/1/5 plan:3,build:2 = all-number all-oldest all-updated bad-scope-and-sort page-2-number page-2-oldest page-2-updated search-prefix
+true/4/1/5 build:1 = archived
+true/3/1/4 plan:2,build:2 = factory-1
+true/1/0/1 plan:1 = factory-2 search-text status-awaiting status-failed
+false/0/0/0 - = factory-foreign
+no page = other-workspace unknown-workspace
+true/2/0/2 plan:1,build:1 = page-1-status status-in-progress
+true/1/0/1 build:1 = search-number
+true/0/1/1 build:1 = search-number-paged status-approved
+true/0/0/0 plan:3,build:2 = stage-absent
+true/1/1/2 plan:3,build:1 = stage-build-active
+true/3/0/3 plan:3,build:2 = stage-plan
+true/0/0/0 - = status-rejected$$,
+  'owner: every session list case returns its scope and stage counts');
+select is(pg_temp.catalog_runs(),
+  'cursor-run-10=8,7 cursor-run-13=6,5,4,3 cursor-run-6=5,4,3,2 default=14,11,10,8,7,13,6,5,4,3,2,1 '
+  'factory-1=8,7,13,6,5,4,3,2,1 factory-2=14,11,10 limit-3=14,11,10 limit-null=14,11,10,8,7,13,6,5,4,3,2,1 '
+  'other-workspace=unavailable: Run catalog workspace is unavailable. provider-codex=14,10,7,13,6,4,3,1 '
+  'run-11=11 session-1=2,1 session-6=14,11,10 stage-build=13,6,4 status-canceled=10,13 status-error=7,2',
+  'owner: every run catalog case returns the expected runs in order, and another workspace fails closed');
+select is((select to_jsonb(page) from public.list_workspace_run_catalog(pg_temp.tid(1, 1), p_run_id => pg_temp.tid(7, 2)) page),
+  $${"job_id": null, "run_id": "1a7e0000-0007-4000-8000-000000000002", "status": "error", "stage_id":
+    "1a7e0000-0005-4000-8000-000000000011", "created_at": "2026-06-03T00:02:00+00:00", "has_events": true,
+    "model_name": "fixture-model", "session_id": "1a7e0000-0006-4000-8000-000000000001", "stage_name": "Plan",
+    "started_at": null, "finished_at": null, "input_tokens": null, "newer_run_id": null, "attempt_count": 1,
+    "capture_ended": true, "output_tokens": null, "session_title": "Alpha login fix", "stage_ordinal": 2,
+    "model_provider": "opencode", "session_number": 1, "total_cost_usd": null, "cost_provenance": "unavailable",
+    "failure_receipt": "{\"code\": \"timeout\", \"version\": 1, \"category\": \"timeout\"}", "token_provenance":
+    "unavailable", "usage_finalized_at": null, "capture_interrupted": true, "transcript_expired_at": null,
+    "source_recovery_required": false}$$::jsonb
+    || jsonb_build_object('last_activity_at', now(), 'factory_id', (select id from fixture_factories where slot = 1)),
+  'owner: a run catalog row carries every column');
+select is(pg_temp.list_page((select c from list_cases c where label = 'search-text'))->'sessions'->0,
+  $${"id": "1a7e0000-0006-4000-8000-000000000001", "title": "Alpha login fix", "number": 1, "createdAt":
+    "2026-05-31T13:00:00+00:00", "updatedAt": "2026-06-01T23:00:00+00:00", "archivedAt": null, "pipelineId":
+    "1a7e0000-0004-4000-8000-000000000001", "phaseStatus": "awaiting_review", "workspaceId":
+    "1a7e0000-0001-4000-8000-000000000001", "linearIssueId": "LAT-1", "currentStageId":
+    "1a7e0000-0005-4000-8000-000000000011", "linearIssueUrl": "https://linear.app/fixture/issue/LAT-1",
+    "rejectionCount": 2, "latestRunStatus": "error", "currentStageName": "Plan", "currentStageSlug": "plan",
+    "pullRequestCount": 2, "repositoryFullName": "fixture/repo-1", "currentStagePosition": 1,
+    "currentArtifactVersion": 1}$$::jsonb
+    || jsonb_build_object('pullRequests', (select jsonb_agg(pr || jsonb_build_object('updatedAt', now()) order by ordinality)
+      from jsonb_array_elements($$[{"id": "1a7e0000-0010-4000-8000-000000000002", "isDraft": null, "branchName": "latency-2", "pullRequestUrl":
+        "https://github.com/fixture/repo/pull/12", "pullRequestState": null, "pullRequestNumber": 12,
+        "repositoryHtmlUrl": null, "repositoryFullName": null}, {"id": "1a7e0000-0010-4000-8000-000000000001",
+        "isDraft": null, "branchName": "latency-1", "pullRequestUrl": "https://github.com/fixture/repo/pull/11",
+        "pullRequestState": null, "pullRequestNumber": 11, "repositoryHtmlUrl":
+        "https://github.com/fixture/repo-1", "repositoryFullName": "fixture/repo-1"}]$$) with ordinality item(pr, ordinality))),
+  'owner: a session list row carries every field');
 
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000002';
 select * from pg_temp.check_identity('admin',
@@ -1006,11 +474,30 @@ select * from pg_temp.check_identity('default-factory member',
   '1:2:error 4:8:queued 2:4:running | ');
 select is(pg_temp.list_numbers(),
   'active=1,2,4 all-number=4,3,2,1 all-oldest=4,3,2,1 all-updated=1,2,3,4 archived=3 bad-scope-and-sort=1,2,3,4 '
-  'factory-1=1,2,3,4 page-1-status=2 page-2-number=4,3 page-2-oldest=4,3 page-2-updated=1,2 search-number=2 '
-  'search-number-paged=3 search-prefix=4,3,2,1 search-text=1 stage-build-active=2 stage-plan=1,4 status-approved=3 '
-  'status-failed=1 status-in-progress=2,4',
+  'factory-1=1,2,3,4 page-1-status=2/4 page-2-number=4,3/2,1 page-2-oldest=4,3/2,1 '
+  'page-2-updated=1,2/3,4 search-number=2 search-number-paged=3 search-prefix=4,3,2,1 search-text=1 stage-build-active=2 '
+  'stage-plan=1,4 status-approved=3 status-failed=1 status-in-progress=2,4',
   'default-factory member: every session list case returns only their factory''s sessions in order');
-select is(pg_temp.list_paged_cases(), 4, 'default-factory member: four session list cases continue on a second page');
+select is(pg_temp.list_facets(), $$true/3/1/4 plan:2,build:1 = active
+true/3/1/4 plan:2,build:2 = all-number all-oldest all-updated bad-scope-and-sort factory-1 page-2-number page-2-oldest page-2-updated search-prefix
+true/3/1/4 build:1 = archived
+false/0/0/0 - = factory-2 factory-foreign
+no page = other-workspace unknown-workspace
+true/2/0/2 plan:1,build:1 = page-1-status status-in-progress
+true/1/0/1 build:1 = search-number
+true/0/1/1 build:1 = search-number-paged status-approved
+true/1/0/1 plan:1 = search-text status-failed
+true/0/0/0 plan:2,build:2 = stage-absent
+true/1/1/2 plan:2,build:1 = stage-build-active
+true/2/0/2 plan:2,build:2 = stage-plan
+true/0/0/0 - = status-awaiting status-rejected$$,
+  'default-factory member: scope and stage counts cover only their factory');
+select is(pg_temp.catalog_runs(),
+  'cursor-run-10=8,7 cursor-run-13=6,5,4,3 cursor-run-6=5,4,3,2 default=8,7,13,6,5,4,3,2,1 '
+  'factory-1=8,7,13,6,5,4,3,2,1 limit-3=8,7,13 limit-null=8,7,13,6,5,4,3,2,1 other-workspace=unavailable: '
+  'Run catalog workspace is unavailable. provider-codex=7,13,6,4,3,1 session-1=2,1 stage-build=13,6,4 '
+  'status-canceled=13 status-error=7,2',
+  'default-factory member: every run catalog case returns only their factory''s runs in order');
 
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000008';
 select * from pg_temp.check_identity('sibling-factory member',
@@ -1024,21 +511,28 @@ set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000004';
 select * from pg_temp.check_identity('revoked factory member',
   'null=false s1=false s2=false s3=false s4=false s5=false s6=false s7=false unknown=false',
   'runs: prs: expiries:0', '', '', ' | ');
+select is(public.get_session_list_page('member-read-latency'),
+  '{"hasAnySession":false,"hasMore":false,"scopeFacets":{"active":0,"archived":0,"all":0},"sessions":[],"stageFacets":[],
+    "workspaceId":"1a7e0000-0001-4000-8000-000000000001"}'::jsonb,
+  'revoked factory member: gets an empty session list');
 
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000005';
 select * from pg_temp.check_identity('inactive member',
   'null=false s1=false s2=false s3=false s4=false s5=false s6=false s7=false unknown=false',
   'runs: prs: expiries:0', 'unavailable', '', ' | ');
+select is(public.get_session_list_page('member-read-latency'), null, 'inactive member: gets no session list page');
 
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000006';
 select * from pg_temp.check_identity('non-member',
   'null=false s1=false s2=false s3=false s4=false s5=false s6=false s7=false unknown=false',
   'runs: prs: expiries:0', 'unavailable', '', ' | ');
+select is(public.get_session_list_page('member-read-latency'), null, 'non-member: gets no session list page');
 
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000007';
 select * from pg_temp.check_identity('other workspace owner',
   'null=false s1=false s2=false s3=false s4=false s5=false s6=false s7=true unknown=false',
   'runs:12 prs:4 expiries:0', 'unavailable', '', ' | ');
+select is(public.get_session_list_page('member-read-latency'), null, 'other workspace owner: gets no session list page');
 select is(pg_temp.catalog_page(2), '12:----/1/-', 'other workspace owner: reads their own run catalog');
 select is(pg_temp.list_cards('member-read-latency-other'), '1:success:71:-',
   'other workspace owner: reads their own session list');
@@ -1046,22 +540,20 @@ select is(pg_temp.list_cards('member-read-latency-other'), '1:success:71:-',
 -- A service-role claim sees every production session; benchmark trials stay hidden.
 set local request.jwt.claim.sub = '';
 set local request.jwt.claim.role = 'service_role';
-select is(pg_temp.session_access(false), 'null=false s1=true s2=true s3=true s4=true s5=false s6=true s7=true unknown=false',
+select is(pg_temp.session_access(), 'null=false s1=true s2=true s3=true s4=true s5=false s6=true s7=true unknown=false',
   'service-role claim: internal.can_access_session admits every production session');
-select is(pg_temp.session_access(false), pg_temp.session_access(true),
-  'service-role claim: internal.can_access_session matches its previous definition');
 set local request.jwt.claim.role = 'authenticated';
 
 -- Realtime evaluates policies with request.jwt.claims and a primary-key probe.
 set local request.jwt.claims = '{"sub":"1a7e0000-0000-4000-8000-000000000003","role":"authenticated"}';
+select is(pg_temp.session_access(), 'null=false s1=true s2=true s3=true s4=true s5=false s6=false s7=false unknown=false',
+  'realtime-style claims: internal.can_access_session answers like the member''s own session');
 select ok(exists(select 1 from public.agent_runs where id = pg_temp.tid(7, 1)),
   'a realtime-style probe admits a factory member''s run');
 select ok(not exists(select 1 from public.agent_runs where id = pg_temp.tid(7, 10)),
   'a realtime-style probe refuses another factory''s run');
 select ok(not exists(select 1 from public.session_pull_requests where id = pg_temp.tid(10, 3)),
   'a realtime-style probe refuses another factory''s pull request');
-select is(pg_temp.session_access(false), pg_temp.session_access(true),
-  'realtime-style claims: internal.can_access_session matches its previous definition');
 set local request.jwt.claims = '';
 reset role;
 
@@ -1077,7 +569,7 @@ select throws_ok($$select 1 from public.agent_runs$$, '42501', 'permission denie
   'anonymous callers cannot read runs');
 reset role;
 
--- Deletion requested: the owner loses access, exactly as before.
+-- Deletion requested: the owner loses access.
 update public.workspaces set deletion_requested_at = clock_timestamp() where id = pg_temp.tid(1, 1);
 set local role authenticated;
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000001';

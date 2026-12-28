@@ -14,16 +14,15 @@ create function pg_temp.live_factory() returns uuid language sql stable as $$
   select id from public.factories where workspace_id = pg_temp.live_id(4) and is_default
 $$;
 
-do $$
-declare batch jsonb;
+create function pg_temp.drain() returns void language plpgsql as $$
 begin
   for attempt in 1..20 loop
-    batch := public.process_factory_flow_projection(50);
-    if not (batch->>'hasMore')::boolean then return; end if;
+    if not (public.process_factory_flow_projection(50)->>'hasMore')::boolean then return; end if;
   end loop;
-  raise exception 'Could not drain the local seed projection queue.';
+  raise exception 'Could not drain the live counts projection queue.';
 end;
 $$;
+select pg_temp.drain();
 
 insert into auth.users(id, email) values
   (pg_temp.live_id(1), 'flow-live-owner@example.test'),
@@ -84,15 +83,6 @@ returns text language sql as $$
     (select updated_at from public.workspace_linear_routing where workspace_id = pg_temp.live_id(4)),
     'span-' || p_span, now() + p_span * interval '1 second', 'state-' || p_status,
     now() + p_span * interval '1 second', p_status, 'codex', 'gpt-5.5', 'project')
-$$;
-
-create function pg_temp.drain() returns void language plpgsql as $$
-begin
-  for attempt in 1..20 loop
-    if not (public.process_factory_flow_projection(50)->>'hasMore')::boolean then return; end if;
-  end loop;
-  raise exception 'Could not drain the live counts projection queue.';
-end;
 $$;
 
 create function pg_temp.now_counts() returns jsonb language sql as $$

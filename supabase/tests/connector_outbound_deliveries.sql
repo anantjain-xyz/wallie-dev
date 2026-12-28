@@ -31,9 +31,6 @@ select fixture.slot, scope.*, mapping.resource_id
 from outbound_scope scope cross join (values (1, 'project-one'), (2, 'project-two')) fixture(slot, project)
 cross join lateral public.publish_connector_resource_mapping(scope.workspace_id, scope.factory_id,
   pg_temp.connector_delivery_fixture_id(1), scope.installation_id, 1, 'project', fixture.project, 0, true) mapping;
-create temp table outbound_actor as
-select public.link_connector_actor(scope.workspace_id, scope.factory_id, pg_temp.connector_delivery_fixture_id(1),
-  scope.installation_id, 1, 'linear', 'tenant-outbound', 'linear-human', 'human') as id from outbound_scope scope;
 
 insert into public.pipelines(id, workspace_id, factory_id, name)
 select pg_temp.connector_delivery_fixture_id(41), workspace_id, factory_id, 'Outbound pipeline' from outbound_scope;
@@ -53,19 +50,17 @@ cross join lateral public.bind_session_conversation_source_once(mapping.workspac
   'issue-' || mapping.slot::text) source;
 
 create function pg_temp.seed_outbound(p_key text,
-  p_slot integer default 1, p_edit uuid default null, p_actor uuid default null) returns uuid language sql as $$
+  p_slot integer default 1, p_edit uuid default null) returns uuid language sql as $$
   insert into internal.connector_outbound_deliveries (
     workspace_id, factory_id, resource_id, installation_id, session_id, source_id, provider, logical_key, operation,
-    edited_delivery_id, edit_target, actor_link_id, actor_kind, initiating_member_id, content, deadline_at, next_action_at
+    edited_delivery_id, edit_target, content, deadline_at, next_action_at
   )
   select source.workspace_id, source.factory_id, source.resource_id, source.installation_id,
     source.session_id, source.source_id, 'linear', p_key,
     (case when p_edit is null then 'reply' else 'edit' end)::public.connector_outbound_operation,
-    p_edit, prior.provider_reply_id, actor.id, actor.actor_kind, actor.member_id,
-    '{"purpose":"progress"}', clock_timestamp() + interval '24 hours', clock_timestamp()
+    p_edit, prior.provider_reply_id, '{"purpose":"progress"}', clock_timestamp() + interval '24 hours', clock_timestamp()
   from outbound_sources source
   left join internal.connector_outbound_deliveries prior on prior.id = p_edit
-  left join internal.connector_actor_links actor on actor.id = p_actor
   where source.slot = p_slot
   returning id
 $$;
@@ -80,7 +75,7 @@ select ok(has_function_privilege('service_role', 'public.claim_connector_outboun
   and not has_function_privilege('authenticated', 'public.claim_connector_outbound_delivery(public.connector_provider)', 'execute')
   and not has_table_privilege('service_role', 'internal.connector_outbound_deliveries', 'select,update'),
   'only service RPCs can claim sensitive outbox content');
-create temp table primary_delivery as select pg_temp.seed_outbound('progress:1', p_actor => id) as id from outbound_actor;
+create temp table primary_delivery as select pg_temp.seed_outbound('progress:1') as id;
 select is((select count(*) from public.claim_connector_outbound_delivery('github')), 0::bigint,
   'a different provider cannot claim the pending message');
 create temp table first_send as select * from public.claim_connector_outbound_delivery('linear');
@@ -126,10 +121,8 @@ select throws_ok($$select public.settle_connector_outbound_delivery(delivery_id,
 select ok((select public.settle_connector_outbound_delivery(delivery_id, lease_id, 'found', 'reply-1') from first_observation),
   'recovery can settle the reply ID confirmed by an exact provider observation');
 select ok((select pg_temp.read_outbound(delivery.id) @> jsonb_build_object(
-  'status', 'delivered', 'provider_reply_id', 'reply-1', 'send_attempts', 2, 'observation_attempts', 1,
-  'actor_link_id', actor.id, 'actor_kind', 'human', 'initiating_member_id', pg_temp.connector_delivery_fixture_id(21))
-  from primary_delivery delivery cross join outbound_actor actor),
-  'the final receipt keeps the reply ID, sent and observed counters, and original actor attribution');
+  'status', 'delivered', 'provider_reply_id', 'reply-1', 'send_attempts', 2, 'observation_attempts', 1)
+  from primary_delivery delivery), 'the final receipt keeps the reply ID and the sent and observed counters');
 
 create temp table edit_delivery as select pg_temp.seed_outbound('edit:1', p_edit => (select id from primary_delivery)) as id;
 select throws_ok($$select pg_temp.seed_outbound('edit:parallel', p_edit => (select id from primary_delivery))$$,

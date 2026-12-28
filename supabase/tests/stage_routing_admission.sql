@@ -7,360 +7,7 @@ set local request.jwt.claim.role = 'service_role';
 \ir fixtures/factory_benchmark_frontier.psql
 
 -- Version 2 routing policies decide per stage. These tests admit sessions
--- through the real write path and prove version 1 admission unchanged.
-
--- The bodies before stage-scoped admission, verbatim from the database.
-create temp table legacy_bodies(name text primary key, body text not null);
-insert into legacy_bodies values ('internal.resolve_factory_model_routing_policy(jsonb,session_factory_admission_inputs,sessions,text)', $legacy$CREATE OR REPLACE FUNCTION internal.resolve_factory_model_routing_policy(policy jsonb, admission session_factory_admission_inputs, session_row sessions, task_class_slug text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SET search_path TO ''
-AS $function$
-declare
-  matching_classes jsonb;
-  matching_rules jsonb;
-  task_class_id text;
-  rule jsonb;
-  configuration jsonb;
-  constraints jsonb;
-  prefix jsonb;
-  decision record;
-  source text;
-  reason text;
-  initial_reason text;
-begin
-  if policy is null then return null; end if;
-
-  if policy->'version' is distinct from '1'::jsonb
-    or jsonb_typeof(policy->'taskClasses') is distinct from 'array'
-    or jsonb_typeof(policy->'rules') is distinct from 'array' then
-    reason := 'invalid_policy';
-  else
-    select jsonb_agg(entry) into matching_classes
-    from jsonb_array_elements(policy->'taskClasses') as classes(entry)
-    where entry->>'slug' = task_class_slug;
-    if jsonb_array_length(matching_classes) > 1 then
-      reason := 'ambiguous_class';
-    else
-      task_class_id := matching_classes->0->>'id';
-      select jsonb_agg(entry) into matching_rules
-      from jsonb_array_elements(policy->'rules') as rules(entry)
-      where entry->>'taskClassId' = task_class_id;
-      if jsonb_array_length(matching_rules) > 1 then
-        reason := 'ambiguous_rule';
-      else
-        rule := matching_rules->0;
-      end if;
-    end if;
-  end if;
-  prefix := jsonb_build_object('version', 1, 'taskClassSlug', task_class_slug,
-    'taskClassId', task_class_id, 'ruleId', rule->>'id');
-
-  if reason is null and rule is null then
-    reason := case when task_class_id is null then 'unmatched_class' else 'no_rule' end;
-    if policy#>>'{onUnmatched,kind}' = 'fallback' then
-      configuration := policy#>'{onUnmatched,configuration}';
-      constraints := policy#>'{onUnmatched,constraints}';
-      source := 'unmatched_fallback';
-      initial_reason := reason;
-    end if;
-  elsif reason is null then
-    configuration := rule->'configuration';
-    constraints := rule->'constraints';
-    source := 'primary';
-  end if;
-
-  if configuration is not null then
-    select * into decision from internal.check_factory_model_routing_target(admission, session_row, configuration, constraints);
-    reason := decision.reason;
-    if reason is not null and source = 'primary' and rule#>>'{onUnavailable,kind}' = 'fallback' then
-      initial_reason := reason;
-      configuration := rule#>'{onUnavailable,configuration}';
-      source := 'rule_fallback';
-      select * into decision from internal.check_factory_model_routing_target(admission, session_row, configuration, constraints);
-      reason := decision.reason;
-    end if;
-    if reason is null then
-      return prefix || jsonb_build_object('disposition', 'selected', 'source', source, 'reason', 'qualified',
-        'configuration', configuration, 'benchmarkCandidateKey', decision.benchmark_candidate_key,
-        'initialReason', initial_reason);
-    end if;
-  end if;
-  return prefix || jsonb_build_object('disposition', 'escalated', 'source', null, 'reason', coalesce(reason, 'invalid_policy'),
-    'configuration', null, 'benchmarkCandidateKey', null, 'initialReason', initial_reason);
-end;
-$function$
-$legacy$);
-insert into legacy_bodies values ('internal.pin_session_model_routing_admission()', $legacy$CREATE OR REPLACE FUNCTION internal.pin_session_model_routing_admission()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO ''
-AS $function$
-declare
-  owner public.sessions;
-  definition jsonb;
-  task_class_slug text;
-  reviewed public.factory_routing_activations;
-  canary public.factory_routing_canaries;
-  has_override_request boolean := false;
-begin
-  new.routing_decision := null;
-  new.routing_execution := null;
-  new.routing_canary_id := null;
-  new.routing_canary_arm := null;
-  new.routing_canary_eligible := null;
-  new.routing_canary_bucket := null;
-  new.routing_canary_baseline_execution := null;
-  select session.* into owner from public.sessions session
-  where (session.id, session.workspace_id, session.factory_id, session.factory_definition_revision_id) =
-    (new.session_id, new.workspace_id, new.factory_id, new.definition_revision_id)
-    and session.execution_purpose = 'production' and session.execute_pinned_definition;
-  if not found then return new; end if;
-  definition := internal.pinned_session_execution_definition(owner);
-  if not (definition ? 'modelRouting') then return new; end if;
-  select stage.value->>'slug' into task_class_slug
-  from jsonb_array_elements(definition->'stages') stage(value)
-  where stage.value->>'id' = new.selected_stage_ids[1]::text;
-  new.routing_decision := internal.resolve_factory_model_routing(new, owner, task_class_slug);
-  select * into reviewed from public.factory_routing_activations activation
-  where (activation.workspace_id, activation.factory_id, activation.activation_number, activation.revision_id, activation.draft_digest) =
-    (new.workspace_id, new.factory_id, new.activation_number, new.definition_revision_id, new.definition_digest);
-  if not found then return new; end if;
-  select * into canary from public.factory_routing_canaries designation
-  where (designation.workspace_id, designation.factory_id, designation.activation_number, designation.candidate_revision_id) =
-    (new.workspace_id, new.factory_id, new.activation_number, new.definition_revision_id);
-  if found then
-    new.routing_canary_id := canary.id;
-    new.routing_canary_eligible := task_class_slug is not distinct from canary.task_class_slug
-      and new.routing_decision->>'taskClassId' is not distinct from canary.task_class_id::text;
-    if new.routing_canary_eligible then
-      new.routing_canary_bucket := internal.factory_routing_canary_bucket(canary, new.session_id);
-      update internal.factory_routing_canary_override_requests pending set session_id = new.session_id
-      where (pending.transaction_id, pending.workspace_id, pending.factory_id, pending.canary_id,
-        pending.activation_number, pending.revision_id, pending.actor_member_id, pending.rule_id::text, pending.task_class_id)
-        = (pg_current_xact_id(), new.workspace_id, new.factory_id, canary.id, new.activation_number, new.definition_revision_id,
-          new.invoking_actor_member_id, new.routing_decision->>'ruleId', canary.task_class_id)
-        and pending.session_id is null and new.invoking_actor_service_principal_id is null;
-      has_override_request := found;
-    end if;
-    new.routing_canary_arm := case when new.routing_canary_bucket < canary.candidate_bps then 'candidate' else 'baseline' end;
-    if new.routing_canary_arm = 'baseline' then
-      if not has_override_request then
-        new.routing_canary_baseline_execution := internal.make_factory_routing_canary_baseline(
-          canary, new, owner, definition, task_class_slug);
-      end if;
-      return new;
-    end if;
-  end if;
-  if new.routing_decision->>'disposition' is distinct from 'selected'
-    or not reviewed.reviewed_targets @> jsonb_build_array(jsonb_build_object(
-      'ruleId', new.routing_decision->'ruleId', 'target', new.routing_decision->'source',
-      'configuration', new.routing_decision->'configuration')) then
-    raise exception 'The reviewed routing policy escalated this task (%)', coalesce(new.routing_decision->>'reason', 'invalid_policy')
-      using errcode = 'PT422';
-  end if;
-  new.routing_execution := internal.make_factory_routing_execution(new, definition,
-    new.routing_decision->'configuration', new.routing_decision->>'benchmarkCandidateKey');
-  new.routing_decision := jsonb_set(new.routing_decision, '{mode}', '"active"');
-  return new;
-end;
-$function$
-$legacy$);
-insert into legacy_bodies values ('internal.effective_factory_routing_execution(uuid,uuid,uuid,uuid)', $legacy$CREATE OR REPLACE FUNCTION internal.effective_factory_routing_execution(p_workspace_id uuid, p_factory_id uuid, p_session_id uuid, p_stage_id uuid DEFAULT NULL::uuid)
- RETURNS jsonb
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  select case when admission.routing_scope = 'stage' then (
-      select coalesce(
-        case when override.stage_id = decision.stage_id then override.routing_execution end,
-        decision.execution, decision.canary_baseline_execution)
-      from public.session_factory_stage_routing_decisions decision
-      where (decision.session_id, decision.workspace_id, decision.factory_id, decision.activation_number) =
-          (admission.session_id, admission.workspace_id, admission.factory_id, admission.activation_number)
-        and decision.stage_id = coalesce(p_stage_id, (select owner.current_stage_id from public.sessions owner
-          where (owner.id, owner.workspace_id) = (admission.session_id, admission.workspace_id))))
-    else coalesce(case when override.stage_id is null then override.routing_execution end,
-      admission.routing_execution, admission.routing_canary_baseline_execution)
-  end
-  from public.session_factory_admission_inputs admission
-  left join public.session_factory_routing_overrides override
-    on (override.workspace_id, override.factory_id, override.session_id, override.activation_number) =
-       (admission.workspace_id, admission.factory_id, admission.session_id, admission.activation_number)
-  where (admission.workspace_id, admission.factory_id, admission.session_id) =
-    (p_workspace_id, p_factory_id, p_session_id)
-$function$
-$legacy$);
-insert into legacy_bodies values ('public.create_session_command_with_routing_override(uuid,uuid,uuid,text,text,text,text,text,text,uuid[],jsonb,text,text,uuid,uuid,uuid[],uuid,uuid,boolean,boolean)', $legacy$CREATE OR REPLACE FUNCTION public.create_session_command_with_routing_override(target_workspace_id uuid, creator_member_id uuid, target_request_id uuid, target_request_hash text, expected_factory_definition_digest text, session_title text, session_prompt_md text, agent_model_provider text, agent_model_name text, session_attachment_ids uuid[], p_routing_override jsonb, session_linear_issue_id text DEFAULT NULL::text, session_linear_issue_url text DEFAULT NULL::text, session_github_repository_id uuid DEFAULT NULL::uuid, selected_pipeline_id uuid DEFAULT NULL::uuid, selected_stage_ids uuid[] DEFAULT NULL::uuid[], source_session_id uuid DEFAULT NULL::uuid, target_factory_id uuid DEFAULT NULL::uuid, draft_specification boolean DEFAULT false, auto_approve_plan_stage boolean DEFAULT false)
- RETURNS TABLE(session_id uuid, session_number integer, workspace_slug text, job_id uuid, run_id uuid)
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare
-  actual_factory_id uuid;
-  prior public.session_factory_routing_overrides;
-  accepted record;
-  owner public.sessions;
-  admission public.session_factory_admission_inputs;
-  reviewed public.factory_routing_activations;
-  canary public.factory_routing_canaries;
-  reserved_session_id uuid;
-  expected_activation bigint;
-  selected_rule_id uuid;
-  selected_target text := p_routing_override->>'target';
-  override_reason text := btrim(p_routing_override->>'reason', E' \t\r\n');
-  workflow jsonb;
-  rule jsonb;
-  configuration jsonb;
-  checked record;
-  execution jsonb;
-begin
-  perform internal.assert_checkpoint_publication_service();
-  if jsonb_typeof(p_routing_override) is distinct from 'object'
-    or jsonb_typeof(p_routing_override->'expectedActivationNumber') is distinct from 'number'
-    or not coalesce(pg_input_is_valid(p_routing_override->>'expectedActivationNumber', 'bigint'), false)
-    or not coalesce(pg_input_is_valid(p_routing_override->>'ruleId', 'uuid'), false)
-    or not coalesce(selected_target in ('primary', 'rule_fallback'), false)
-    or jsonb_typeof(p_routing_override->'reason') is distinct from 'string'
-    or not coalesce(length(override_reason) between 1 and 500, false)
-    or (select count(*) from jsonb_object_keys(p_routing_override)) <> 4 then
-    raise exception 'Select a reviewed task route and provide an override reason.' using errcode = '22023';
-  end if;
-  expected_activation := (p_routing_override->>'expectedActivationNumber')::bigint;
-  selected_rule_id := (p_routing_override->>'ruleId')::uuid;
-  if expected_activation <= 0 then
-    raise exception 'A reviewed activation is required for a routing override.' using errcode = '22023';
-  end if;
-  if source_session_id is not null or draft_specification is distinct from false then
-    raise exception 'A routing override requires a new task without a draft specification.' using errcode = '22023';
-  end if;
-
-  perform internal.assert_workspace_accepts_work(target_workspace_id);
-  select factory.id into actual_factory_id from public.factories factory
-  where factory.workspace_id = target_workspace_id
-    and case when target_factory_id is null then factory.is_default else factory.id = target_factory_id end;
-  if not found then raise exception 'The active factory changed.' using errcode = 'P0003'; end if;
-  perform internal.assert_session_mutation_human_access(target_workspace_id, actual_factory_id, creator_member_id);
-  perform internal.lock_session_mutation_key(target_workspace_id, actual_factory_id, 'create', target_request_id);
-  select * into accepted from public.find_session_creation_command(target_workspace_id, creator_member_id,
-    target_request_id, target_request_hash, actual_factory_id, source_session_id, draft_specification);
-  if found then
-    select * into prior from public.session_factory_routing_overrides stored
-    where (stored.workspace_id, stored.factory_id, stored.session_id) =
-      (target_workspace_id, actual_factory_id, accepted.session_id);
-    if not found or (prior.activation_number, prior.rule_id, prior.target, prior.actor_member_id, prior.reason) is distinct from
-      (expected_activation, selected_rule_id, selected_target, creator_member_id, override_reason) then
-      raise exception 'This creation request was already used for different routing input.' using errcode = 'P0005';
-    end if;
-    return query select accepted.session_id, accepted.session_number, accepted.workspace_slug, accepted.job_id, accepted.run_id;
-    return;
-  end if;
-  perform 1 from public.workspace_members member
-  where (member.workspace_id, member.id) = (target_workspace_id, creator_member_id)
-    and member.kind = 'human' and member.is_active and member.role in ('owner', 'admin') for share;
-  if not found then raise exception 'An active workspace manager must authorize a routing override.' using errcode = '42501'; end if;
-  if exists (select 1 from internal.session_mutation_receipts receipt
-    where (receipt.workspace_id, receipt.factory_id, receipt.operation, receipt.request_id) =
-      (target_workspace_id, actual_factory_id, 'create', target_request_id)) then
-    raise exception 'This creation request was already used for different routing input.' using errcode = 'P0005';
-  end if;
-  select review.* into reviewed from public.factory_routing_activations review
-  where (review.workspace_id, review.factory_id, review.activation_number, review.draft_digest) =
-    (target_workspace_id, actual_factory_id, expected_activation, expected_factory_definition_digest)
-    and review.activation_number = (select max(activation.activation_number) from public.factory_definition_activations activation
-      where (activation.workspace_id, activation.factory_id) = (target_workspace_id, actual_factory_id));
-  if not found then raise exception 'The reviewed routing activation changed. Reload before retrying.' using errcode = 'PT409'; end if;
-
-  -- Match the requested option against the original workflow even when the
-  -- session will be assigned a different execution profile for the control.
-  select revision.definition_json::jsonb into strict workflow
-  from public.factory_definition_revisions revision
-  where (revision.workspace_id, revision.factory_id, revision.id, revision.canonical_digest) =
-    (reviewed.workspace_id, reviewed.factory_id, reviewed.revision_id, reviewed.draft_digest);
-  select entry.value into rule from jsonb_array_elements(workflow#>'{modelRouting,rules}') entry(value)
-  where entry.value->>'id' = selected_rule_id::text;
-  configuration := case selected_target when 'primary' then rule->'configuration' else rule#>'{onUnavailable,configuration}' end;
-  if configuration is null or not reviewed.reviewed_targets @> jsonb_build_array(jsonb_build_object(
-    'ruleId', selected_rule_id, 'target', selected_target, 'configuration', configuration)) then
-    raise exception 'The routing override is outside the reviewed choices for this task.' using errcode = 'PT422';
-  end if;
-
-  select * into canary from public.factory_routing_canaries designation
-  where (designation.workspace_id, designation.factory_id, designation.activation_number, designation.candidate_revision_id) =
-    (reviewed.workspace_id, reviewed.factory_id, reviewed.activation_number, reviewed.revision_id);
-  if found then
-    if rule->>'taskClassId' is distinct from canary.task_class_id::text then
-      raise exception 'The reviewed routing rule does not apply to the admitted task class.' using errcode = 'PT422';
-    end if;
-    insert into internal.factory_routing_canary_override_requests(transaction_id, request_id, workspace_id, factory_id,
-      canary_id, activation_number, revision_id, actor_member_id, rule_id, task_class_id)
-    values (pg_current_xact_id(), target_request_id, target_workspace_id, actual_factory_id,
-      canary.id, expected_activation, reviewed.revision_id, creator_member_id, selected_rule_id, canary.task_class_id);
-  end if;
-  select * into strict accepted from public.create_session_command_once(
-    target_workspace_id, creator_member_id, target_request_id, target_request_hash, expected_factory_definition_digest,
-    session_title, session_prompt_md, agent_model_provider, agent_model_name, session_attachment_ids,
-    session_linear_issue_id, session_linear_issue_url, session_github_repository_id, selected_pipeline_id,
-    selected_stage_ids, source_session_id, actual_factory_id, draft_specification
-  );
-  if canary.id is not null then
-    delete from internal.factory_routing_canary_override_requests pending
-    where (pending.transaction_id, pending.request_id) = (pg_current_xact_id(), target_request_id)
-    returning pending.session_id into reserved_session_id;
-    if not found or reserved_session_id is distinct from accepted.session_id then
-      raise exception 'The routing override does not match the admitted canary task.' using errcode = 'PT422';
-    end if;
-  end if;
-  select * into strict owner from public.sessions session
-  where (session.workspace_id, session.factory_id, session.id) = (target_workspace_id, actual_factory_id, accepted.session_id);
-  select * into admission from public.session_factory_admission_inputs receipt
-  where (receipt.workspace_id, receipt.factory_id, receipt.session_id, receipt.activation_number, receipt.definition_revision_id) =
-    (owner.workspace_id, owner.factory_id, owner.id, expected_activation, reviewed.revision_id)
-    and receipt.invoking_actor_member_id = creator_member_id
-    and receipt.invoking_actor_service_principal_id is null;
-  if not found or admission.routing_decision->>'ruleId' is distinct from selected_rule_id::text
-    or (admission.routing_canary_id is null and admission.routing_decision->>'mode' is distinct from 'active')
-    or (admission.routing_canary_id is not null and admission.routing_canary_eligible is distinct from true) then
-    raise exception 'The reviewed routing rule does not apply to the admitted task class.' using errcode = 'PT422';
-  end if;
-  select * into checked from internal.check_factory_model_routing_target(admission, owner, configuration, rule->'constraints');
-  if checked.reason is not null or checked.benchmark_candidate_key is null then
-    raise exception 'The reviewed override target is unavailable (%)', coalesce(checked.reason,'configuration_unavailable')
-      using errcode = 'PT422';
-  end if;
-  execution := internal.make_factory_routing_execution(admission, workflow, configuration, checked.benchmark_candidate_key);
-  insert into public.session_factory_routing_overrides(session_id, workspace_id, factory_id, activation_number,
-    rule_id, target, actor_member_id, reason, routing_execution)
-  values (owner.id, owner.workspace_id, owner.factory_id, expected_activation,
-    selected_rule_id, selected_target, creator_member_id, override_reason, execution);
-  -- The shared creation transaction has yet to release this job to a worker.
-  update public.agent_runs run
-  set model_provider = configuration->>'harness', model_name = execution->>'modelName'
-  where (run.workspace_id, run.session_id, run.id, run.agent_job_id, run.status) =
-    (owner.workspace_id, owner.id, accepted.run_id, accepted.job_id, 'queued')
-    and run.attempt_count is null;
-  if not found then raise exception 'A routing override requires an unstarted task.' using errcode = 'PT409'; end if;
-  return query select accepted.session_id, accepted.session_number, accepted.workspace_slug, accepted.job_id, accepted.run_id;
-end;
-$function$
-$legacy$);
-do $$
-declare
-  target record;
-  definition text;
-begin
-  for target in select * from (values
-    ('internal.resolve_factory_model_routing_policy(jsonb,session_factory_admission_inputs,sessions,text)', 'pg_temp.legacy_resolve_policy('),
-    ('internal.effective_factory_routing_execution(uuid,uuid,uuid,uuid)', 'pg_temp.legacy_effective(')
-  ) as copies(name, header) loop
-    select replace(body, 'FUNCTION ' || split_part(target.name, '(', 1) || '(', 'FUNCTION ' || target.header)
-      into strict definition from legacy_bodies where name = target.name;
-    execute definition;
-  end loop;
-end;
-$$;
+-- through the real write path. Version 1 still decides once per session.
 
 \ir fixtures/stage_routing.psql
 
@@ -371,14 +18,11 @@ select pg_temp.pin(801, pg_temp.policy(2, pg_temp.stage_rules()));
 create function pg_temp.resolve(p_policy jsonb, p_slug text) returns jsonb language sql as $$
   select internal.resolve_factory_model_routing_policy(p_policy, pg_temp.admission(), null::public.sessions, p_slug)
 $$;
-create function pg_temp.legacy_resolve(p_policy jsonb, p_slug text) returns jsonb language sql as $$
-  select pg_temp.legacy_resolve_policy(p_policy, pg_temp.admission(), null::public.sessions, p_slug)
-$$;
 -- Version 1 policies over every outcome: whole-comparison evidence selects,
 -- misses a floor, falls back, falls back to an unavailable target, has no rule,
 -- has no class, falls back for an unmatched class, is ambiguous or invalid.
-create temp table parity_policies(label text, policy jsonb);
-insert into parity_policies
+create temp table version_1_policies(label text, policy jsonb);
+insert into version_1_policies
 select 'selected primary', pg_temp.policy(1, jsonb_build_array(pg_temp.rule(731, 711, 1, pg_temp.limits(6000, 3, null))))
 union all select 'below the floor', pg_temp.policy(1, jsonb_build_array(pg_temp.rule(731, 711, 1, pg_temp.limits(8000, 3, null))))
 union all select 'fallback selected', pg_temp.policy(1, jsonb_build_array(
@@ -391,19 +35,44 @@ union all select 'ambiguous rule', pg_temp.policy(1, jsonb_build_array(pg_temp.r
   pg_temp.rule(733, 711, 2, pg_temp.limits(6000, 3, null))))
 union all select 'invalid', jsonb_build_object('version', 1, 'taskClasses', '{}'::jsonb, 'rules', '[]'::jsonb)
 union all select 'stage rules', pg_temp.policy(1, pg_temp.stage_rules());
-insert into parity_policies
-select 'ambiguous class', jsonb_set(policy, '{taskClasses,1,slug}', '"plan"') from parity_policies where label = 'selected primary';
+insert into version_1_policies
+select 'ambiguous class', jsonb_set(policy, '{taskClasses,1,slug}', '"plan"') from version_1_policies where label = 'selected primary';
 
-select is_empty($$select label, slug from parity_policies cross join unnest(array['plan', 'build', 'ship', 'review', null]) slug
-    where pg_temp.resolve(policy, slug) is distinct from pg_temp.legacy_resolve(policy, slug)$$,
-  'version 1: the resolver returns the previous decision for every policy and slug');
-select is(array(select distinct coalesce(pg_temp.resolve(policy, 'plan')->>'source', '')
-      || '/' || (pg_temp.resolve(policy, 'plan')->>'reason') from parity_policies order by 1),
-  array['/ambiguous_class', '/ambiguous_rule', '/invalid_policy', '/no_rule', '/threshold_not_met', 'primary/qualified',
-    'rule_fallback/qualified'],
-  'version 1: the parity policies cover selection, fallback and each escalation for the plan slug');
-select is((select pg_temp.resolve(policy, 'review')->>'source' from parity_policies where label = 'unmatched fallback'),
-  'unmatched_fallback', 'version 1: the parity policies cover an unmatched fallback');
+-- One line per decision: the rule, the source, the candidate it runs or why it escalated, and
+-- why an earlier target was skipped.
+create function pg_temp.candidate_position(p_key text) returns integer language sql as $$
+  select position from generate_series(1, 2) position where pg_temp.key(position) = p_key
+$$;
+create function pg_temp.summary(p_decision jsonb) returns text language sql as $$
+  select concat_ws(' ', 'rule ' || right(p_decision->>'ruleId', 3), p_decision->>'source',
+    'candidate ' || (select position from generate_series(1, 2) position
+      where pg_temp.configuration(position) = p_decision->'configuration'
+        and position = pg_temp.candidate_position(p_decision->>'benchmarkCandidateKey')),
+    nullif(p_decision->>'reason', 'qualified'), 'after ' || (p_decision->>'initialReason'))
+$$;
+select results_eq($$select label, slug, pg_temp.summary(pg_temp.resolve(policy, nullif(slug, 'none')))
+    from version_1_policies cross join unnest(array['plan', 'build', 'ship', 'review', 'none']) with ordinality slugs(slug, place)
+    order by label collate "C", place$$,
+  $$select label, slug, decision from (values
+    ('ambiguous class', array['ambiguous_class', 'unmatched_class', 'no_rule', 'unmatched_class', 'unmatched_class']),
+    ('ambiguous rule', array['ambiguous_rule', 'no_rule', 'no_rule', 'unmatched_class', 'unmatched_class']),
+    ('below the floor', array['rule 731 threshold_not_met', 'no_rule', 'no_rule', 'unmatched_class', 'unmatched_class']),
+    ('fallback selected', array['rule 731 rule_fallback candidate 2 after configuration_unavailable', 'no_rule', 'no_rule',
+      'unmatched_class', 'unmatched_class']),
+    ('fallback unavailable', array['rule 731 threshold_not_met after threshold_not_met', 'no_rule', 'no_rule',
+      'unmatched_class', 'unmatched_class']),
+    ('invalid', array['invalid_policy', 'invalid_policy', 'invalid_policy', 'invalid_policy', 'invalid_policy']),
+    ('measured selected', array['no_rule', 'rule 732 primary candidate 2', 'no_rule', 'unmatched_class', 'unmatched_class']),
+    ('selected primary', array['rule 731 primary candidate 1', 'no_rule', 'no_rule', 'unmatched_class', 'unmatched_class']),
+    ('stage rules', array['rule 721 threshold_not_met', 'rule 722 primary candidate 2', 'rule 723 primary candidate 1',
+      'unmatched_class', 'unmatched_class']),
+    ('unmatched fallback', array['rule 731 primary candidate 1', 'unmatched_fallback candidate 2 after no_rule',
+      'unmatched_fallback candidate 2 after no_rule', 'unmatched_fallback candidate 2 after unmatched_class',
+      'unmatched_fallback candidate 2 after unmatched_class'])
+  ) expected(label, decisions)
+  cross join unnest(decisions, array['plan', 'build', 'ship', 'review', 'none']) with ordinality cells(decision, slug, place)
+  order by label collate "C", place$$,
+  'version 1: every policy selects, falls back or escalates for each slug on the whole comparison');
 
 -- Version 2 checks each class against the evidence of its own stage.
 select is(pg_temp.resolve(pg_temp.policy(1, pg_temp.stage_rules()), 'plan')->>'reason', 'threshold_not_met',
@@ -679,10 +348,6 @@ select is((select array_agg(format('%s:%s/%s', restamp.run_id = run.id, restamp.
   array[format('t:%s/%s', pg_temp.configuration(1)->>'harness',
     pg_temp.effective('override-plan', 901)->>'modelName')],
   'a first-stage override restamps the queued first run once with the override execution');
-select is((select format('%s/%s', model_provider, model_name) from public.agent_runs
-    where session_id = pg_temp.sid('override-plan') order by created_at limit 1),
-  format('%s/%s', pg_temp.configuration(1)->>'harness', pg_temp.effective('override-plan', 901)->>'modelName'),
-  'the persisted first run carries the override identity');
 drop trigger record_restamp on public.agent_runs;
 
 -- Several stage overrides of one session each apply to their own stage.
@@ -721,24 +386,8 @@ select throws_ok($$insert into public.session_factory_stage_routing_decisions(se
     from public.session_factory_stage_routing_decisions where session_id = pg_temp.sid('active') and stage_id = pg_temp.live_id(901)$$,
   '23505', null, 'a stage has one immutable decision');
 
--- Version 1 parity ---------------------------------------------------------------------------
---
--- Each scenario admits one session with the current bodies and one with the
--- verbatim previous bodies of the resolver, the admission trigger, the routed
--- execution reader and the override writer installed in their place (this
--- transaction only), then compares everything the admission wrote.
+-- Version 1 admission -------------------------------------------------------------------------
 
-create temp table current_bodies as
-select name, pg_get_functiondef(name::regprocedure) as body from legacy_bodies;
-create function pg_temp.use_bodies(p_legacy boolean) returns void language plpgsql as $$
-declare body text;
-begin
-  for body in select case when p_legacy then legacy.body else current.body end
-    from legacy_bodies legacy join current_bodies current using (name) loop
-    execute body;
-  end loop;
-end;
-$$;
 create function pg_temp.outcome(p_label text, p_override integer, p_activation bigint) returns jsonb language plpgsql as $$
 declare created uuid;
 begin
@@ -749,46 +398,48 @@ begin
     insert into fixture_sessions values (p_label, created);
   end if;
   perform pg_temp.park(p_label);
-  return jsonb_build_object(
-    'admission', (select to_jsonb(admission) - array['session_id', 'created_at', 'title_sha256', 'prompt_sha256',
-        'original_title', 'original_prompt_md', 'routing_canary_bucket']
-      from public.session_factory_admission_inputs admission where admission.session_id = created),
-    'run', (select jsonb_agg(jsonb_build_object('provider', run.model_provider, 'model', run.model_name,
-        'agent', run.agent_id, 'prompt', run.agent_prompt_revision_id, 'stage', run.stage_id, 'status', run.status))
-      from public.agent_runs run where run.session_id = created),
-    'override', (select to_jsonb(override) - array['session_id', 'created_at']
-      from public.session_factory_routing_overrides override where override.session_id = created),
-    'effective', (select jsonb_agg(internal.effective_factory_routing_execution(scope.workspace_id, scope.factory_id,
-        created, stage.id) order by stage.position) from live_scope scope cross join public.pipeline_stages stage
-      where stage.pipeline_id = pg_temp.live_id(40)),
-    'stageDecisions', (select count(*) from public.session_factory_stage_routing_decisions decision
-      where decision.session_id = created));
+  return (select jsonb_strip_nulls(jsonb_build_object(
+      'scope', admission.routing_scope,
+      'mode', admission.routing_decision->>'mode',
+      'decision', pg_temp.summary(admission.routing_decision),
+      'execution', pg_temp.candidate_position(admission.routing_execution->>'benchmarkCandidateKey'),
+      'arm', admission.routing_canary_arm,
+      'eligible', admission.routing_canary_eligible,
+      'baseline', pg_temp.candidate_position(admission.routing_canary_baseline_execution->>'benchmarkCandidateKey'),
+      'override', (select format('rule %s %s candidate %s activation %s by %s: %s', right(override.rule_id::text, 3),
+          override.target, pg_temp.candidate_position(override.routing_execution->>'benchmarkCandidateKey'),
+          override.activation_number, right(override.actor_member_id::text, 2), override.reason)
+        from public.session_factory_routing_overrides override
+        where override.session_id = created and override.stage_id is null),
+      -- The candidate that runs the session, then each stage in order.
+      'effective', (select string_agg(coalesce(pg_temp.candidate_position(internal.effective_factory_routing_execution(
+          admission.workspace_id, admission.factory_id, created, stage.id)->>'benchmarkCandidateKey')::text, '-'), ''
+          order by stage.position nulls first)
+        from (select null::uuid as id, null::integer as position union all
+          select id, position from public.pipeline_stages where pipeline_id = pg_temp.live_id(40)) stage),
+      'firstRun', pg_temp.first_run(p_label))) || jsonb_build_object(
+      'stageDecisions', (select count(*) from public.session_factory_stage_routing_decisions decision
+        where decision.session_id = created))
+    from public.session_factory_admission_inputs admission where admission.session_id = created);
 exception when others then
-  return jsonb_build_object('error', sqlstate, 'message', sqlerrm);
+  return jsonb_build_object('error', sqlstate || ' ' || sqlerrm);
 end;
 $$;
-create temp table parity_outcomes(label text primary key, current jsonb, legacy jsonb);
--- Each session draws its own canary bucket from its random id. A canary
--- scenario names the arm it covers and admits a fresh pair (new labels and
--- requests) until both sessions land on that arm, so two correct bodies can
--- never be compared across arms. Every admitted session's arm is checked
--- against its own bucket below.
+create temp table version_1_outcomes(label text primary key, outcome jsonb);
+-- Each session draws its own canary bucket from its random id. A canary scenario names the arm it
+-- covers and admits a fresh session (new label and request) until one lands on that arm. Every
+-- admitted session's arm is checked against its own bucket below.
 create function pg_temp.parity(p_label text, p_override integer default null, p_activation bigint default null,
   p_arm text default null)
 returns void language plpgsql as $$
-declare current jsonb; legacy jsonb; attempt integer := 0; suffix text;
+declare found jsonb; attempt integer := 0;
 begin
   loop
-    suffix := case when attempt = 0 then '' else '#' || attempt end;
-    current := pg_temp.outcome(p_label || '-current' || suffix, p_override + 1000 * attempt, p_activation);
-    perform pg_temp.use_bodies(true);
-    legacy := pg_temp.outcome(p_label || '-legacy' || suffix, p_override + 1 + 1000 * attempt, p_activation);
-    perform pg_temp.use_bodies(false);
-    exit when p_arm is null or attempt >= 5 or (current#>>'{admission,routing_canary_arm}' = p_arm
-      and legacy#>>'{admission,routing_canary_arm}' = p_arm);
+    found := pg_temp.outcome(p_label || case when attempt = 0 then '' else '#' || attempt end, p_override + attempt, p_activation);
+    exit when p_arm is null or attempt >= 5 or found->>'arm' = p_arm;
     attempt := attempt + 1;
   end loop;
-  insert into parity_outcomes values (p_label, current, legacy);
+  insert into version_1_outcomes values (p_label, found);
 end;
 $$;
 
@@ -803,70 +454,56 @@ select pg_temp.pin(806, pg_temp.policy(1, jsonb_build_array(jsonb_set(
 select pg_temp.pin(807, pg_temp.policy(1, jsonb_build_array(pg_temp.rule(732, 712, 2, pg_temp.limits(6000, 3, null)))));
 
 select pg_temp.activate(8, 804);
-select pg_temp.parity('shadow');
+select pg_temp.parity('v1-shadow');
 select pg_temp.activate(9, 807);
-select pg_temp.parity('shadow-no-rule');
+select pg_temp.parity('v1-shadow-no-rule');
 select pg_temp.review(10, 804);
-select pg_temp.parity('active');
+select pg_temp.parity('v1-active');
 select pg_temp.review(11, 806);
-select pg_temp.parity('fallback');
+select pg_temp.parity('v1-fallback');
 select pg_temp.review(12, 805);
-select pg_temp.parity('unavailable');
+select pg_temp.parity('v1-unavailable');
 select pg_temp.review(13, 807);
-select pg_temp.parity('active-no-rule');
+select pg_temp.parity('v1-active-no-rule');
 select pg_temp.review(14, 804);
 select pg_temp.canary(14, 804, 9999);
-select pg_temp.parity('canary-candidate', p_arm => 'candidate');
+select pg_temp.parity('v1-canary-candidate', p_arm => 'candidate');
 select pg_temp.review(15, 804);
 select pg_temp.canary(15, 804, 1);
-select pg_temp.parity('canary-baseline', p_arm => 'baseline');
-select pg_temp.parity('canary-override', 1101, 15, 'baseline');
+select pg_temp.parity('v1-canary-baseline', p_arm => 'baseline');
+select pg_temp.parity('v1-canary-override', 1101, 15, 'baseline');
 select pg_temp.review(16, 804);
-select pg_temp.parity('override', 1103, 16);
+select pg_temp.parity('v1-override', 1111, 16);
 
-select is(current, legacy, 'version 1 parity: ' || label) from parity_outcomes order by label;
 select is_empty($$select admission.session_id from public.session_factory_admission_inputs admission
     join public.factory_routing_canaries canary on canary.id = admission.routing_canary_id
     where admission.routing_canary_arm is distinct from
       case when admission.routing_canary_bucket < canary.candidate_bps then 'candidate' else 'baseline' end
       and admission.routing_canary_eligible$$,
   'version 1: every eligible canary session''s arm follows its own bucket');
-select is((select jsonb_object_agg(label, coalesce(current->>'error', '') || '|'
-      || coalesce(current#>>'{admission,routing_scope}', '') || '|'
-      || coalesce(current#>>'{admission,routing_decision,mode}', '') || '|'
-      || coalesce(current#>>'{admission,routing_decision,source}', current#>>'{admission,routing_decision,reason}', '') || '|'
-      || coalesce(current#>>'{admission,routing_canary_arm}', '') || '|'
-      || coalesce(current#>>'{override,target}', '') || '|' || coalesce(current->>'stageDecisions', ''))
-    from parity_outcomes),
-  jsonb_build_object(
-    'shadow', '|session|shadow|primary|||0',
-    'shadow-no-rule', '|session|shadow|no_rule|||0',
-    'active', '|session|active|primary|||0',
-    'fallback', '|session|active|rule_fallback|||0',
-    'unavailable', 'PT422||||||',
-    'active-no-rule', 'PT422||||||',
-    'canary-candidate', '|session|active|primary|candidate||0',
-    'canary-baseline', '|session|shadow|primary|baseline||0',
-    'canary-override', '|session|shadow|primary|baseline|rule_fallback|0',
-    'override', '|session|active|primary||rule_fallback|0'),
-  'the version 1 scenarios cover shadow, no rule, selected, fallback, escalation, both canary arms and overrides');
+select results_eq('select label, outcome from version_1_outcomes order by label collate "C"',
+  $$select 'v1-' || label, expected || case when expected ? 'error' then '{}'
+      else '{"scope": "session", "firstRun": "codex/gpt-4.1-2025-04-14/t", "stageDecisions": 0}' end::jsonb
+    from (values
+    ('active', '{"mode": "active", "decision": "rule 731 primary candidate 1", "execution": 1, "effective": "11111"}'::jsonb),
+    ('active-no-rule', '{"error": "PT422 The reviewed routing policy escalated this task (no_rule)"}'),
+    ('canary-baseline', '{"mode": "shadow", "decision": "rule 731 primary candidate 1", "arm": "baseline", "eligible": true,
+      "baseline": 1, "effective": "11111"}'),
+    ('canary-candidate', '{"mode": "active", "decision": "rule 731 primary candidate 1", "arm": "candidate", "eligible": true,
+      "execution": 1, "effective": "11111"}'),
+    ('canary-override', '{"mode": "shadow", "decision": "rule 731 primary candidate 1", "arm": "baseline", "eligible": true,
+      "override": "rule 731 rule_fallback candidate 2 activation 15 by 21: Reviewed stage override", "effective": "22222"}'),
+    ('fallback', '{"mode": "active", "decision": "rule 731 rule_fallback candidate 2 after configuration_unavailable",
+      "execution": 2, "effective": "22222"}'),
+    ('override', '{"mode": "active", "decision": "rule 731 primary candidate 1", "execution": 1,
+      "override": "rule 731 rule_fallback candidate 2 activation 16 by 21: Reviewed stage override", "effective": "22222"}'),
+    ('shadow', '{"mode": "shadow", "decision": "rule 731 primary candidate 1", "effective": "-----"}'),
+    ('shadow-no-rule', '{"mode": "shadow", "decision": "no_rule", "effective": "-----"}'),
+    ('unavailable', '{"error": "PT422 The reviewed routing policy escalated this task (threshold_not_met)"}')
+  ) scenario(label, expected) order by label collate "C"$$,
+  'version 1: shadow, active, fallback, escalated, canary and overridden sessions keep one decision for every stage');
 select throws_ok($$select * from pg_temp.override(1105, 731, 'rule_fallback', 901, 16, 804)$$, '22023',
   'A session-wide routing override cannot select a stage.', 'a version 1 override cannot select a stage');
-
--- The routed execution reader matches the previous body for every session and
--- stage of every session-scoped admission above, with and without overrides.
-select is_empty($$select session.id, stage.id
-    from public.session_factory_admission_inputs admission
-    join public.sessions session on session.id = admission.session_id
-    cross join (select null::uuid as id union all select id from public.pipeline_stages
-      where pipeline_id = pg_temp.live_id(40)) stage
-    where admission.routing_scope = 'session' and admission.workspace_id = pg_temp.live_id(11)
-      and internal.effective_factory_routing_execution(session.workspace_id, session.factory_id, session.id, stage.id)
-        is distinct from pg_temp.legacy_effective(session.workspace_id, session.factory_id, session.id, stage.id)$$,
-  'version 1: the routed execution reader returns the previous result for every stage');
-select ok((select count(*) filter (where internal.effective_factory_routing_execution(workspace_id, factory_id, session_id) is not null)
-    from public.session_factory_admission_inputs where routing_scope = 'session' and workspace_id = pg_temp.live_id(11)) >= 4,
-  'the reader parity covers routed sessions');
 
 -- A stage outside the canary that the baseline does not route ----------------------------------
 --

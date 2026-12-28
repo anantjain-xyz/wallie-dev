@@ -3,12 +3,6 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
-insert into internal.workspace_issue_counters as counters (workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update
-set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
-
 create function pg_temp.start_artifact_run(label text)
 returns table (session_id uuid, job_id uuid, run_id uuid) language plpgsql as $$
 declare fixture record; owner public.sessions; started uuid;
@@ -69,20 +63,20 @@ insert into storage.objects (bucket_id, name, metadata)
 select 'session-validation-evidence', path, '{"size":20,"mimetype":"text/plain"}'
 from catalog_assets;
 
-create temp table catalog_observed as select * from public.record_session_validation_evidence(
+create temp table catalog_observed as select * from internal.record_session_validation_evidence(
   (select f.run_id from catalog_fixture f), repeat('b', 40), repeat('c', 40), '[]'::jsonb,
   (select jsonb_agg(jsonb_build_object('id', a.id, 'key', a.key, 'kind', a.kind, 'required', false,
     'storagePath', a.path, 'sha256', repeat('e', 64), 'contentType', 'text/plain', 'sizeBytes', 20))
   from catalog_assets a)
 );
-create temp table catalog_observed_mismatch as select * from public.record_session_validation_evidence(
+create temp table catalog_observed_mismatch as select * from internal.record_session_validation_evidence(
   (select f.run_id from catalog_mismatch f), repeat('c', 40), repeat('d', 40), '[]'::jsonb
 );
 create temp table catalog_frozen_plan as select * from public.pin_session_validation_plan(
   (select f.run_id from catalog_tree_mismatch f), repeat('b', 40), repeat('c', 40),
   '{"version":1,"commands":[]}'::jsonb
 );
-create temp table catalog_wrong_tree_receipt as select * from public.record_session_validation_evidence(
+create temp table catalog_wrong_tree_receipt as select * from internal.record_session_validation_evidence(
   (select f.run_id from catalog_tree_mismatch f), repeat('b', 40), repeat('d', 40), '[]'::jsonb
 );
 create temp table catalog_tree_published as
@@ -160,8 +154,7 @@ select ok((select bool_and(attempt_count = 1 and catalog_first.run_id = x.run_id
     and checkpoint_run_id = x.run_id and validation_run_id = x.run_id
     and accepted_commit_sha = repeat('b', 40) and validation_commit_sha = repeat('b', 40)
     and validation_tree_sha = repeat('c', 40))
-  from catalog_first cross join lateral (select f.run_id, f.session_id from catalog_fixture f) x
-  where catalog_first.run_id = x.run_id and catalog_first.session_id = x.session_id),
+  from catalog_first cross join lateral (select f.run_id, f.session_id from catalog_fixture f) x),
   'all metadata binds to the producing attempt and matching accepted source and tree');
 select ok((select artifact_id = (select id from catalog_accepted) and availability = 'available'
     and digest = encode(sha256(convert_to('# Reviewed 🔍', 'UTF8')), 'hex')
@@ -178,7 +171,9 @@ select ok((select availability = 'recorded' and downloadable and digest = repeat
   from catalog_first where artifact_kind = 'validation_log'),
   'validation metadata records the manifest and does not imply verified bytes');
 select ok((select octet_length(jsonb_agg(to_jsonb(entry))::text) < 8192
-    and jsonb_agg(to_jsonb(entry))::text not like '%Private draft source%'
+    and jsonb_agg(to_jsonb(entry))::text not like '%private source fixture%'
+    and jsonb_agg(to_jsonb(entry))::text
+      not like '%' || encode(convert_to('private source fixture', 'UTF8'), 'base64') || '%'
     and jsonb_agg(to_jsonb(entry))::text not like '%# Reviewed%'
     and jsonb_agg(to_jsonb(entry))::text not like '%storage_path%'
   from catalog_first entry), 'bounded metadata excludes body, path and private source');

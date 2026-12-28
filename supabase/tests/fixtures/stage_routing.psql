@@ -1,5 +1,5 @@
 -- Stage-matched benchmark evidence and a version 2 routing fixture, shared by
--- the stage routing admission and lifecycle suites. Include it after
+-- the stage routing suites. Include it after
 -- fixtures/factory_benchmark_frontier.psql.
 
 -- Tasks captured from runs of stage plan (two), build (one), a run without a

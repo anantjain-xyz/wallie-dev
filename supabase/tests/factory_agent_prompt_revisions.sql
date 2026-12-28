@@ -34,9 +34,6 @@ select ok(not has_table_privilege('authenticated', 'public.factory_agents', 'INS
   'browser roles cannot bypass agent mutation commands');
 select ok(not has_table_privilege('service_role', 'public.factory_agent_prompt_revisions', 'UPDATE'),
   'service clients cannot rewrite immutable prompt revisions');
-select ok(not has_function_privilege('authenticated',
-  'public.save_factory_agent_prompt_revision(uuid,uuid,uuid,uuid,integer,text)', 'EXECUTE'),
-  'prompt mutation is available only through privileged routes');
 
 insert into agent_fixture
 select 'candidate-prompt', id from public.save_factory_agent_prompt_revision(

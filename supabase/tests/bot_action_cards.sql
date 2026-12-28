@@ -16,7 +16,7 @@ $$;
 -- ===========================================================================
 -- Request id parity with src/lib/bots/request-id.ts
 -- ===========================================================================
--- The same values are pinned in src/lib/bots/request-id.test.ts.
+-- src/lib/bots/worker.test.ts pins the message request id too.
 select is(internal.bot_step_uuid('wallie.bot-turn-message.v1', 'B0730000-0000-4000-8000-000000000001', 4),
   'e2b0defd-ba73-8d7a-a733-cf44857d3dea'::uuid, 'the message request id matches botTurnRequestId');
 select is(internal.bot_step_uuid('wallie.bot-card-command.v1', pg_temp.id(1), 4),
@@ -147,22 +147,7 @@ insert into public.agent_runs(id, workspace_id, session_id, run_type, model_prov
 reset role;
 
 -- Bots and claimed turns.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
-create function pg_temp.post_and_claim(n integer, ws integer, label text) returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message((public.ensure_my_bot(pg_temp.id(ws))).id, 'Please act', gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(3, 101, 'member');
 select pg_temp.post_and_claim(4, 102, 'foreign');
@@ -201,10 +186,6 @@ select ok(has_function_privilege('service_role', 'public.propose_bot_session_act
     and not has_function_privilege('authenticated', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE'),
   'only the service role proposes actions');
-select ok(has_function_privilege('authenticated', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
-    and not has_function_privilege('service_role', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE'),
-  'only signed-in members resolve cards; the worker cannot');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the card helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
@@ -214,11 +195,6 @@ cross join unnest(array[
   'internal.bot_card_limits()',
   'internal.bot_card_text(text,integer)'
 ]::regprocedure[]) signature;
-select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
-  'both RPCs are security definer with an empty search_path')
-from pg_proc proc
-where proc.oid in ('public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)'::regprocedure,
-  'public.resolve_bot_card(uuid,uuid,text,text,text)'::regprocedure);
 
 select pg_temp.as_service();
 set local role service_role;

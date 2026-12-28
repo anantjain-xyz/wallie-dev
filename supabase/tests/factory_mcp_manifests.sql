@@ -584,38 +584,16 @@ select throws_ok($$select pg_temp.activate_named_factory(jsonb_set(body,'{mcpMan
   'an approved named tool cannot borrow a sibling MCP binding ID');
 create temp table named_activation as select pg_temp.activate_named_factory(body) as revision_id from named_definition;
 
--- The public creation RPC selects the default factory. Seed the named admission through its guarded tables.
-create function pg_temp.queue_named_factory(p_number integer) returns table(session_id uuid,job_id uuid,run_id uuid)
-language plpgsql as $$
-declare saved_session public.sessions; saved_job uuid; saved_run uuid; revision public.factory_definition_revisions;
-begin
-  select stored.* into strict revision from public.factory_definition_revisions stored
-    join named_activation active on active.revision_id = stored.id;
-  insert into public.sessions(workspace_id,factory_id,number,title,prompt_md,creator_member_id,pipeline_id,
-    current_stage_id,phase_status,github_repository_id,factory_definition_provenance,factory_definition_revision_id,
-    execute_pinned_definition,execution_policy_revision_id)
-  values (revision.workspace_id,revision.factory_id,p_number,'Named factory qualification','Release fixture input',
-    '55700200-2000-4000-8000-000000000004','55700200-4000-4000-8000-000000000002',
-    '55700200-5000-4000-8000-000000000002','in_progress','55700200-6000-4000-8000-000000000002',
-    'pinned',revision.id,true,'55700200-8000-4000-8000-000000000001') returning * into saved_session;
-  insert into public.session_factory_admission_inputs(session_id,workspace_id,factory_id,activation_number,definition_revision_id,
-    definition_digest,pipeline_id,github_repository_id,selected_stage_ids,execution_policy_revision_id,model_provider,model_name,
-    title_sha256,prompt_sha256,original_title,original_prompt_md)
-  values (saved_session.id,revision.workspace_id,revision.factory_id,1,revision.id,revision.canonical_digest,
-    saved_session.pipeline_id,saved_session.github_repository_id,array[saved_session.current_stage_id],saved_session.execution_policy_revision_id,
-    'codex','gpt-5.5',encode(sha256(convert_to(saved_session.title,'UTF8')),'hex'),
-    encode(sha256(convert_to(saved_session.prompt_md,'UTF8')),'hex'),saved_session.title,saved_session.prompt_md);
-  insert into public.session_selected_stages(session_id,workspace_id,stage_id)
-  values (saved_session.id,revision.workspace_id,saved_session.current_stage_id);
-  insert into public.agent_jobs(workspace_id,session_id,requested_by_member_id,stage_id,stage_slug,stage_name,trigger_type,status,dedupe_key)
-  values (revision.workspace_id,saved_session.id,saved_session.creator_member_id,saved_session.current_stage_id,
-    'release','Release','assignment','queued','qualification:' || saved_session.id::text) returning id into saved_job;
-  insert into public.agent_runs(workspace_id,session_id,agent_job_id,triggered_by_member_id,stage_id,stage_slug,stage_name,
-    run_type,model_provider,model_name,status)
-  values (revision.workspace_id,saved_session.id,saved_job,saved_session.creator_member_id,saved_session.current_stage_id,
-    'release','Release','code','codex','gpt-5.5','queued') returning id into saved_run;
-  return query select saved_session.id,saved_job,saved_run;
-end;
+create function pg_temp.queue_named_factory(p_request integer) returns table(session_id uuid,job_id uuid,run_id uuid)
+language sql as $$
+  -- Materialized, so that only the active revision reaches the command.
+  with revision as materialized (
+    select stored.* from public.factory_definition_revisions stored join named_activation active on active.revision_id = stored.id)
+  select created.session_id,created.job_id,created.run_id from revision
+  cross join lateral public.create_session_command_once(revision.workspace_id,'55700200-2000-4000-8000-000000000004',
+    ('55700200-9000-4000-8000-' || lpad(p_request::text,12,'0'))::uuid,repeat('a',64),revision.canonical_digest,
+    'Named factory qualification','Release fixture input','codex','gpt-5.5','{}',
+    session_github_repository_id => '55700200-6000-4000-8000-000000000002',target_factory_id => revision.factory_id) created
 $$;
 
 update public.agent_jobs set status = 'canceled' where status = 'queued';

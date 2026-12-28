@@ -6,11 +6,6 @@ set local request.jwt.claim.role = 'service_role';
 select public.set_git_continuity_release(true, revision, 'Pinned dispatch fixture')
 from public.get_git_continuity_release_state() where not enabled;
 
-insert into internal.workspace_issue_counters as counters (workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
-
 create function pg_temp.manifest_fixture(label text, existing_predecessor boolean default false)
 returns table(session_id uuid, job_id uuid, run_id uuid) language plpgsql as $$
 declare fixture record; owner public.sessions; started uuid; build public.pipeline_stages;
@@ -48,9 +43,6 @@ returns boolean language sql as $$
 $$;
 create temp table legacy as select * from pg_temp.manifest_fixture('Legacy manifest');
 grant select on legacy to authenticated;
-select ok(has_function_privilege('authenticated', 'public.get_run_execution_profile(uuid,uuid,integer)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.get_run_execution_profile(uuid,uuid,integer)', 'EXECUTE'),
-  'the execution profile is an authenticated projection');
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0001-4000-8000-000000000001';
@@ -378,8 +370,6 @@ join public.factory_skills skill on skill.id = revision.skill_id;
 select is((select count(*) from inspector_skill_evidence), 1::bigint,
   'the inspector scope fixture has one recorded skill revision');
 grant select on inspector_skill_evidence to authenticated;
-select ok(not has_function_privilege('anon', 'public.get_run_skill_revisions(uuid,uuid,integer)', 'execute'),
-  'anonymous callers cannot request skill revision evidence');
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';

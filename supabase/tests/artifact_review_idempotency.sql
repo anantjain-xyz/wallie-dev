@@ -44,11 +44,11 @@ select ok(exists(select 1 from pg_publication_tables where pubname='supabase_rea
 select ok(not has_table_privilege('authenticated','internal.artifact_review_requests','SELECT'),'members cannot inspect private retry receipts');
 select ok(not has_table_privilege('service_role','internal.artifact_review_requests','INSERT'),'service callers cannot forge retry receipts');
 select ok(not has_function_privilege('authenticated','public.create_artifact_review_thread(uuid,uuid,uuid,uuid,integer,jsonb,text,text)','EXECUTE'),
- 'old non-idempotent creation path is no longer callable');
+ 'members cannot create a thread without a retry receipt');
 select ok(not has_function_privilege('authenticated','public.write_artifact_review_comment(uuid,uuid,text,uuid,integer)','EXECUTE'),
- 'old non-idempotent comment path is no longer callable');
+ 'members cannot write a comment without a retry receipt');
 select ok(not has_function_privilege('authenticated','public.transition_artifact_review_thread(uuid,uuid,integer,text,text)','EXECUTE'),
- 'old non-idempotent lifecycle path is no longer callable');
+ 'members cannot change a thread''s state without a retry receipt');
 select ok(not has_function_privilege('service_role','public.create_artifact_review_thread_once(uuid,uuid,uuid,uuid,uuid,integer,jsonb,text,text)','EXECUTE'),
  'service identity cannot create human feedback through retry RPCs');
 set local role authenticated;

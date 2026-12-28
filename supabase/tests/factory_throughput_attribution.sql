@@ -101,38 +101,29 @@ create temp table original_definition as select pg_temp.activate_throughput(1,'g
 select public.issue_factory_machine_token(workspace_id,factory_id,pg_temp.throughput_id(1),id,version,
   pg_temp.throughput_id(31),repeat('a',64),'Creation transport','{sessions:create,sessions:read,sessions:cancel}') from throughput_grant;
 
-create function pg_temp.throughput_machine_mutation(
-  p_operation public.factory_session_mutation_operation, p_key integer, p_payload jsonb,
-  p_surface public.factory_command_surface default 'api'
+create function pg_temp.throughput_machine_create(
+  p_key integer, p_title text, p_surface public.factory_command_surface default 'api'
 ) returns jsonb language plpgsql as $$
 declare permit record; physical_request uuid := gen_random_uuid(); result jsonb;
 begin
   select * into strict permit from public.admit_factory_command(pg_temp.throughput_id(2),pg_temp.throughput_factory_id(),'machine_token',
-    pg_temp.throughput_id(31),repeat('a',64),internal.session_mutation_scope(p_operation),physical_request,repeat('b',64),p_surface);
+    pg_temp.throughput_id(31),repeat('a',64),internal.session_mutation_scope('create'),physical_request,repeat('b',64),p_surface);
   if permit.status <> 'admitted' then raise exception 'Fixture admission failed: %', permit.status; end if;
   result := public.execute_factory_session_mutation(pg_temp.throughput_id(2),pg_temp.throughput_factory_id(),'machine_token',
     pg_temp.throughput_id(31),repeat('a',64),physical_request,repeat('b',64),p_surface,permit.admission_id,permit.lease_id,
-    p_operation,pg_temp.throughput_id(p_key),p_payload);
+    'create',pg_temp.throughput_id(p_key),jsonb_build_object('title',p_title,'prompt','Read the request.',
+      'agentId',(select id from throughput_agent),'repositoryId',pg_temp.throughput_id(21),'draftSpecification',false));
   perform public.release_factory_command_admission(permit.admission_id,permit.lease_id);
   return result;
 end;
 $$;
 
-create function pg_temp.throughput_machine_create(
-  p_key integer, p_title text default 'Draft a proposal', p_repo uuid default pg_temp.throughput_id(21),
-  p_agent uuid default null, p_surface public.factory_command_surface default 'api'
-) returns jsonb language sql as $$
-  select pg_temp.throughput_machine_mutation('create',p_key,jsonb_build_object('title',p_title,'prompt','Read the request.',
-    'agentId',coalesce(p_agent,(select id from throughput_agent)),'repositoryId',p_repo,'draftSpecification',false),p_surface)
-$$;
-
-create function pg_temp.throughput_browser_create(
-  p_key integer, p_title text default 'Draft a proposal', p_draft boolean default false
-) returns table(session_id uuid, session_number integer, workspace_slug text, job_id uuid, run_id uuid)
+create function pg_temp.throughput_browser_create(p_key integer, p_title text)
+returns table(session_id uuid, session_number integer, workspace_slug text, job_id uuid, run_id uuid)
 language sql as $$
   select * from public.create_session_command_once(pg_temp.throughput_id(2),pg_temp.throughput_id(3),pg_temp.throughput_id(p_key),
     repeat('c',64),(select digest from original_definition),p_title,'Read the request.','codex','gpt-5.5','{}',
-    session_github_repository_id=>pg_temp.throughput_id(21),target_factory_id=>pg_temp.throughput_factory_id(),draft_specification=>p_draft)
+    session_github_repository_id=>pg_temp.throughput_id(21),target_factory_id=>pg_temp.throughput_factory_id())
 $$;
 
 create temp table throughput_requests(source text primary key, session_id uuid not null);

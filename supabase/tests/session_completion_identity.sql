@@ -4,12 +4,6 @@ select plan(6);
 
 -- Use the seeded member/session, without retaining fixture changes after the test.
 select set_config('request.jwt.claim.sub', (select id::text from auth.users where email = 'anant@example.com'), true);
-insert into public.session_selected_stages (session_id, workspace_id, stage_id)
-select s.id, s.workspace_id, stage.id from public.sessions s
-join public.workspaces w on w.id = s.workspace_id
-join public.pipeline_stages stage on stage.pipeline_id = s.pipeline_id
-where w.slug = 'acme-corp' and s.number = 2 and stage.archived_at is null
-on conflict do nothing;
 
 create temp table expected_completion as
 select completion.* from public.session_phase_completions completion

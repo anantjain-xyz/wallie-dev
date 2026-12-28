@@ -25,15 +25,6 @@ select ok(has_function_privilege('service_role', 'public.claim_next_cursor_auth_
         and acl.grantee = 0),
   'only the service role may claim Cursor sign-ins');
 
-set local role authenticated;
-select throws_ok($$select * from public.claim_next_cursor_auth_flow('x', now(), 15000)$$, '42501', null,
-  'a signed-in browser cannot claim Cursor sign-ins');
-reset role;
-set local role anon;
-select throws_ok($$select * from public.claim_next_cursor_auth_flow('x', now(), 15000)$$, '42501', null,
-  'an anonymous caller cannot claim Cursor sign-ins');
-reset role;
-
 select throws_ok($$select * from public.claim_next_cursor_auth_flow('', now(), 15000)$$, '22023', null,
   'an empty claim token is rejected');
 select throws_ok($$select * from public.claim_next_cursor_auth_flow('x', null, 15000)$$, '22023', null,

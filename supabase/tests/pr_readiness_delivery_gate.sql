@@ -21,7 +21,7 @@ delete from public.pipelines where id in ('50500000-0000-4000-8000-000000000101'
 drop function if exists public.test_op508_refresh(uuid,text);
 
 \ir fixtures/canonical_pr.psql
-create function pg_temp.pr_fixture(label text,pipeline_id uuid)
+create function pg_temp.gated_pr_fixture(label text,pipeline_id uuid)
 returns uuid language plpgsql as $$
 declare fixture record; started uuid;
 begin
@@ -115,7 +115,7 @@ create function pg_temp.final_fixture(label text,pipeline_id uuid)
 returns uuid language plpgsql as $$
 declare session uuid;
 begin
-  session:=pg_temp.pr_fixture(label,pipeline_id);
+  session:=pg_temp.gated_pr_fixture(label,pipeline_id);
   perform pg_temp.advance(session,repeat('c',40));
   perform pg_temp.sync_canonical(session,505);
   perform pg_temp.refresh_github(session,repeat('c',40));
@@ -149,18 +149,14 @@ end;
 $$;
 
 -- Phase 1: every non-race truth-table row, on dedicated pipelines.
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000401','Delivery readiness gate'),
-  '50500000-0000-4000-8000-000000000401','gate pipeline created');
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000501','Delivery readiness ungated'),
-  '50500000-0000-4000-8000-000000000501','ungated pipeline created');
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000101','Delivery readiness optional'),
-  '50500000-0000-4000-8000-000000000101','optional-gate pipeline created');
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000201','Delivery readiness analysis'),
-  '50500000-0000-4000-8000-000000000201','analysis pipeline created');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000401','Delivery readiness gate');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000501','Delivery readiness ungated');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000101','Delivery readiness optional');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000201','Delivery readiness analysis');
 
 -- Generic pipeline compatibility: with no configured delivery policy, final
 -- approval proceeds without any readiness decision.
-create temp table ungated_fixture as select pg_temp.pr_fixture('Readiness ungated final stage',
+create temp table ungated_fixture as select pg_temp.gated_pr_fixture('Readiness ungated final stage',
   '50500000-0000-4000-8000-000000000501') as session_id;
 select pg_temp.advance((select session_id from ungated_fixture),repeat('c',40));
 select is(pg_temp.approve_final((select session_id from ungated_fixture)),'approved',
@@ -179,11 +175,11 @@ create temp table gate_policy as select * from public.save_delivery_policy(
 -- A configured final approval without any readiness decision is rejected.
 create temp table blocked_fixture as select pg_temp.final_fixture('Readiness gate without decision',
   '50500000-0000-4000-8000-000000000401') as session_id;
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from blocked_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from blocked_fixture))$$,'PT428',null,
   'final approval without a readiness decision is rejected');
 
 -- Stale review tokens keep their own deterministic conflict.
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from blocked_fixture),7)$$),'PT412',
+select throws_ok($$select pg_temp.approve_final((select session_id from blocked_fixture),7)$$,'PT412',null,
   'a stale review token is rejected before the readiness gate');
 
 -- A current Ready decision enables final approval; readiness never approves by itself.
@@ -193,7 +189,7 @@ select is((select phase_status::text from public.sessions where id=(select sessi
 -- A new negative check of the same observation supersedes historical Ready.
 select pg_temp.record_readiness((select session_id from blocked_fixture),'blocked',
   '[{"code":"evidence_unavailable","requirement":"tests"}]'::jsonb);
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from blocked_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from blocked_fixture))$$,'PT428',null,
   'a newer Blocked evidence decision displaces Ready for the same GitHub observation');
 select is((select phase_status::text from public.sessions where id=(select session_id from blocked_fixture)),'awaiting_review',
   'a previously Ready decision cannot advance the stage after the evidence goes unavailable');
@@ -217,7 +213,7 @@ select pg_temp.refresh_github((select session_id from consumed_fixture),repeat('
 -- The decision records the first (superseded) observation as its source.
 select pg_temp.record_readiness((select session_id from consumed_fixture),'ready','[]',
   (select last_observation_id from consumed_first_observation));
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from consumed_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from consumed_fixture))$$,'PT428',null,
   'a decision consumed before the latest completed collection cannot pass the gate');
 -- Rebinding to the latest completed observation restores delivery.
 select pg_temp.record_readiness((select session_id from consumed_fixture),'ready','[]');
@@ -229,7 +225,7 @@ create temp table new_head_fixture as select pg_temp.final_fixture('Readiness ne
   '50500000-0000-4000-8000-000000000401') as session_id;
 select pg_temp.record_readiness((select session_id from new_head_fixture),'ready');
 select pg_temp.refresh_github((select session_id from new_head_fixture),repeat('f',40));
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from new_head_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from new_head_fixture))$$,'PT428',null,
   'a PR head differing from the accepted checkpoint cannot stay Ready');
 
 -- A policy revision change invalidates a previously current decision.
@@ -242,7 +238,7 @@ create temp table edited_policy as select * from public.save_delivery_policy(
   'deliveryMode','code','requiredChecks',jsonb_build_array('CI'),'minimumApprovals',2,'requireCodeOwnerReview',false,
   'requireResolvedThreads',true,'requiredEvidence',jsonb_build_array('tests'),'freshnessSeconds',3600,
   'requireArtifactApprovalForDelivery',true));
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from policy_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from policy_fixture))$$,'PT428',null,
   'a changed policy revision invalidates a previous Ready decision');
 
 -- A review revision change invalidates a previously current decision. The
@@ -252,7 +248,7 @@ create temp table review_fixture as select pg_temp.final_fixture('Readiness revi
 select pg_temp.record_readiness((select session_id from review_fixture),'ready');
 update public.sessions set artifact_review_revision=artifact_review_revision+1
   where id=(select session_id from review_fixture);
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from review_fixture),1)$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from review_fixture),1)$$,'PT428',null,
   'a changed review revision invalidates a previous Ready decision');
 
 -- Repository archival invalidates a previously current decision; restoring
@@ -261,7 +257,7 @@ create temp table archive_fixture as select pg_temp.final_fixture('Readiness rep
   '50500000-0000-4000-8000-000000000401') as session_id;
 select pg_temp.record_readiness((select session_id from archive_fixture),'ready');
 update public.github_repositories set is_archived=true where id='12b2c3d4-0001-4000-8000-000000000001';
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from archive_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from archive_fixture))$$,'PT428',null,
   'a known repository archive invalidates a previous Ready decision');
 update public.github_repositories set is_archived=false where id='12b2c3d4-0001-4000-8000-000000000001';
 select is(pg_temp.approve_final((select session_id from archive_fixture)),'approved',
@@ -272,22 +268,22 @@ create temp table blocked_state_fixture as select pg_temp.final_fixture('Readine
   '50500000-0000-4000-8000-000000000401') as session_id;
 select pg_temp.record_readiness((select session_id from blocked_state_fixture),'blocked',
   '[{"code":"github_required_check_failed","requirement":"CI"}]');
-select is(pg_temp.pr_failure_state($$select pg_temp.approve_final((select session_id from blocked_state_fixture))$$),'PT428',
+select throws_ok($$select pg_temp.approve_final((select session_id from blocked_state_fixture))$$,'PT428',null,
   'a blocked readiness decision cannot pass the final delivery gate');
 
 -- Authorization: members cannot manufacture readiness or call the gate.
 set local request.jwt.claim.sub='a1b2c3d4-0001-4000-8000-000000000001';
 set local role authenticated;
 set local request.jwt.claim.role='authenticated';
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_observation(
+select throws_ok($$select public.record_pr_verification_observation(
   'b1b2c3d4-0001-4000-8000-000000000001',(select session_id from blocked_state_fixture),
   (select policy_revision_id from public.session_pr_verification_observations
     where session_id=(select session_id from blocked_state_fixture) order by created_at desc limit 1),
   '12b2c3d4-0001-4000-8000-000000000001','acme/app',null,505,repeat('b',40),repeat('a',40),null,0,'readiness',
-  '{"githubAccess":"available","checks":"passed","reviews":"passed","evidence":"passed","threads":"passed"}',now())$$),'42501',
+  '{"githubAccess":"available","checks":"passed","reviews":"passed","evidence":"passed","threads":"passed"}',now())$$,'42501',null,
   'members cannot record their own readiness observations');
-select is(pg_temp.pr_failure_state($$select internal.assert_delivery_readiness_gate(
-  (select session_id from blocked_state_fixture),'b1b2c3d4-0001-4000-8000-000000000001')$$),'42501',
+select throws_ok($$select internal.assert_delivery_readiness_gate(
+  (select session_id from blocked_state_fixture),'b1b2c3d4-0001-4000-8000-000000000001')$$,'42501',null,
   'the delivery gate helper is unavailable to browser clients');
 reset role;
 
@@ -308,15 +304,15 @@ create temp table analysis_policy as select * from public.save_delivery_policy(
   'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','analysis',
   'requiredChecks','[]'::jsonb,'minimumApprovals',0,'requireCodeOwnerReview',false,'requireResolvedThreads',false,
   'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,'requireArtifactApprovalForDelivery',true));
-create temp table analysis_fixture as select pg_temp.pr_fixture('Readiness analysis policy',
+create temp table analysis_fixture as select pg_temp.gated_pr_fixture('Readiness analysis policy',
   '50500000-0000-4000-8000-000000000201') as session_id;
 select pg_temp.advance((select session_id from analysis_fixture),repeat('c',40));
 select is(pg_temp.approve_final((select session_id from analysis_fixture)),'approved',
   'an analysis policy never synthesizes a PR gate');
 
 -- Recorded decisions stay immutable.
-select is(pg_temp.pr_failure_state($$update public.session_pr_verification_results set state='ready'
-  where session_id=(select session_id from blocked_fixture)$$),'23514',
+select throws_ok($$update public.session_pr_verification_results set state='ready'
+  where session_id=(select session_id from blocked_fixture)$$,'23514',null,
   'recorded decisions cannot be rewritten even by privileged SQL');
 
 -- Phase 1 cleanup: delete the fixtures and their pipelines before committing.
@@ -328,8 +324,7 @@ commit;
 -- Phase 2: commit the race fixture so independent connections can lock it.
 begin;
 set local request.jwt.claim.role='service_role';
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000301','Delivery readiness race'),
-  '50500000-0000-4000-8000-000000000301','race pipeline created');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000301','Delivery readiness race');
 select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','50500000-0000-4000-8000-000000000301',
   'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',
   'requiredChecks',jsonb_build_array('CI'),'minimumApprovals',1,'requireCodeOwnerReview',false,

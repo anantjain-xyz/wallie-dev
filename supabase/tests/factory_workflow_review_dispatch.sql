@@ -87,7 +87,7 @@ begin
     encode(sha256(convert_to('Joined bundle fixture', 'UTF8')), 'hex'));
   perform public.pin_session_validation_plan((claim->>'runId')::uuid, repeat('e', 40), repeat('f', 40),
     '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
-  perform public.record_session_validation_evidence((claim->>'runId')::uuid, repeat('e', 40), repeat('f', 40),
+  perform internal.record_session_validation_evidence((claim->>'runId')::uuid, repeat('e', 40), repeat('f', 40),
     jsonb_build_array(jsonb_build_object('key', 'tests', 'command', 'pnpm test', 'provenance', 'harness',
       'status', 'passed', 'exitCode', 0, 'startedAt', clock_timestamp(), 'completedAt', clock_timestamp(),
       'commitSha', repeat('e', 40), 'treeSha', repeat('f', 40), 'finalCommitSha', repeat('e', 40),

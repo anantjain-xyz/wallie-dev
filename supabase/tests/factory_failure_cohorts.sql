@@ -159,8 +159,8 @@ begin
     assets := assets || jsonb_build_object('id', sibling_log_id, 'key', 'tests/lint/log', 'kind', 'log', 'required', false,
       'storagePath', sibling_log_path, 'sha256', repeat('e', 64), 'contentType', 'text/plain', 'sizeBytes', 20);
   end if;
-  perform public.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
-  perform public.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
+  perform internal.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
+  perform internal.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
 
   if public.prepare_run_source_and_checkpoint_publication(fixture_run_id, pg_temp.cohort_fixture_id(41),
     'main', commit_sha, commit_sha, '', '', '', 0, artifact) is distinct from true then

@@ -217,7 +217,7 @@ select throws_ok($$select public.transition_artifact_review_thread_once(gen_rand
 set local "request.jwt.claim.sub"='50000000-0000-4000-8000-000000000005';
 select is((select count(*) from public.list_artifact_review_threads('50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000050')),0::bigint,'foreign workspace members cannot read thread pages');
 select is((select count(*) from public.list_artifact_review_comments('50000000-0000-4000-8000-000000000010',(select id from review_discussion))),0::bigint,'foreign workspace members cannot read comment pages');
-select is((select count(*) from public.list_artifact_review_events('50000000-0000-4000-8000-000000000010',(select id from review_discussion))),0::bigint,'foreign workspace members cannot read history pages');
+select is((select count(*) from public.artifact_review_events where workspace_id='50000000-0000-4000-8000-000000000010'),0::bigint,'foreign workspace members cannot read history');
 select throws_ok($$select public.write_artifact_review_comment_once(gen_random_uuid(),'50000000-0000-4000-8000-000000000010',
  (select id from review_discussion),'Foreign reply')$$,'42501','Active human membership required.','foreign workspace member cannot mutate a known thread ID');
 select throws_ok($$select public.create_artifact_review_thread_once(gen_random_uuid(),'50000000-0000-4000-8000-000000000011',
@@ -278,13 +278,11 @@ insert into public.artifact_review_events(id,workspace_id,thread_id,actor_member
 set local role authenticated;
 select is((select count(*) from public.list_artifact_review_threads('50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000050',100000)),100::bigint,'thread page requests are capped at 100');
 select is((select count(*) from public.list_artifact_review_comments('50000000-0000-4000-8000-000000000010',(select id from review_discussion),100000)),100::bigint,'comment page requests are capped at 100');
-select is((select count(*) from public.list_artifact_review_events('50000000-0000-4000-8000-000000000010',(select id from review_discussion),100000)),100::bigint,'event page requests are capped at 100');
 select is((select count(*) from public.list_artifact_review_threads('50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000050')),50::bigint,'thread reads default to bounded pages');
 select is((select min(id::text) from public.list_artifact_review_threads('50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000050',100,'2099-01-01','50000000-0001-4000-8000-000000000100')),
  '50000000-0001-4000-8000-000000000101','thread cursor resumes after the last UUID when timestamps tie');
 select is((select count(*) from public.list_artifact_review_threads('50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000050',100,'2099-01-01','50000000-0001-4000-8000-000000000100')),5::bigint,'thread keyset has no skipped or repeated equal-time entries');
 select is((select count(*) from public.list_artifact_review_comments('50000000-0000-4000-8000-000000000010',(select id from review_discussion),100,'2099-01-01','50000000-0002-4000-8000-000000000100')),5::bigint,'comment pagination uses both timestamp and UUID');
-select is((select count(*) from public.list_artifact_review_events('50000000-0000-4000-8000-000000000010',(select id from review_discussion),100,'2099-01-01','50000000-0003-4000-8000-000000000100')),5::bigint,'history pagination uses both timestamp and UUID');
 reset role;
 
 -- A real stage deletion may null the artifact's live FK, while review snapshots survive.

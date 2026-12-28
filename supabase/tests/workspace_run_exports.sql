@@ -63,7 +63,7 @@ from export_run f cross join (values
 insert into storage.objects(bucket_id, name, metadata)
 select 'session-validation-evidence', path, '{"size":11,"mimetype":"text/plain"}'
 from fixture_assets;
-select public.record_session_validation_evidence(
+select internal.record_session_validation_evidence(
   f.run_id, repeat('a', 40), repeat('b', 40), '[]',
   (select jsonb_agg(jsonb_build_object('id', a.id, 'key', 'checks/' || a.label, 'kind', 'report',
     'required', a.label = 'required-report', 'storagePath', a.path, 'sha256', a.digest, 'contentType', 'text/plain', 'sizeBytes', 11))
