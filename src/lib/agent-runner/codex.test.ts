@@ -47,12 +47,8 @@ const mcpManifest = {
 
 function chatGptCredential(secret: string) {
   return {
-    authCacheLastRefresh: null,
     credentialGeneration: "11111111-1111-4111-8111-111111111111",
     credentialVersion: 7,
-    expiresAt: null,
-    reconnectReason: null,
-    reconnectRequired: false,
     secret,
     type: "chatgpt_auth_json" as const,
     userId: "user-1",
@@ -105,7 +101,6 @@ function scriptCodexRun(
 async function collectCodexRecords(
   records: unknown[],
   credential: CodexCredential = {
-    expiresAt: null,
     secret: "fixture-access-token",
     type: "codex_access_token",
   },
@@ -145,15 +140,11 @@ async function collectCodexRecords(
 
 describe("CodexRunner", () => {
   const launchCredentials = [
-    { expiresAt: null, secret: "cached-api-key", type: "platform_api_key" },
-    { expiresAt: null, secret: "cached-access-token", type: "codex_access_token" },
+    { secret: "cached-api-key", type: "platform_api_key" },
+    { secret: "cached-access-token", type: "codex_access_token" },
     {
-      authCacheLastRefresh: null,
       credentialGeneration: "11111111-1111-4111-8111-111111111111",
       credentialVersion: 1,
-      expiresAt: null,
-      reconnectReason: null,
-      reconnectRequired: false,
       secret: "cached-auth-json",
       type: "chatgpt_auth_json",
       userId: "user-1",
@@ -468,7 +459,7 @@ describe("CodexRunner", () => {
 
   it("has the correct provider name", () => {
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "test-token", type: "codex_access_token" },
+      credential: { secret: "test-token", type: "codex_access_token" },
     });
     expect(runner.provider).toBe("codex");
   });
@@ -477,14 +468,14 @@ describe("CodexRunner", () => {
     expect(
       () =>
         new CodexRunner({
-          credential: { expiresAt: null, secret: "", type: "codex_access_token" },
+          credential: { secret: "", type: "codex_access_token" },
         }),
     ).toThrow(/credential/);
   });
 
   it("throws when started without a sandbox", async () => {
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
+      credential: { secret: "tok", type: "codex_access_token" },
     });
     const iter = runner.start({ sessionId: "s", prompt: "p" });
     await expect(
@@ -746,7 +737,7 @@ describe("CodexRunner", () => {
     );
 
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
+      credential: { secret: "tok", type: "codex_access_token" },
       effort: "max",
     });
     const events = await Array.fromAsync(
@@ -811,7 +802,7 @@ describe("CodexRunner", () => {
     sandbox.scriptExec("bash", []);
 
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "sk-test", type: "platform_api_key" },
+      credential: { secret: "sk-test", type: "platform_api_key" },
     });
     await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
@@ -1064,7 +1055,7 @@ describe("CodexRunner", () => {
     });
 
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
+      credential: { secret: "tok", type: "codex_access_token" },
     });
     const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
@@ -1084,7 +1075,7 @@ describe("CodexRunner", () => {
     );
 
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
+      credential: { secret: "tok", type: "codex_access_token" },
     });
     const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
@@ -1107,7 +1098,7 @@ describe("CodexRunner", () => {
     );
 
     const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
+      credential: { secret: "tok", type: "codex_access_token" },
     });
     const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 

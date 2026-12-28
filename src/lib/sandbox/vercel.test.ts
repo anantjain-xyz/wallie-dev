@@ -362,7 +362,7 @@ describe("VercelSandboxHandle exec", () => {
 
 describe("stopVercelSandboxById", () => {
   it("passes workspace credentials to Vercel Sandbox get", async () => {
-    await stopVercelSandboxById("sandbox-1", credentials);
+    await stopVercelSandboxById("sandbox-1", vercelConnection);
 
     expect(mocked.sandboxGet).toHaveBeenCalledWith({
       fetch: vercelSandboxFetch,
@@ -378,18 +378,13 @@ describe("stopVercelSandboxById", () => {
     ["stop", 404],
     ["lookup", 410],
     ["stop", 410],
-  ] as const)(
-    "accepts provider-confirmed absence during %s (%i) in strict mode",
-    async (step, status) => {
-      const error = new APIError(new Response(null, { status }), { message: "sandbox gone" });
-      if (step === "lookup") mocked.sandboxGet.mockRejectedValueOnce(error);
-      else mocked.sandboxGet.mockResolvedValueOnce({ stop: vi.fn().mockRejectedValue(error) });
+  ] as const)("accepts provider-confirmed absence during %s (%i)", async (step, status) => {
+    const error = new APIError(new Response(null, { status }), { message: "sandbox gone" });
+    if (step === "lookup") mocked.sandboxGet.mockRejectedValueOnce(error);
+    else mocked.sandboxGet.mockResolvedValueOnce({ stop: vi.fn().mockRejectedValue(error) });
 
-      await expect(
-        stopVercelSandboxById("sandbox-gone", credentials, { throwOnError: true }),
-      ).resolves.toBeUndefined();
-    },
-  );
+    await expect(stopVercelSandboxById("sandbox-gone", vercelConnection)).resolves.toBeUndefined();
+  });
 
   it("does not infer absence from an untyped error message or status field", async () => {
     mocked.sandboxGet.mockRejectedValueOnce(
@@ -397,15 +392,15 @@ describe("stopVercelSandboxById", () => {
         response: { status: 404 },
       }),
     );
-    await expect(
-      stopVercelSandboxById("sandbox-1", credentials, { throwOnError: true }),
-    ).rejects.toThrow("404 sandbox not found");
+    await expect(stopVercelSandboxById("sandbox-1", vercelConnection)).rejects.toThrow(
+      "404 sandbox not found",
+    );
   });
 });
 
 describe("listRunningVercelSandboxes", () => {
   it("lists active sandboxes in the workspace project", async () => {
-    const sandboxes = await listRunningVercelSandboxes(credentials);
+    const sandboxes = await listRunningVercelSandboxes(vercelConnection);
 
     expect(mocked.sandboxList).toHaveBeenCalledWith({
       fetch: vercelSandboxFetch,

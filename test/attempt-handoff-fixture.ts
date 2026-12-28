@@ -205,7 +205,6 @@ function fixture(
       sandbox,
       checkpoint,
       workspaceId,
-      pipelineId: "pipeline",
       runId,
       secrets: [],
       handoff: {

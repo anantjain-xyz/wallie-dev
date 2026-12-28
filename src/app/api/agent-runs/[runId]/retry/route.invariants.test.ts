@@ -106,7 +106,6 @@ describe("POST /api/agent-runs/[runId]/retry", () => {
                 id: SESSION_ID,
                 workspace_id: WORKSPACE_ID,
               },
-              triggerType: "manual_retry",
             }),
           );
 

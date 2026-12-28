@@ -63,7 +63,7 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
     {
       name: "checkpoint publication",
       run: async () => {
-        const published = await drainCheckpointPublications(admin, { prDrain: "skip" });
+        const published = await drainCheckpointPublications(admin);
         emitRecoveryEvents(published.events, { origin: "node-worker" });
       },
     },

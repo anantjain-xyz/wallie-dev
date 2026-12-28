@@ -10,7 +10,7 @@ import type { SessionPullRequestLink } from "@/features/sessions/types";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import { cn } from "@/lib/utils";
 
-import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
+import type { ReviewEvidenceDelivery } from "@/lib/pipeline/review-delivery-contracts";
 import { readinessStateLabel } from "./review-evidence-presentation";
 
 type LinkedPullRequest = SessionPullRequestLink & { pullRequestUrl: string };

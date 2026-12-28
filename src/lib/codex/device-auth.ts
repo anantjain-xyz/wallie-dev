@@ -94,14 +94,13 @@ export interface CodexDeviceAuthSnapshot {
   error: string | null;
   expiresAt: string;
   flowId: string;
-  instructions: string | null;
   status: CodexDeviceAuthStatus;
   userCode: string | null;
   verificationUri: string | null;
 }
 
 type AdminClient = SupabaseClient<Database>;
-type FlowRow = Database["public"]["Tables"]["codex_device_auth_flows"]["Row"];
+type FlowRow = Omit<Database["public"]["Tables"]["codex_device_auth_flows"]["Row"], "instructions">;
 
 interface AuthSandboxSession {
   codexHome: string;
@@ -113,7 +112,7 @@ interface AuthSandboxSession {
 const ACTIVE_FLOW_STATUSES: CodexDeviceAuthStatus[] = ["starting", "prompted", "authenticated"];
 const CANCELABLE_FLOW_STATUSES: CodexDeviceAuthStatus[] = ["starting", "prompted"];
 const FLOW_SELECT =
-  "id, user_id, workspace_id, status, sandbox_id, sandbox_provider, sandbox_connection_revision, command_id, verification_uri, user_code, instructions, error, encrypted_auth_json, account_id, account_email, auth_cache_last_refresh, output_tail, expires_at, completed_at, canceled_at, created_at, updated_at";
+  "id, user_id, workspace_id, status, sandbox_id, sandbox_provider, sandbox_connection_revision, command_id, verification_uri, user_code, error, encrypted_auth_json, account_id, account_email, auth_cache_last_refresh, output_tail, expires_at, completed_at, canceled_at, created_at, updated_at";
 
 const localSandboxes = new Map<string, LocalAuthSandbox>();
 
@@ -207,7 +206,6 @@ export async function startCodexDeviceAuthFlow(input: {
       error: message,
       expiresAt,
       flowId,
-      instructions: null,
       status: "error",
       userCode: null,
       verificationUri: null,
@@ -415,7 +413,6 @@ async function refreshFlowFromSandbox(
       }
 
       const updated = await updateFlow(admin, row, {
-        instructions: prompt.instructions ?? row.instructions,
         output_tail: output,
         status: prompt.hasPrompt ? "prompted" : row.status,
         user_code: prompt.userCode ?? row.user_code,
@@ -456,7 +453,6 @@ async function refreshFlowFromSandbox(
       completed_at: new Date().toISOString(),
       encrypted_auth_json: encryptSecretValue(authJson),
       error: null,
-      instructions: prompt.instructions ?? row.instructions,
       output_tail: null,
       status: "authenticated",
       user_code: prompt.userCode ?? row.user_code,
@@ -589,7 +585,6 @@ function snapshotFromRow(row: FlowRow): CodexDeviceAuthSnapshot {
     error: row.error,
     expiresAt: row.expires_at,
     flowId: row.id,
-    instructions: row.instructions,
     status: row.status as CodexDeviceAuthStatus,
     userCode: normalizeUserCode(row.user_code),
     verificationUri: row.verification_uri,
@@ -805,7 +800,6 @@ async function waitForCommandExit(
 
 function parseDevicePrompt(output: string): {
   hasPrompt: boolean;
-  instructions: string | null;
   userCode: string | null;
   verificationUri: string | null;
 } {
@@ -815,7 +809,6 @@ function parseDevicePrompt(output: string): {
   const hasPrompt = Boolean(verificationUri || userCode);
   return {
     hasPrompt,
-    instructions: hasPrompt ? cleanOutput.trim() || null : null,
     userCode,
     verificationUri,
   };

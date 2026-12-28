@@ -167,28 +167,11 @@ function updateReservedCheck(input: {
 async function updateCheck(input: {
   admin: AdminClient;
   capabilities: Partial<SandboxCapabilityReport>;
-  checkId: string | null;
+  checkId: string;
   errorText: string | null;
   status: "success" | "error";
   candidate?: FactoryCapabilityScope;
 }): Promise<SandboxCapabilityCheckState> {
-  if (!input.checkId) {
-    return {
-      capabilities: {},
-      agentModel: null,
-      agentProvider: null,
-      checkedAt: new Date().toISOString(),
-      errorText: input.errorText,
-      githubRepositoryId: null,
-      id: null,
-      sandboxProvider: null,
-      sandboxConnectionRevision: null,
-      sandboxVercelProjectId: null,
-      sandboxVercelTeamId: null,
-      status: input.status,
-    };
-  }
-
   const { data, error } = await updateReservedCheck({
     admin: input.admin,
     checkId: input.checkId,
@@ -222,13 +205,11 @@ async function updateCheckSandbox(input: {
   admin: AdminClient;
   agentModel: string;
   agentProvider: AgentProvider;
-  checkId: string | null;
+  checkId: string;
   connection: SandboxConnection;
   sandboxId: string;
   candidate?: FactoryCapabilityScope;
 }): Promise<void> {
-  if (!input.checkId) throw new Error("Sandbox capability check reservation is required.");
-
   const vercel = input.connection.provider === "vercel" ? input.connection.credentials : null;
   const { error } = await updateReservedCheck({
     admin: input.admin,
@@ -307,7 +288,7 @@ export async function getLatestSandboxCapabilityCheck(input: {
 
 export async function completeSandboxCapabilityCheck(input: {
   admin: AdminClient;
-  checkId: string | null;
+  checkId: string;
   repository: RepositoryRow;
   userId: string;
   workspaceId: string;
@@ -322,7 +303,6 @@ export async function completeSandboxCapabilityCheck(input: {
   };
 
   try {
-    if (!input.checkId) throw new Error("Sandbox capability check reservation is required.");
     const { provider, model } =
       candidate?.agent ?? (await loadWorkspaceAgentConfig(input.admin, input.workspaceId));
     const sandboxSelection = candidate
@@ -361,7 +341,7 @@ export async function completeSandboxCapabilityCheck(input: {
       implementation: sandboxSelection.provider,
       connection: sandboxSelection.connection,
       installationToken,
-      ownerId: input.checkId ?? undefined,
+      ownerId: input.checkId,
       repoFullName: input.repository.full_name,
       sessionId: randomUUID(),
       timeoutMs: 30 * 60_000,

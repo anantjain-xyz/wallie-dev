@@ -11,7 +11,7 @@ const mocked = vi.hoisted(() => ({
   loadPinnedFactoryExecution: vi.fn(),
 }));
 
-vi.mock("@/lib/pipeline/processor", () => ({
+vi.mock("@/lib/pipeline/approval", () => ({
   handleApproval: mocked.handleApproval,
 }));
 vi.mock("@/lib/sessions/follow-up-command", () => ({

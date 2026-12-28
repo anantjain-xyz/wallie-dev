@@ -24,7 +24,7 @@ import { Dialog, DialogContent, useDialogDrawerDocked } from "@/components/ui/di
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { ControlTooltip } from "@/components/ui/tooltip";
 import { useApprovalReview, type ApprovalReviewDelivery } from "./use-approval-review";
-import type { BlockingReviewTarget } from "./blocking-review-target";
+import type { BlockingReviewTarget } from "@/lib/pipeline/review-delivery-contracts";
 import { formatDeliveryBlocker, readinessStateLabel } from "./review-evidence-presentation";
 import { SESSION_REVIEW_DECISION_ID } from "./session-review-handoff";
 import type { ReviewMode } from "@/features/sessions/detail/review-mode";

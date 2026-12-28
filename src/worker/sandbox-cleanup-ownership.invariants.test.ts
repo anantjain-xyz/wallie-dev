@@ -175,7 +175,7 @@ describe("sandbox cleanup of finished runs", () => {
   });
 
   // Fix: c4f1053b (#541)
-  it("with no source to recover, retiring a Vercel connection refuses, stopping nothing, exactly while a successful run of the workspace is still claimed that way, and otherwise stops every sandbox of an ended run", async () => {
+  it("with no source to recover, retiring a Vercel connection refuses, stopping nothing, exactly while a run is open or a successful one is still claimed that way, and otherwise stops every recorded sandbox", async () => {
     await fc.assert(
       fc.asyncProperty(histories, async (input) => {
         const { refused, runs, stopped } = await observe(input, VERCEL, (admin) =>
@@ -185,11 +185,8 @@ describe("sandbox cleanup of finished runs", () => {
             workspaceId: "workspace-1",
           }),
         );
-        const claimed = runs.some(({ delivering }) => delivering);
-        expect({ refused, stopped }).toEqual({
-          refused: claimed,
-          stopped: claimed ? [] : idle(runs),
-        });
+        const busy = runs.some(({ delivering, open }) => delivering || open);
+        expect({ refused, stopped }).toEqual({ refused: busy, stopped: busy ? [] : idle(runs) });
       }),
       { numRuns: 200 },
     );
