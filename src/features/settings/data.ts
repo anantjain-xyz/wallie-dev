@@ -13,7 +13,6 @@ import {
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
 import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
-import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
 import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { getWorkspaceAvatarUrl } from "@/lib/storage/workspace-avatar";
@@ -104,9 +103,11 @@ export type WorkspaceInvitationsSnapshot = { asOf: number; invitations: Workspac
 export type SettingsPageDataLoader = {
   initialData: Promise<SettingsInitialData>;
   personalProviderContext?: Promise<PersonalProviderContext>;
-  setupData: Promise<SettingsSetupData>;
+  /** Only for the scopes that load the whole setup snapshot. */
+  setupData?: Promise<SettingsSetupData>;
   usage: Promise<WorkspaceUsageData>;
   workspaceInvitations: Promise<WorkspaceInvitationsSnapshot>;
+  workspaceMembers: Promise<WorkspaceOnboardingData["workspaceMembers"]>;
   workspaceProfile?: Promise<SettingsWorkspaceProfile>;
 };
 
@@ -161,126 +162,6 @@ function createEmptyGitHubOnboardingData(): WorkspaceOnboardingData["github"] {
   };
 }
 
-function createEmptySettingsSetupData(
-  workspaceId: string,
-  workspaceMembers: WorkspaceOnboardingData["workspaceMembers"] = [],
-): SettingsSetupData {
-  return {
-    agentConfig: {},
-    linearRouting: DEFAULT_LINEAR_ROUTING_CONFIG,
-    linearSecret: null,
-    onboarding: {
-      completedAt: null,
-      completedSteps: [],
-      currentStep: "github",
-      id: "",
-      selectedGithubRepositoryId: null,
-      skippedSteps: [],
-      status: "not_started",
-      updatedAt: "",
-      workspaceId,
-    },
-    pipeline: null,
-    sandboxSettings: {
-      activeProvider: "vercel",
-      connections: {
-        daytona: null,
-        e2b: null,
-        vercel: null,
-      },
-      enabledProviders: [],
-      revision: 0,
-      updatedAt: null,
-    },
-    setupHealth: {
-      agentConfig: {
-        configured: false,
-        configuredKeys: [],
-        status: "missing",
-        values: {},
-      },
-      claudeCodeConnection: {
-        checkedAt: "",
-        connected: false,
-        status: "missing",
-        updatedAt: null,
-      },
-      codexConnection: {
-        accountEmail: null,
-        checkedAt: "",
-        connected: false,
-        credentialType: null,
-        expiresAt: null,
-        reconnectRequired: false,
-        status: "missing",
-        updatedAt: null,
-      },
-      defaultPipeline: {
-        configured: false,
-        pipelineId: null,
-        stageCount: 0,
-        status: "missing",
-      },
-      githubInstallation: {
-        connected: false,
-        installationId: null,
-        status: "missing",
-        suspended: null,
-        targetName: null,
-        updatedAt: null,
-      },
-      latestSandboxCapabilityCheck: null,
-      linearConnector: null,
-      linearKey: {
-        configured: false,
-        status: "missing",
-        updatedAt: null,
-      },
-      openCodeConnection: {
-        checkedAt: "",
-        connected: false,
-        providers: [],
-        status: "missing",
-        updatedAt: null,
-      },
-      primaryRepositoryProfile: {
-        configured: false,
-        fullName: null,
-        repositoryId: null,
-        status: "missing",
-      },
-      repositorySetup: {
-        configured: false,
-        repositoryId: null,
-        status: "not_set_up",
-      },
-      selectedRepository: {
-        configured: false,
-        fullName: null,
-        repositoryId: null,
-        status: "missing",
-      },
-      sandboxConnection: {
-        anyConnected: false,
-        connected: false,
-        connectedProviders: [],
-        connectionRevision: null,
-        displayName: null,
-        lastValidationError: null,
-        provider: "vercel",
-        providerLabel: "Vercel Sandbox",
-        status: "missing",
-        updatedAt: null,
-      },
-      workspaceSecrets: {
-        configuredKeys: [],
-      },
-    },
-    workspaceMembers,
-    workspaceSecrets: [],
-  };
-}
-
 function mapSettingsSetupData(onboardingData: WorkspaceOnboardingData): SettingsSetupData {
   return {
     agentConfig: onboardingData.agentConfig,
@@ -328,7 +209,9 @@ export async function loadSettingsPageData(
     };
 
     let initialData: Promise<SettingsInitialData>;
-    let setupData: Promise<SettingsSetupData>;
+    let setupData: Promise<SettingsSetupData> | undefined;
+    // The setup snapshot carries the roster itself, so only the workspace scope reads it here.
+    let workspaceMembers: SettingsPageDataLoader["workspaceMembers"] = Promise.resolve([]);
 
     if (scope === "usage" || scope === "personal" || scope === "workspace") {
       initialData = Promise.resolve({
@@ -337,46 +220,41 @@ export async function loadSettingsPageData(
         github: createEmptyGitHubOnboardingData(),
         workspace: workspaceSummary,
       });
-      setupData =
-        scope !== "workspace"
-          ? Promise.resolve(createEmptySettingsSetupData(workspace.id))
-          : withServerTiming(
-              "settings.section.setup",
-              { workspaceId: workspace.id },
-              async (sectionTiming) => {
-                const { data, error } = await sectionTiming.segment(
-                  "workspace-members",
-                  () =>
-                    supabase
-                      .from("workspace_members")
-                      .select("id, full_name, email, avatar_url, role")
-                      .eq("workspace_id", workspace.id)
-                      .eq("kind", "human")
-                      .eq("is_active", true)
-                      .order("full_name", { ascending: true }),
-                  (result) => ({
-                    payloadBytes: approximatePayloadSizeBytes(result.data),
-                    rows: result.data?.length ?? 0,
-                  }),
-                );
-
-                if (error) {
-                  throw new Error(`Failed to load workspace members: ${error.message}`);
-                }
-
-                const workspaceMembers: WorkspaceOnboardingData["workspaceMembers"] = (
-                  data ?? []
-                ).map((member) => ({
-                  avatarUrl: member.avatar_url,
-                  email: member.email,
-                  fullName: member.full_name,
-                  id: member.id,
-                  role: member.role,
-                }));
-
-                return createEmptySettingsSetupData(workspace.id, workspaceMembers);
-              },
+      if (scope === "workspace") {
+        workspaceMembers = withServerTiming(
+          "settings.section.setup",
+          { workspaceId: workspace.id },
+          async (sectionTiming) => {
+            const { data, error } = await sectionTiming.segment(
+              "workspace-members",
+              () =>
+                supabase
+                  .from("workspace_members")
+                  .select("id, full_name, email, avatar_url, role")
+                  .eq("workspace_id", workspace.id)
+                  .eq("kind", "human")
+                  .eq("is_active", true)
+                  .order("full_name", { ascending: true }),
+              (result) => ({
+                payloadBytes: approximatePayloadSizeBytes(result.data),
+                rows: result.data?.length ?? 0,
+              }),
             );
+
+            if (error) {
+              throw new Error(`Failed to load workspace members: ${error.message}`);
+            }
+
+            return (data ?? []).map((member) => ({
+              avatarUrl: member.avatar_url,
+              email: member.email,
+              fullName: member.full_name,
+              id: member.id,
+              role: member.role,
+            }));
+          },
+        );
+      }
     } else {
       const onboardingSnapshot = createWorkspaceOnboardingSnapshot(authenticatedContext);
 
@@ -520,9 +398,10 @@ export async function loadSettingsPageData(
     return {
       initialData,
       personalProviderContext,
-      setupData: observeDeferredSection(setupData),
+      setupData: setupData && observeDeferredSection(setupData),
       usage: observeDeferredSection(usage),
       workspaceInvitations: observeDeferredSection(workspaceInvitations),
+      workspaceMembers: observeDeferredSection(workspaceMembers),
       workspaceProfile,
     };
   });

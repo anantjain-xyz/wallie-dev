@@ -16,6 +16,7 @@ import {
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
+import { useSandboxCheckPolling } from "@/features/settings/use-sandbox-check-polling";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
 import type {
@@ -247,69 +248,28 @@ export function SandboxCapabilitySection({
           : null,
   });
 
-  const isPolling = check?.status === "running";
   const checkId = check?.id;
-
-  useEffect(() => {
-    const repositoryId = check?.githubRepositoryId;
-    if (!isPolling || !repositoryId || !checkId) return;
-    const controller = new AbortController();
-    let polling = false;
-    const timer = window.setInterval(async () => {
-      if (polling) return;
-      polling = true;
-      const fallback = "Couldn’t refresh sandbox check status. Wallie will check again.";
-      try {
-        const response = await fetch(
-          `${endpoint}?${targetQuery ?? new URLSearchParams({ repositoryId })}`,
-          {
-            cache: "no-store",
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-          },
-        );
-        const body = (await response.json().catch(() => null)) as
-          | (SandboxCapabilityCheckLatestResponse & { error?: string })
-          | null;
-        if (!response.ok || !body?.check) {
-          if (!controller.signal.aborted)
-            setPollError({
-              checkId,
-              message: workspaceActionError(response.status, body) ?? fallback,
-            });
-          return;
-        }
-        if (controller.signal.aborted) return;
-        const nextCheck = body.check;
-        setPollError(null);
-        setCheck(nextCheck);
-        onCheckChange?.(nextCheck);
-        if (nextCheck.status !== "running") {
-          window.clearInterval(timer);
-          if (nextCheck.status === "success" && (matchesCurrentSetup?.(nextCheck) ?? true)) {
-            setFlashMessage({ kind: "success", text: "Sandbox check passed." });
-          }
-        }
-      } catch {
-        if (!controller.signal.aborted) setPollError({ checkId, message: fallback });
-      } finally {
-        polling = false;
-      }
-    }, 2000);
-
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [
-    check?.githubRepositoryId,
+  const isPolling = check?.status === "running";
+  useSandboxCheckPolling({
     checkId,
-    endpoint,
-    isPolling,
-    matchesCurrentSetup,
-    onCheckChange,
-    setFlashMessage,
-    targetQuery,
-  ]);
+    describeError: workspaceActionError,
+    errorText: "Couldn’t refresh sandbox check status. Wallie will check again.",
+    onCheck: (nextCheck) => {
+      setPollError(null);
+      setCheck(nextCheck);
+      onCheckChange?.(nextCheck);
+      if (nextCheck.status === "success" && (matchesCurrentSetup?.(nextCheck) ?? true)) {
+        setFlashMessage({ kind: "success", text: "Sandbox check passed." });
+      }
+    },
+    onError: (message) => {
+      if (checkId) setPollError({ checkId, message });
+    },
+    url:
+      isPolling && checkId && check?.githubRepositoryId
+        ? `${endpoint}?${targetQuery ?? new URLSearchParams({ repositoryId: check.githubRepositoryId })}`
+        : null,
+  });
 
   return (
     <div className="space-y-6">

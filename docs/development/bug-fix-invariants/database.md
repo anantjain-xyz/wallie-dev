@@ -1143,7 +1143,7 @@ How to read this: [README](README.md).
 - Root cause: missing-rls-lockdown
 - Test: `supabase/tests/browser_role_exposure_invariants.sql`, “a browser role holds a table privilege only for a command that a row policy filters”
   - With the bug back: `(anon,workspace_agent_config,SELECT) (anon,workspace_agent_config,INSERT)`
-- Note: Not every service-only table has an explicit deny policy: 49 public tables rely on RLS with no policy, which denies every row just the same. The test asserts the effective rule, which covers the workspace_agent_config broad grant and any grant later added to a service-only table.
+- Note: Service-only tables have no policy; with RLS enabled, that denies every row. The test asserts the effective rule, which covers the workspace_agent_config broad grant and any grant later added to a service-only table.
 
 ### ff0c2ff4-3: Automation history linked to the current revision instead of the one that fired
 

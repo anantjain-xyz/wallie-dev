@@ -12,11 +12,11 @@ import {
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { pipelineNameSchema } from "@/lib/factory-definitions/settings-contracts";
 import { selectFactory, summarizeFactoryActivation } from "@/lib/factory-definitions/storage";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { routingCanarySelectionSchema } from "@/lib/model-routing/canary-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-const headers = { "Cache-Control": "private, no-store" };
 const positiveDecimal = z
   .string()
   .regex(/^[1-9]\d*$/)
@@ -69,21 +69,17 @@ const commandSchema = z.discriminatedUnion("action", [
 const activationColumns =
   "id, revision_id, activation_number, previous_activation_number, created_at";
 
-function errorResponse(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
-}
-
 export async function GET(request: Request, { params }: FactoryDefinitionRouteContext) {
   const scope = factoryDefinitionRouteParamsSchema.safeParse(await params);
   const query = historyQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!scope.success || !query.success) {
-    return errorResponse("Invalid factory activation history request.", 400);
+    return privateError("Invalid factory activation history request.", 400);
   }
 
   try {
     const { workspaceId, factoryId } = scope.data;
     const access = await requireWorkspaceAccessById(workspaceId);
-    if (!access.ok) return errorResponse(access.error, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
     const { supabase, workspace } = access.context;
     const { data: factory, error: factoryError } = await selectFactory(
       supabase,
@@ -92,7 +88,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
     );
     if (factoryError) throw factoryError;
     if (!factory)
-      return errorResponse(
+      return privateError(
         factoryId ? "Selected factory unavailable." : "Default factory not found.",
         404,
       );
@@ -115,15 +111,12 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       beforeActivationNumber === undefined ? Infinity : beforeActivationNumber - 1,
     );
     if (!throughActivationNumber) {
-      return Response.json(
-        {
-          factoryId: factory.id,
-          currentActivation,
-          activations: [],
-          nextBeforeActivationNumber: null,
-        },
-        { headers },
-      );
+      return privateJson({
+        factoryId: factory.id,
+        currentActivation,
+        activations: [],
+        nextBeforeActivationNumber: null,
+      });
     }
 
     const { data: history, error: historyError } = await scopedActivations()
@@ -133,28 +126,30 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
     const activations = history.slice(0, limit).map(summarizeFactoryActivation);
     const nextBeforeActivationNumber =
       history.length > limit ? activations[limit - 1].activationNumber : null;
-    return Response.json(
-      { factoryId: factory.id, currentActivation, activations, nextBeforeActivationNumber },
-      { headers },
-    );
+    return privateJson({
+      factoryId: factory.id,
+      currentActivation,
+      activations,
+      nextBeforeActivationNumber,
+    });
   } catch {
-    return errorResponse("Could not load factory activation history.", 500);
+    return privateError("Could not load factory activation history.", 500);
   }
 }
 
 export async function POST(request: Request, { params }: FactoryDefinitionRouteContext) {
   const scope = factoryDefinitionRouteParamsSchema.safeParse(await params);
-  if (!scope.success) return errorResponse("Invalid factory definition scope.", 400);
+  if (!scope.success) return privateError("Invalid factory definition scope.", 400);
 
   try {
     const { workspaceId, factoryId } = scope.data;
     const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
-    if (!access.ok) return errorResponse(access.error, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
 
     const body = parseFactoryDefinitionJson(await request.text().catch(() => ""));
-    if (!body.ok) return errorResponse(body.message, 400);
+    if (!body.ok) return privateError(body.message, 400);
     const command = commandSchema.safeParse(body.value);
-    if (!command.success) return errorResponse("Invalid factory definition command.", 400);
+    if (!command.success) return privateError("Invalid factory definition command.", 400);
 
     const result = await mutateFactoryDefinition({
       admin: createSupabaseAdminClient(),
@@ -164,13 +159,10 @@ export async function POST(request: Request, { params }: FactoryDefinitionRouteC
       command: command.data,
     });
     if (!result.ok) {
-      return Response.json(
-        { error: result.error, diagnostics: result.diagnostics },
-        { status: result.status, headers },
-      );
+      return privateJson({ error: result.error, diagnostics: result.diagnostics }, result.status);
     }
-    return Response.json(result.result, { status: 201, headers });
+    return privateJson(result.result, 201);
   } catch {
-    return errorResponse("Could not update the factory definition.", 500);
+    return privateError("Could not update the factory definition.", 500);
   }
 }

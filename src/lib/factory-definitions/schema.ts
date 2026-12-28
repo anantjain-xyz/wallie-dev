@@ -44,10 +44,7 @@ const optionalReferenceSchema = referenceSchema
   .transform((reference) => reference ?? null);
 const executionGrantSchema = z
   .object({
-    id: z
-      .string()
-      .uuid()
-      .transform((id) => id.toLowerCase()),
+    id: z.string().uuid().toLowerCase(),
     version: z.number().int().positive().safe(),
   })
   .strict();
@@ -89,10 +86,7 @@ export const stageAgentSchema = z
 const stageSchema = z
   .object({
     ...pipelineStageFields,
-    id: z
-      .string()
-      .uuid()
-      .transform((id) => id.toLowerCase()),
+    id: z.string().uuid().toLowerCase(),
     name: pipelineStageFields.name.refine(isFactoryDefinitionText, validText),
     description: pipelineStageFields.description.refine(isFactoryDefinitionText, validText),
     promptTemplateMd: pipelineStageFields.promptTemplateMd.refine(
@@ -119,18 +113,10 @@ const serialDefinitionFields = z
     contextDocuments: contextDocumentReferencesSchema.optional(),
     sandboxProvider: sandboxProviderSchema,
     agent: agentSchema,
-    implementationAgent: z
-      .string()
-      .uuid()
-      .transform((id) => id.toLowerCase())
-      .optional(),
+    implementationAgent: z.string().uuid().toLowerCase().optional(),
     executionPolicy: optionalReferenceSchema,
     executionGrant: executionGrantSchema.optional(),
-    credentialBindingId: z
-      .string()
-      .uuid()
-      .transform((id) => id.toLowerCase())
-      .optional(),
+    credentialBindingId: z.string().uuid().toLowerCase().optional(),
     deliveryPolicy: optionalReferenceSchema,
     skills: z.array(referenceSchema).max(MAX_FACTORY_SKILL_REVISIONS).default([]),
     tools: z.array(referenceSchema).default([]),

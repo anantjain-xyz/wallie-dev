@@ -11,6 +11,7 @@ import { compareRevisionSources } from "./revision";
 import type { FeedbackBatchDetail, FeedbackHistoryPage, ReviewRun } from "./feedback-history";
 import type { ReviewCursor, ReviewThreadListPayload } from "./types";
 import { RunActivityLink } from "./run-activity-link";
+import { mergeRows, threadQuote } from "./thread-rows";
 
 const buttonClass = "ui-button min-h-11 text-xs";
 const textClass = "whitespace-pre-wrap break-words [overflow-wrap:anywhere]";
@@ -150,22 +151,14 @@ export function RevisionReviewPanel({
           ...nextHistory,
           batches:
             batchPage && current
-              ? [
-                  ...new Map(
-                    [...current.batches, ...nextHistory.batches].map((row) => [row.id, row]),
-                  ).values(),
-                ]
+              ? mergeRows(current.batches, nextHistory.batches)
               : nextHistory.batches,
         }));
         setThreads((current) => ({
           ...nextThreads,
           threads:
             threadPage && current
-              ? [
-                  ...new Map(
-                    [...current.threads, ...nextThreads.threads].map((row) => [row.id, row]),
-                  ).values(),
-                ]
+              ? mergeRows(current.threads, nextThreads.threads)
               : nextThreads.threads,
           mappings:
             threadPage && current
@@ -362,12 +355,6 @@ export function RevisionReviewPanel({
                 )
                 .map((thread) => {
                   const mapping = threads.mappings?.[thread.id];
-                  const quote =
-                    thread.anchor &&
-                    typeof thread.anchor === "object" &&
-                    !Array.isArray(thread.anchor)
-                      ? String(thread.anchor.quote ?? "")
-                      : "";
                   return (
                     <li key={thread.id} className="rounded-content border border-border p-3">
                       <p className="text-xs font-semibold">
@@ -384,7 +371,7 @@ export function RevisionReviewPanel({
                         className={`mt-2 max-h-28 overflow-auto text-xs ${textClass}`}
                         tabIndex={0}
                       >
-                        {quote}
+                        {threadQuote(thread)}
                       </blockquote>
                       <p className="mt-2 text-xs text-muted">
                         {mapping?.status === "outdated"
@@ -538,11 +525,7 @@ export function RevisionReviewPanel({
                   tabIndex={0}
                   className={`max-h-32 overflow-auto text-xs ${textClass}`}
                 >
-                  {thread.anchor &&
-                  typeof thread.anchor === "object" &&
-                  !Array.isArray(thread.anchor)
-                    ? String(thread.anchor.quote ?? "")
-                    : ""}
+                  {threadQuote(thread)}
                 </blockquote>
                 <a
                   className="text-xs text-accent underline"

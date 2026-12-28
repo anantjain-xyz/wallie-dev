@@ -275,7 +275,7 @@ How to read this: [README](README.md).
 - Fix: [`44be8cf9`](https://github.com/anantjain-xyz/wallie-dev/commit/44be8cf96e8aafe6cd325549bde8d373d700d6bd) ([#47](https://github.com/anantjain-xyz/wallie-dev/pull/47))
 - Invariant: For every workspace agent configuration, a run or retry queued for a session without a pinned definition carries exactly the provider and model that loadWorkspaceAgentConfig gives the runner.
 - Root cause: hardcoded-placeholder-value
-- Test: `src/lib/wallie/service.invariants.test.ts`, “queued run invariants > queues every unpinned run and retry with the provider and model its workspace configured for the runner”
+- Test: `src/lib/wallie/service.invariants.test.ts`, “queued run invariants > queues every unpinned retry with the provider and model its workspace configured for the runner”
   - With the bug back: `Counterexample: [{"saved":"codex","canonical":"codex"},undefined,undefined,"manual_retry"]`
 
 ### 45a7760f-2: Secrets key derived with unsalted SHA-256
@@ -789,7 +789,7 @@ How to read this: [README](README.md).
 - Root cause: missing-ownership-fence
 - Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > past its grace period and with no source to recover, the reaper stops the sandbox of every ended run except a successful one whose exact attempt an open job, or a succeeded job with a fresh worker heartbeat, still claims”
   - With the bug back: `Counterexample: [[{"heartbeatAge":60000,"jobStatus":"success","runs":["success"]}]]`
-- Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > with no source to recover, retiring a Vercel connection refuses, stopping nothing, exactly while a successful run of the workspace is still claimed that way, and otherwise stops every sandbox of an ended run”
+- Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > with no source to recover, retiring a Vercel connection refuses, stopping nothing, exactly while a run is open or a successful one is still claimed that way, and otherwise stops every recorded sandbox”
   - With the bug back: `Counterexample: [[{"heartbeatAge":0,"jobStatus":"success","runs":["success"]}]]`
 - Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > with no source to recover, retiring an E2B connection refuses, stopping nothing, exactly while a run is open or a successful one is still claimed that way, and otherwise stops every recorded sandbox”
   - With the bug back: `Counterexample: [[{"heartbeatAge":60000,"jobStatus":"success","runs":["success"]}]]`

@@ -13,7 +13,6 @@ const issue = {
   stateHistory: { nodes: [span], pageInfo: { hasNextPage: false, endCursor: null } },
 };
 const fetchMock = vi.fn();
-const sleep = vi.fn().mockResolvedValue(undefined);
 const response = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
 beforeEach(() => {
   vi.clearAllMocks();
@@ -26,7 +25,7 @@ describe("fetchLinearStateObservations", () => {
     fetchMock.mockResolvedValue(
       response({ issue0: issue, issue1: { ...issue, id: "66310000-0000-4000-8000-000000000002" } }),
     );
-    const result = await fetchLinearStateObservations("secret", ["ENG-123", "uuid"], sleep);
+    const result = await fetchLinearStateObservations("secret", ["ENG-123", "uuid"]);
     expect(result.get("ENG-123")).toEqual({
       issueId,
       issueUpdatedAt: stamp,
@@ -46,9 +45,9 @@ describe("fetchLinearStateObservations", () => {
     fetchMock.mockResolvedValue(
       response({ issue0: { ...issue, updatedAt: "2026-10-02T01:00:00Z" } }),
     );
-    expect(
-      (await fetchLinearStateObservations("key", ["ENG-123"], sleep)).get("ENG-123")?.spanId,
-    ).toBe("span-1");
+    expect((await fetchLinearStateObservations("key", ["ENG-123"])).get("ENG-123")?.spanId).toBe(
+      "span-1",
+    );
   });
   it("rejects a changed source snapshot during pagination", async () => {
     fetchMock
@@ -61,7 +60,7 @@ describe("fetchLinearStateObservations", () => {
         }),
       )
       .mockResolvedValueOnce(response({ issue: { ...issue, updatedAt: "2026-10-02T01:00:00Z" } }));
-    await expect(fetchLinearStateObservations("key", ["ENG-123"], sleep)).rejects.toThrow(
+    await expect(fetchLinearStateObservations("key", ["ENG-123"])).rejects.toThrow(
       "changed while reading",
     );
   });
@@ -77,7 +76,7 @@ describe("fetchLinearStateObservations", () => {
     },
   ])("fails closed on missing or inconsistent current span %#", async (stateHistory) => {
     fetchMock.mockResolvedValue(response({ issue0: { ...issue, stateHistory } }));
-    await expect(fetchLinearStateObservations("key", ["ENG-123"], sleep)).rejects.toThrow();
+    await expect(fetchLinearStateObservations("key", ["ENG-123"])).rejects.toThrow();
   });
   it("rejects repeated cursors rather than looping", async () => {
     const paged = {
@@ -87,9 +86,7 @@ describe("fetchLinearStateObservations", () => {
     fetchMock
       .mockResolvedValueOnce(response({ issue0: paged }))
       .mockResolvedValueOnce(response({ issue: paged }));
-    await expect(fetchLinearStateObservations("key", ["ENG-123"], sleep)).rejects.toThrow(
-      "unavailable",
-    );
+    await expect(fetchLinearStateObservations("key", ["ENG-123"])).rejects.toThrow("unavailable");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
   describe("issues the key cannot read", () => {
@@ -127,11 +124,12 @@ describe("fetchLinearStateObservations", () => {
 
     it.each([200, 400])("are left out while the rest are observed (HTTP %s)", async (status) => {
       fetchMock.mockImplementation(linear(status));
-      const observed = await fetchLinearStateObservations(
-        `key-${status}`,
-        ["ENG-1", "GONE-2", "ENG-3", "GONE-4"],
-        sleep,
-      );
+      const observed = await fetchLinearStateObservations(`key-${status}`, [
+        "ENG-1",
+        "GONE-2",
+        "ENG-3",
+        "GONE-4",
+      ]);
       expect([...observed.keys()]).toEqual(["ENG-1", "ENG-3"]);
       expect(requested).toEqual([
         ["ENG-1", "GONE-2", "ENG-3", "GONE-4"],
@@ -145,7 +143,7 @@ describe("fetchLinearStateObservations", () => {
       const ids = ["ENG-1", "GONE-2"];
       const read = async (key: string) => {
         requested.length = 0;
-        await fetchLinearStateObservations(key, ids, sleep);
+        await fetchLinearStateObservations(key, ids);
         return requested;
       };
       expect(await read("key-a")).toEqual([ids, ["ENG-1"]]);
@@ -156,8 +154,8 @@ describe("fetchLinearStateObservations", () => {
     });
     it("return nothing when every issue is unreadable", async () => {
       fetchMock.mockImplementation(linear(200));
-      expect((await fetchLinearStateObservations("key-none", ["GONE-1"], sleep)).size).toBe(0);
-      expect((await fetchLinearStateObservations("key-none", ["GONE-1"], sleep)).size).toBe(0);
+      expect((await fetchLinearStateObservations("key-none", ["GONE-1"])).size).toBe(0);
+      expect((await fetchLinearStateObservations("key-none", ["GONE-1"])).size).toBe(0);
       expect(requested).toEqual([["GONE-1"]]);
     });
   });
@@ -168,11 +166,11 @@ describe("fetchLinearStateObservations", () => {
     [{ message: "Entity not found: Issue", path: ["issue0"] }, { message: "Internal error" }],
   ])("fails closed on an error that does not name one requested issue %#", async (...errors) => {
     fetchMock.mockImplementation(async () => Response.json({ data: null, errors }));
-    await expect(fetchLinearStateObservations("key-odd", ["ENG-1"], sleep)).rejects.toThrow();
+    await expect(fetchLinearStateObservations("key-odd", ["ENG-1"])).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it("does not interpret failed or incomplete reads as an observation", async () => {
     fetchMock.mockResolvedValue(response({}));
-    await expect(fetchLinearStateObservations("key", ["ENG-123"], sleep)).rejects.toThrow();
+    await expect(fetchLinearStateObservations("key", ["ENG-123"])).rejects.toThrow();
   });
 });

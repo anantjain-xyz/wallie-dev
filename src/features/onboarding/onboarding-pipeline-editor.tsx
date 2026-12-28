@@ -282,6 +282,21 @@ export function OnboardingPipelineEditor({
         {stages.map((stage, index) => (
           <StageRowEditor
             key={stage.key}
+            approverOptions={workspaceMembers.flatMap((member) => {
+              const name = member.fullName?.trim();
+              const email = member.email?.trim();
+              if (!name && !email && !stage.approverMemberIds.includes(member.id)) return [];
+              return [
+                {
+                  description: member.role,
+                  label:
+                    name && email && name !== email
+                      ? `${name} · ${email}`
+                      : name || email || "Member details unavailable",
+                  value: member.id,
+                },
+              ];
+            })}
             canManage={editable}
             errors={fieldErrorsForStage(validation, index)}
             index={index}
@@ -301,20 +316,6 @@ export function OnboardingPipelineEditor({
             priorStages={stages.slice(0, index).map((prior) => ({ slug: prior.slug }))}
             stage={stage}
             totalStages={stages.length}
-            workspaceMembers={workspaceMembers.flatMap((member) => {
-              const name = member.fullName?.trim();
-              const email = member.email?.trim();
-              if (!name && !email && !stage.approverMemberIds.includes(member.id)) return [];
-              return [
-                {
-                  ...member,
-                  fullName:
-                    name && email && name !== email
-                      ? `${name} · ${email}`
-                      : name || email || "Member details unavailable",
-                },
-              ];
-            })}
           />
         ))}
       </ol>

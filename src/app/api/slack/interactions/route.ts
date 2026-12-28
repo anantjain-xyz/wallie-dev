@@ -114,7 +114,7 @@ async function queueAction(
             p_delivery_key: `answer:${action.viewId}`,
             p_view_id: action.viewId,
             p_answer: action.answer,
-            ...(action.bindingNonce ? { p_binding_nonce: action.bindingNonce } : {}),
+            p_binding_nonce: action.bindingNonce,
           }),
     })
     .abortSignal(deadline);

@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { saveFactoryScorerRevisionSchema } from "@/lib/factory-scorers/authoring-contracts";
 import {
-  listFactoryScorerRevisions,
   readFactoryScorerRevision,
   saveFactoryScorerRevision,
 } from "@/lib/factory-scorers/service";
@@ -19,13 +18,7 @@ type RouteContext = {
 };
 const uuid = z.string().uuid();
 const revisionNumber = z.coerce.number().int().min(1).max(2_147_483_647);
-const querySchema = z.union([
-  z.strictObject({
-    beforeRevisionNumber: revisionNumber.optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(50),
-  }),
-  z.strictObject({ revisionNumber }),
-]);
+const querySchema = z.strictObject({ revisionNumber });
 
 export async function GET(request: Request, { params }: RouteContext) {
   const context = await resolveFactoryRouteContext(params);
@@ -33,22 +26,14 @@ export async function GET(request: Request, { params }: RouteContext) {
   const scorerId = uuid.safeParse((await params).scorerId);
   const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!scorerId.success || !query.success) {
-    return Response.json({ error: "Invalid scorer history request." }, { status: 400, headers });
+    return Response.json({ error: "Invalid scorer revision request." }, { status: 400, headers });
   }
-  if ("revisionNumber" in query.data) {
-    const revision = await readFactoryScorerRevision(context.access.supabase, {
-      ...context,
-      scorerId: scorerId.data,
-      revisionNumber: query.data.revisionNumber,
-    });
-    return Response.json({ revision }, { headers });
-  }
-  const result = await listFactoryScorerRevisions(context.access.supabase, {
+  const revision = await readFactoryScorerRevision(context.access.supabase, {
     ...context,
     scorerId: scorerId.data,
-    ...query.data,
+    revisionNumber: query.data.revisionNumber,
   });
-  return Response.json(result, { headers });
+  return Response.json({ revision }, { headers });
 }
 
 export async function POST(request: Request, { params }: RouteContext) {

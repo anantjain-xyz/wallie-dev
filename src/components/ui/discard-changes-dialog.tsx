@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode, type RefObject } from "react";
 
 import {
   AlertDialog,
@@ -17,6 +17,8 @@ export type DiscardChangesRequest = {
   description: ReactNode;
   /** Runs after the person confirms; carries out the navigation or switch that was held. */
   onDiscard: () => void;
+  /** What gets focus once the dialog closes, when that is not what had it before. */
+  restoreFocusRef?: RefObject<HTMLElement | null>;
   title: ReactNode;
 };
 
@@ -37,7 +39,15 @@ export function useDiscardChangesDialog() {
   const dialog = (
     <AlertDialog open={open} onOpenChange={setOpen}>
       {request ? (
-        <AlertDialogContent description={request.description} title={request.title}>
+        <AlertDialogContent
+          description={request.description}
+          onCloseAutoFocus={(event) => {
+            if (!request.restoreFocusRef) return;
+            event.preventDefault();
+            request.restoreFocusRef.current?.focus();
+          }}
+          title={request.title}
+        >
           <AlertDialogFooter className="flex-wrap">
             <AlertDialogCancel className="ui-button">
               <GlassFill />

@@ -177,7 +177,6 @@ export default async function OnboardingPreview({
     runtimeData.setupHealth.agentConfig = {
       configured: false,
       configuredKeys: [],
-      status: "missing",
       values: runtimeData.agentConfig,
     };
     return (
@@ -377,8 +376,6 @@ export default async function OnboardingPreview({
     data.linearSecret = workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_…4f2c" });
     data.setupHealth.linearKey = {
       configured: true,
-      status: "present",
-      updatedAt: data.linearSecret.updatedAt,
     };
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
@@ -395,7 +392,6 @@ export default async function OnboardingPreview({
       data.setupHealth.agentConfig = {
         configured: false,
         configuredKeys: [],
-        status: "missing",
         values: data.agentConfig,
       };
     }
@@ -424,11 +420,7 @@ export default async function OnboardingPreview({
 
 const missingGitHubInstallation = {
   connected: false,
-  installationId: null,
-  status: "missing",
-  suspended: null,
   targetName: null,
-  updatedAt: null,
 } as const;
 
 type RepositoryChecklistState =

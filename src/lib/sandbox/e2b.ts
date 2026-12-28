@@ -9,7 +9,12 @@ import {
 import { SandboxLogBuffer, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { confirmKill, deferred, finalizeSandboxAcquisition } from "./lifecycle";
+import {
+  confirmKill,
+  deferred,
+  finalizeSandboxAcquisition,
+  logHandleStopFailure,
+} from "./lifecycle";
 import type {
   CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
@@ -140,9 +145,10 @@ class E2BSandboxHandle implements SandboxHandle {
     if (this.stopped) return;
     this.stopped = true;
     try {
+      // Resolves false for a sandbox that already reached its timeout.
       await this.sandbox.kill();
-    } catch {
-      // The sandbox may already have reached its timeout.
+    } catch (error) {
+      logHandleStopFailure("e2b", this.id, error);
     }
   }
 }

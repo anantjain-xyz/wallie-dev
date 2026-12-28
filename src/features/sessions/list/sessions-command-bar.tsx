@@ -162,14 +162,7 @@ export function SessionsCommandBar({
 
   function updateQueryState(next: Partial<SessionListQueryState>) {
     const current = latestQueryRef.current;
-    const merged: SessionListQueryState = {
-      cursor: next.cursor !== undefined ? next.cursor : null,
-      query: next.query !== undefined ? next.query : current.query,
-      scope: next.scope !== undefined ? next.scope : current.scope,
-      sort: next.sort !== undefined ? next.sort : current.sort,
-      stageSlug: next.stageSlug !== undefined ? next.stageSlug : current.stageSlug,
-      status: "status" in next ? next.status : current.status,
-    };
+    const merged: SessionListQueryState = { ...current, cursor: null, ...next };
     latestQueryRef.current = merged;
     if (factoryQuery === undefined) {
       writeSessionListPreferences(workspaceSlug, {
@@ -243,25 +236,24 @@ export function SessionsCommandBar({
     });
   }
 
-  const stageGroups = useMemo(() => {
-    const order = [...stageFacets].sort((a, b) =>
-      aggregate
-        ? a.slug.localeCompare(b.slug)
-        : a.position - b.position || a.name.localeCompare(b.name),
-    );
-    const counts = new Map(order.map((stage) => [stage.slug, stage.count]));
-
-    return { counts, order };
-  }, [aggregate, stageFacets]);
+  const sortedStages = useMemo(
+    () =>
+      [...stageFacets].sort((a, b) =>
+        aggregate
+          ? a.slug.localeCompare(b.slug)
+          : a.position - b.position || a.name.localeCompare(b.name),
+      ),
+    [aggregate, stageFacets],
+  );
 
   const stageValueLabel = useMemo(() => {
     if (!optimisticQuery.stageSlug) return aggregate ? "All stage keys" : "All stages";
     if (aggregate) return `Stage key: ${optimisticQuery.stageSlug}`;
     return (
-      stageGroups.order.find((stage) => stage.slug === optimisticQuery.stageSlug)?.name ??
+      sortedStages.find((stage) => stage.slug === optimisticQuery.stageSlug)?.name ??
       "Selected stage"
     );
-  }, [aggregate, optimisticQuery.stageSlug, stageGroups.order]);
+  }, [aggregate, optimisticQuery.stageSlug, sortedStages]);
 
   const sortValueLabel =
     SESSION_LIST_SORT_OPTIONS.find((option) => option.key === optimisticQuery.sort)?.label ??
@@ -409,19 +401,16 @@ export function SessionsCommandBar({
             </FilterSelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">{aggregate ? "All stage keys" : "All stages"}</SelectItem>
-              {stageGroups.order.map((stage) => {
-                const count = stageGroups.counts.get(stage.slug) ?? 0;
-                return (
-                  <SelectItem key={stage.slug} value={stage.slug}>
-                    <span className="flex w-full items-center justify-between gap-3">
-                      <span className="min-w-0 break-words">
-                        {aggregate ? stage.slug : stage.name}
-                      </span>
-                      <span className="type-annotation shrink-0 text-muted">{count}</span>
+              {sortedStages.map((stage) => (
+                <SelectItem key={stage.slug} value={stage.slug}>
+                  <span className="flex w-full items-center justify-between gap-3">
+                    <span className="min-w-0 break-words">
+                      {aggregate ? stage.slug : stage.name}
                     </span>
-                  </SelectItem>
-                );
-              })}
+                    <span className="type-annotation shrink-0 text-muted">{stage.count}</span>
+                  </span>
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
@@ -547,8 +536,8 @@ export function SessionsCommandBar({
           returnFocusRef={filtersButtonRef}
           scopeFacets={scopeFacets}
           scopeOptions={SCOPE_OPTIONS}
-          stages={stageGroups.order.map((stage) => ({
-            count: stageGroups.counts.get(stage.slug) ?? 0,
+          stages={sortedStages.map((stage) => ({
+            count: stage.count,
             label: aggregate ? stage.slug : stage.name,
             slug: stage.slug,
           }))}

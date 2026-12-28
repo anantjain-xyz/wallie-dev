@@ -42,9 +42,8 @@ const run: WorkspaceRunCatalogItem = {
     queue: { state: "current", status: "success", attemptCount: 1, scheduledAt: null },
     publication: null,
     sourceRecoveryRequired: false,
-    retryCheckpointAvailable: false,
     activity: { state: "unknown", observedAt: now, thresholdMs: 900_000 },
-    worker: { state: "unobserved", deadlineAt: null, dispatchedAt: null, executionStartedAt: null },
+    worker: { state: "unobserved" },
   },
 };
 

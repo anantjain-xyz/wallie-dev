@@ -22,7 +22,7 @@ vi.mock("@/lib/cursor/auth-processor", () => ({
   startCursorAuthProcessor: () => ({ stop: async () => {} }),
 }));
 vi.mock("@/lib/pipeline/cancel", () => ({
-  ACTIVE_AGENT_RUN_STATUSES: ["queued", "started", "running"],
+  isActiveAgentRunStatus: (status: string) => ["queued", "started", "running"].includes(status),
   stopRunSandbox: async (_admin: unknown, run: { sandbox_id: string }) => {
     mocked.stoppedSandboxes.push(run.sandbox_id);
     return true;

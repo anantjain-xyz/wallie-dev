@@ -10,6 +10,7 @@ import type {
   FactoryScorerEvidenceReference,
 } from "@/lib/factory-scorers/contracts";
 import { resolveFactoryScorerResult } from "@/lib/factory-scorers/result";
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 import {
   trustedPromptValue,
   untrustedPromptValue,
@@ -190,41 +191,12 @@ function parseJson(text: string): unknown {
 }
 
 async function readResponse(response: Response, signal: AbortSignal): Promise<unknown> {
-  if (Number(response.headers.get("content-length")) > MAX_FACTORY_JUDGE_RESPONSE_BYTES) {
-    void response.body?.cancel().catch(() => {});
-    return null;
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return null;
-  const bytes = new Uint8Array(MAX_FACTORY_JUDGE_RESPONSE_BYTES);
-  let length = 0;
-  const cancel = () => void reader.cancel().catch(() => {});
-  signal.addEventListener("abort", cancel, { once: true });
+  const bytes = await readBoundedResponseBytes(response, MAX_FACTORY_JUDGE_RESPONSE_BYTES, signal);
+  if (!bytes) return null;
   try {
-    for (;;) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      signal.throwIfAborted();
-      if (next.done) break;
-      if (next.value.byteLength > bytes.length - length) {
-        cancel();
-        return null;
-      }
-      bytes.set(next.value, length);
-      length += next.value.byteLength;
-    }
-    try {
-      return parseJson(
-        new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
-          bytes.subarray(0, length),
-        ),
-      );
-    } catch {
-      return null;
-    }
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
+    return parseJson(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+  } catch {
+    return null;
   }
 }
 

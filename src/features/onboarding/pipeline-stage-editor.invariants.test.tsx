@@ -47,17 +47,16 @@ function stageRow({
   canManage = true,
   errors,
   stage = {},
-  workspaceMembers = [],
 }: {
   canManage?: boolean;
   errors?: StageFieldErrors;
   stage?: Partial<DraftPipelineStage>;
-  workspaceMembers?: WorkspaceMemberSummary[];
 }) {
   const noop = vi.fn();
   cleanup();
   return render(
     <StageRowEditor
+      approverOptions={[]}
       canManage={canManage}
       errors={errors}
       index={0}
@@ -82,8 +81,46 @@ function stageRow({
         ...stage,
       }}
       totalStages={1}
-      workspaceMembers={workspaceMembers}
     />,
+  );
+}
+
+function renderEditor({
+  canManage = true,
+  name = "Default",
+  stages,
+  workspaceMembers,
+}: {
+  canManage?: boolean;
+  name?: string;
+  stages: Pick<
+    DraftPipelineStage,
+    "anyoneCanApprove" | "approverMemberIds" | "description" | "name" | "promptTemplateMd"
+  >[];
+  workspaceMembers: WorkspaceMemberSummary[];
+}) {
+  return render(
+    <OverlayProvider>
+      <OnboardingPipelineEditor
+        canManage={canManage}
+        onSaved={vi.fn()}
+        pipeline={{
+          id: "pipeline-1",
+          isDefault: true,
+          name,
+          operatingRulesMd: "",
+          stages: stages.map((stage, index) => ({
+            ...stage,
+            id: `stage-${index}`,
+            pipelineId: "pipeline-1",
+            position: index + 1,
+            slug: `stage-${index}`,
+          })),
+        }}
+        workspaceId="workspace-1"
+        workspaceMembers={workspaceMembers}
+      />
+    </OverlayProvider>,
   );
 }
 
@@ -106,34 +143,19 @@ describe("onboarding pipeline editor controls", () => {
         fc.boolean(),
         async (stages, workspaceMembers, name, canManage) => {
           cleanup();
-          const { container } = render(
-            <OverlayProvider>
-              <OnboardingPipelineEditor
-                canManage={canManage}
-                onSaved={vi.fn()}
-                pipeline={{
-                  id: "pipeline-1",
-                  isDefault: true,
-                  name,
-                  operatingRulesMd: "",
-                  // The last stage has no name, so a save attempt always finds something to fix.
-                  stages: [
-                    ...stages,
-                    { anyoneCanApprove: false, description: "", name: "", promptTemplateMd: "" },
-                  ].map((row, index) => ({
-                    ...row,
-                    approverMemberIds: workspaceMembers.slice(0, 2).map(({ id }) => id),
-                    id: `stage-${index}`,
-                    pipelineId: "pipeline-1",
-                    position: index + 1,
-                    slug: `stage-${index}`,
-                  })),
-                }}
-                workspaceId="workspace-1"
-                workspaceMembers={workspaceMembers}
-              />
-            </OverlayProvider>,
-          );
+          const { container } = renderEditor({
+            canManage,
+            name,
+            // The last stage has no name, so a save attempt always finds something to fix.
+            stages: [
+              ...stages,
+              { anyoneCanApprove: false, description: "", name: "", promptTemplateMd: "" },
+            ].map((row) => ({
+              ...row,
+              approverMemberIds: workspaceMembers.slice(0, 2).map(({ id }) => id),
+            })),
+            workspaceMembers,
+          });
           const unnamed = () => {
             for (const field of container.querySelectorAll("[placeholder]")) {
               field.removeAttribute("placeholder");
@@ -169,7 +191,19 @@ describe("onboarding pipeline editor controls", () => {
 describe("onboarding stage approvers", () => {
   /** Each option as the person reads it: its label, and the details in parentheses. */
   function optionsFor(workspaceMembers: WorkspaceMemberSummary[], approverMemberIds: string[]) {
-    stageRow({ stage: { approverMemberIds }, workspaceMembers });
+    cleanup();
+    renderEditor({
+      stages: [
+        {
+          anyoneCanApprove: false,
+          approverMemberIds,
+          description: "",
+          name: "Plan",
+          promptTemplateMd: "Plan it.",
+        },
+      ],
+      workspaceMembers,
+    });
     return screen.queryAllByRole("checkbox", { hidden: true }).map((option) => {
       const [, label, details] = /^(.*) \((.*)\)$/u.exec(option.getAttribute("aria-label")!)!;
       return { details: details!, label: label! };

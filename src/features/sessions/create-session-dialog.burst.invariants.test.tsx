@@ -76,6 +76,7 @@ describe("New session dialog", () => {
               <CreateSessionDialog
                 creationScope={{ factory, kind: "pinned" }}
                 onClose={() => undefined}
+                onPreviewChange={() => undefined}
                 onReopen={() => undefined}
                 open
                 userId="user-1"

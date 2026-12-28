@@ -139,7 +139,7 @@ describe("RuntimeStep", () => {
         ...data,
         setupHealth: {
           ...data.setupHealth,
-          linearKey: { configured: true, status: "present", updatedAt: "2026-12-01T00:00:00Z" },
+          linearKey: { configured: true },
         },
       }),
       repositories: (data) => ({

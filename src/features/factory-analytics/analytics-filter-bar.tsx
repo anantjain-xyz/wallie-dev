@@ -83,7 +83,7 @@ export function AnalyticsFilterBar({
   const withRequested = (changes: AnalyticsFilterChanges) =>
     pending ? { ...requested, ...changes } : changes;
   const href = (changes: AnalyticsFilterChanges) =>
-    analyticsFieldsHref(action, applyAnalyticsFields(withRequested(changes), core, {}, scorer));
+    analyticsFieldsHref(action, applyAnalyticsFields(withRequested(changes), core, scorer));
   const go = (changes: AnalyticsFilterChanges) => {
     setRequested(withRequested(changes));
     startTransition(() => router.push(href(changes), { scroll: false }));

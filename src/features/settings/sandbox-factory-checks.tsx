@@ -13,6 +13,7 @@ import { failedCheckMessage } from "@/features/settings/sandbox-capability-secti
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { settingsMinorHeadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
+import { useSandboxCheckPolling } from "@/features/settings/use-sandbox-check-polling";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   factoryConnectionCheckStatus,
@@ -24,13 +25,10 @@ import {
 } from "@/lib/factory-definitions/connection-check-contracts";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 import type {
-  SandboxCapabilityCheckLatestResponse,
   SandboxCapabilityCheckResponse,
   SandboxCapabilityCheckState,
 } from "@/lib/sandbox-capabilities/contracts";
 import type { SandboxProvider } from "@/lib/sandbox";
-
-const POLL_INTERVAL_MS = 2000;
 
 const statusPresentation = {
   failed: { label: "Failed", value: "blocked" },
@@ -374,43 +372,18 @@ function RuntimeCheck({
   }, [busy, busyKey, onBusyChange]);
   useEffect(() => () => onBusyChange(busyKey, false), [busyKey, onBusyChange]);
 
-  useEffect(() => {
-    if (!polling) return;
-    const controller = new AbortController();
-    let inFlight = false;
-    const timer = window.setInterval(async () => {
-      if (inFlight) return;
-      inFlight = true;
-      const fallback = "Couldn’t refresh the sandbox check. Wallie will try again.";
-      try {
-        const response = await fetch(`${endpoint}?${query}`, {
-          cache: "no-store",
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-        });
-        const body = (await response.json().catch(() => null)) as
-          | (SandboxCapabilityCheckLatestResponse & { error?: string })
-          | null;
-        if (controller.signal.aborted) return;
-        if (!response.ok || !body?.check) {
-          setPollError(workspaceActionError(response.status, body) ?? fallback);
-          return;
-        }
-        setPollError(null);
-        setCheck(body.check);
-        if (body.check.status === "success") {
-          setFlashMessage({ kind: "success", text: passedText });
-        }
-      } catch {
-        if (!controller.signal.aborted) setPollError(fallback);
-      } finally {
-        inFlight = false;
-      }
-    }, POLL_INTERVAL_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [endpoint, passedText, polling, query, setFlashMessage]);
+  useSandboxCheckPolling({
+    checkId: check?.id,
+    describeError: workspaceActionError,
+    errorText: "Couldn’t refresh the sandbox check. Wallie will try again.",
+    onCheck: (nextCheck) => {
+      setPollError(null);
+      setCheck(nextCheck);
+      if (nextCheck.status === "success") setFlashMessage({ kind: "success", text: passedText });
+    },
+    onError: setPollError,
+    url: polling ? `${endpoint}?${query}` : null,
+  });
 
   const presentation = statusPresentation[status];
   const failed = status === "failed" && check ? check : null;

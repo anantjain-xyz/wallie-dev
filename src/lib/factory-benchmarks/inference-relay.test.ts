@@ -38,7 +38,7 @@ function request(body: unknown, url = responsesUrl) {
 }
 
 function fixture() {
-  const store = relayStore({ requestId, model });
+  const store = relayStore({ requestId, model, providerId: "openai" });
   const fetch = vi.fn<typeof globalThis.fetch>();
   const decrypt = vi.fn<(value: string) => string>().mockReturnValue("provider-fixture");
   const relay = (request: Request, signal?: AbortSignal) =>

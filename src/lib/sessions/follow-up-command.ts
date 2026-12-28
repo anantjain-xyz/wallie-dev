@@ -2,30 +2,14 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { PipelinePhaseActionResult } from "@/lib/pipeline/processor";
+import type { PipelinePhaseActionResult } from "@/lib/pipeline/approval";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
-import { formatVercelSandboxError, isVercelSandboxApiError } from "@/lib/vercel-sandbox/errors";
+import { getSandboxErrorMessage } from "@/lib/vercel-sandbox/errors";
 import { resolveQueuedRunConfig } from "@/lib/wallie/service";
 import { wakeWorker } from "@/lib/worker/wake";
 
 type AdminClient = SupabaseClient<Database>;
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (isVercelSandboxApiError(error)) return formatVercelSandboxError(error);
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
-  }
-  return fallback;
-}
 
 export async function followUpSessionCommand(input: {
   admin?: AdminClient;
@@ -72,7 +56,10 @@ export async function followUpSessionCommand(input: {
         { stage: { stageId: input.expectedStageId } },
       );
     } catch (error) {
-      return { error: getErrorMessage(error, "Failed to queue Wallie retry."), success: false };
+      return {
+        error: getSandboxErrorMessage(error, "Failed to queue Wallie retry."),
+        success: false,
+      };
     }
   }
 

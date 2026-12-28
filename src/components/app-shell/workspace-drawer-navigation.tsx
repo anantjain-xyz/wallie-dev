@@ -24,6 +24,21 @@ import { cn } from "@/lib/utils";
 
 // Loaded on demand by the shell header: only the open drawer needs it.
 
+/** `onNavigate` for a link that leaves a page only once its unsaved edits may be discarded. */
+function useGuardedNavigation() {
+  const router = useRouter();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
+  return (href: string) => (event: { preventDefault: () => void }) => {
+    const leave = () => {
+      startNavigation(href);
+      router.push(href);
+    };
+    if (allowWorkspacePageLeave(leave)) return;
+    event.preventDefault();
+    stopNavigation();
+  };
+}
+
 function DrawerPageLink({
   getLinkProps,
   indent,
@@ -38,24 +53,11 @@ function DrawerPageLink({
 }) {
   // Workspace pages register the Settings leave guard, so their links consult it.
   const guarded = item.id === "workspace";
-  const router = useRouter();
-  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
+  const guardedNavigation = useGuardedNavigation();
   return (
     <Link
       {...getLinkProps({ ...item, active: page.active, href: page.href })}
-      onNavigate={
-        guarded
-          ? (event) => {
-              const leave = () => {
-                startNavigation(page.href);
-                router.push(page.href);
-              };
-              if (allowWorkspacePageLeave(leave)) return;
-              event.preventDefault();
-              stopNavigation();
-            }
-          : undefined
-      }
+      onNavigate={guarded ? guardedNavigation(page.href) : undefined}
       aria-current={page.active ? "page" : undefined}
       className={cn(
         "ui-shell-nav-link min-h-11 w-full min-w-0",
@@ -129,8 +131,7 @@ export function WorkspaceDrawerNavigation({
   sections: DrawerSections;
   workspaceName: string;
 }) {
-  const router = useRouter();
-  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
+  const guardedNavigation = useGuardedNavigation();
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <dl className="flex min-w-0 shrink-0 items-center gap-2.5 border-y border-border p-2">
@@ -176,19 +177,7 @@ export function WorkspaceDrawerNavigation({
             const link = (
               <Link
                 {...getLinkProps(item)}
-                onNavigate={
-                  item.id === "settings"
-                    ? (event) => {
-                        const leave = () => {
-                          startNavigation(item.href);
-                          router.push(item.href);
-                        };
-                        if (allowWorkspacePageLeave(leave)) return;
-                        event.preventDefault();
-                        stopNavigation();
-                      }
-                    : undefined
-                }
+                onNavigate={item.id === "settings" ? guardedNavigation(item.href) : undefined}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
                   "ui-shell-nav-link min-h-11 w-full min-w-0 gap-2.5",

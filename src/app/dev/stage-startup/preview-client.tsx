@@ -71,7 +71,6 @@ function Activity({ run, loading }: { run: WallieRun; loading: boolean }) {
   usePublishExecution({
     sessionId: "stage-startup-proof",
     run: loading ? undefined : run,
-    connection: "live",
     nowMs: Date.parse(now),
     stallTimeoutMs: 60000,
   });

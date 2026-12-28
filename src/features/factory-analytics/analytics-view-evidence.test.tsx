@@ -25,10 +25,8 @@ it("pins a lifecycle evidence link to the recorded attempt and omits unscheduled
     eventType: "run.started",
     occurredAt: from,
     observedAt: from,
-    jobId: null,
     runId: "retained",
     attemptCount: 2,
-    artifactId: null,
   };
   render(
     <AnalyticsEvidence
@@ -52,7 +50,6 @@ it("pins a lifecycle evidence link to the recorded attempt and omits unscheduled
               sourceStartedAt: from,
               sourceEndedAt: to,
               seconds: 3600,
-              observationIds: [observation.id],
               observations: [
                 observation,
                 { ...observation, id: "queued", runId: "unscheduled", attemptCount: 0 },

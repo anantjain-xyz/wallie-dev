@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { rateLimitBackoff } from "../rate-limit-backoff";
 import { drainSlackConnectorEvents } from "./intake";
 
 const queueId = "67700000-0000-4000-8000-000000000001";
@@ -96,7 +95,6 @@ async function expectRetry(responses: Response[], delay: number, rateLimitedMeth
 describe("Slack intake membership retry", () => {
   beforeEach(() => {
     vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
-    rateLimitBackoff(`${teamId}:ATEST01`, false);
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -162,15 +160,13 @@ describe("Slack intake membership retry", () => {
     expect([29, 30]).toContain(await delayAt(40, outage()));
     expect(await delayAt(20, outage())).toBe(15);
     expect(await delayAt(40, limited("5"))).toBe(5);
-    expect(await delayAt(25, limited("5"))).toBeLessThanOrEqual(15);
+    expect(await delayAt(25, limited("5"))).toBe(5);
     expect(await delayAt(40, limited("35"))).toBe(35);
   });
 
-  it("waits longer each time Slack repeats a short rate limit, and starts over after an answer", async () => {
+  it("reports Slack's own delay for every repeated limit and leaves the longer wait to the settlement", async () => {
     const limited = () => Response.json({}, { status: 429, headers: { "Retry-After": "5" } });
-    for (const delay of [5, 30, 60, 90, 120]) await expectRetry([limited()], delay, "auth.test");
-    await expectRetry([Response.json({}, { status: 503 })], 55);
-    await expectRetry([limited()], 5, "auth.test");
+    for (let limit = 0; limit < 3; limit++) await expectRetry([limited()], 5, "auth.test");
   });
 
   it("records a real membership fallback throttle against its own method", async () => {

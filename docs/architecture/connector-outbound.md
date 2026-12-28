@@ -26,7 +26,9 @@ source, and session must belong to the same factory.
 | Delivered or failed | Retain the final receipt. A confirmed reply ID can serve as the next edit target.                                                                                                  |
 
 A permit authorizes transport once. Only successful authorization counts toward
-the attempt limits. Expiry before authorization is a known pre-write failure.
+the attempt limits, and a provider rate limit gives that attempt back: the
+provider limited the installation, not the message. Expiry before authorization
+is a known pre-write failure.
 An authorized send with no settlement becomes unknown.
 If the installation or mapping changed during an attempt that found no usable
 credential, the receipt waits for the mapping or credential without requiring a
@@ -52,15 +54,19 @@ settles the receipt already held and claims no more. Cloudflare maintenance
 drains each provider once a minute for up to 10 seconds, so a notice there can
 still wait about a minute.
 
-Polling this often would spend six attempts within half a minute on a provider
-that keeps answering with a short `Retry-After`. The first rate limit keeps the
-provider's delay. Each further limit in a row for the same installation waits at
-least 30 seconds longer, up to two minutes, and any other answer starts over
-(`src/lib/connectors/rate-limit-backoff.ts`; each worker process counts its own).
-Slack mentions use the same rule, shortened when it would pass the mention's
-15-minute deadline. When another worker briefly holds the
-installation lock, the worker asks for authority again for about a second instead
-of leaving an unauthorized 45-second lease.
+A rate limit never ends a message; only its deadline bounds the wait. The first
+limit keeps the provider's delay. Each further limit in a row for the same
+installation waits at least 30 seconds longer, up to two minutes, and any other
+answer starts over. The count is `limits_in_a_row` on the cooldown row, so all
+workers share it, and the settle functions compute the wait. After a cooldown,
+messages that waited behind it go before the one that met the limit.
+
+Slack mentions use the same rule for each Slack team, app and method. The added
+wait is shortened when it would pass the mention's 15-minute deadline.
+
+When another worker briefly holds the installation lock, the worker asks for
+authority again for about a second instead of leaving an unauthorized 45-second
+lease.
 
 Provider integrations supply a `ConnectorOutboundAdapter` with `send` and
 `observe` functions and invoke `drainConnectorOutboundDeliveries` in their

@@ -6,14 +6,8 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 import type { ComponentProps, ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-} from "@/components/ui/alert-dialog";
 import { BackLink } from "@/components/ui/back-link";
-import { GlassFill } from "@/components/ui/glass";
+import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import {
   isSameFactoryPageLink,
@@ -48,7 +42,7 @@ export function ScorerDraftGuard({
 }) {
   const dirty = useRef(false);
   const trigger = useRef<HTMLElement | null>(null);
-  const [pending, setPending] = useState<(() => void) | null>(null);
+  const { confirmDiscard, dialog } = useDiscardChangesDialog();
   const [busy, setBusy] = useState(false);
   const [edited, setEdited] = useState(false);
   const resetDraft = useRef<(() => void) | null>(null);
@@ -63,7 +57,20 @@ export function ScorerDraftGuard({
       return;
     }
     trigger.current = source ?? (document.activeElement as HTMLElement | null);
-    setPending(() => action);
+    confirmDiscard({
+      actionLabel: "Discard changes",
+      description: "Your changes will be lost.",
+      onDiscard: () => {
+        // A held reload fires `beforeunload` before the next render.
+        flushSync(() => {
+          resetDraft.current?.();
+          markDirty(false);
+        });
+        action();
+      },
+      restoreFocusRef: trigger,
+      title: "Discard rubric edits?",
+    });
   }
 
   const historyNotice = usePageLeaveGuard(edited, {
@@ -90,37 +97,7 @@ export function ScorerDraftGuard({
       }}
     >
       {children}
-      <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
-        <AlertDialogContent
-          title="Discard rubric edits?"
-          description="Your changes will be lost."
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            trigger.current?.focus();
-          }}
-        >
-          <div className="flex flex-wrap justify-end gap-2">
-            <AlertDialogCancel className="ui-button">
-              <GlassFill />
-              Keep editing
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className="ui-button ui-button-danger"
-              onClick={() => {
-                // A held reload fires `beforeunload` before the next render.
-                flushSync(() => {
-                  resetDraft.current?.();
-                  markDirty(false);
-                });
-                pending?.();
-              }}
-            >
-              <GlassFill />
-              Discard changes
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+      {dialog}
     </DraftGuard.Provider>
   );
 }

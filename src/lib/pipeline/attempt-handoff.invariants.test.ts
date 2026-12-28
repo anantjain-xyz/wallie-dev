@@ -254,7 +254,6 @@ async function validate(world: World) {
   return validateCheckpoint({
     admin: admin as never,
     workspaceId: "workspace",
-    pipelineId: "pipeline",
     runId,
     sandbox: new ValidationSandbox(world),
     checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },

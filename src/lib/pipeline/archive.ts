@@ -15,15 +15,15 @@ export type SessionArchiveState = {
 
 /**
  * Archive and cancel under one session lock, preserving an existing review or
- * approved phase unless the caller explicitly completes the session. Provider
- * cleanup uses only the transaction's receipt; it never changes session state.
+ * approved phase. Provider cleanup uses only the transaction's receipt; it
+ * never changes session state.
  */
 export async function archiveSession(
   admin: AdminClient,
-  input: { completed?: boolean; reason: string; sessionId: string; workspaceId: string },
+  input: { reason: string; sessionId: string; workspaceId: string },
 ): Promise<SessionArchiveState> {
   const { data, error } = await admin.rpc("archive_session_job_attempts", {
-    p_completed: input.completed ?? false,
+    p_completed: false,
     p_reason: input.reason,
     p_session_id: input.sessionId,
     p_workspace_id: input.workspaceId,

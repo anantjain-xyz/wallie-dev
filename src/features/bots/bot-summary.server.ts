@@ -7,10 +7,9 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+import { BOT_MEMORY_ERROR_STATUS, type BotMemoryErrorCode } from "./bot-memory-contracts";
 import {
-  BOT_THREAD_SUMMARY_ERROR_STATUS,
   type BotThreadSummaryCleared,
-  type BotThreadSummaryErrorCode,
   type BotThreadSummaryPayload,
 } from "./bot-summary-contracts";
 
@@ -73,14 +72,14 @@ const MESSAGES = {
   rate_limited: "Too many requests.",
   network: "Network error.",
   server: "Could not reach the bot's summary.",
-} as const satisfies Record<BotThreadSummaryErrorCode, string>;
+} as const satisfies Record<BotMemoryErrorCode, string>;
 
 export const BOT_THREAD_SUMMARY_HEADERS = { "Cache-Control": "private, no-store" } as const;
 
-export function botThreadSummaryFailure(code: BotThreadSummaryErrorCode) {
+export function botThreadSummaryFailure(code: BotMemoryErrorCode) {
   return Response.json(
     { code, error: MESSAGES[code] },
-    { status: BOT_THREAD_SUMMARY_ERROR_STATUS[code] || 500, headers: BOT_THREAD_SUMMARY_HEADERS },
+    { status: BOT_MEMORY_ERROR_STATUS[code] || 500, headers: BOT_THREAD_SUMMARY_HEADERS },
   );
 }
 
@@ -90,9 +89,6 @@ export async function authorizeBotThreadSummary() {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return { ok: false, response: botThreadSummaryFailure("unauthenticated") } as const;
   const gated = await enforceRateLimit("botSummary", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", BOT_THREAD_SUMMARY_HEADERS["Cache-Control"]);
-    return { ok: false, response: gated.response } as const;
-  }
+  if (gated.response) return { ok: false, response: gated.response } as const;
   return { ok: true, supabase } as const;
 }

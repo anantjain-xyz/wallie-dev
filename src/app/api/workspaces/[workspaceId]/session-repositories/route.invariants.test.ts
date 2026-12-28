@@ -5,10 +5,15 @@ import type { Database } from "@/lib/supabase/database.types";
 
 const mocked = vi.hoisted(() => ({
   loadActiveFactoryExecution: vi.fn(),
+  loadBrowserSessionFactories: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
 }));
 vi.mock("@/lib/factory-definitions/runtime-definition", () => ({
   loadActiveFactoryExecution: mocked.loadActiveFactoryExecution,
+}));
+vi.mock("@/lib/sessions/browser-factory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessions/browser-factory")>()),
+  loadBrowserSessionFactories: mocked.loadBrowserSessionFactories,
 }));
 vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
@@ -17,6 +22,7 @@ vi.mock("@/lib/workspaces/access", () => ({
 import { GET } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
+const FACTORY_ID = "00000000-0000-4000-8000-000000000009";
 const bools = [true, false];
 const repositories = bools
   .flatMap((bound) =>
@@ -43,7 +49,7 @@ const repositories = bools
       ["id", `repository-${index}`],
       ["full_name", `acme/${String(index).padStart(3, "0")}`],
       ["workspace_id", state.ownWorkspace ? WORKSPACE_ID : "other"],
-      ["factory_id", state.ownFactory ? "factory" : "other"],
+      ["factory_id", state.ownFactory ? FACTORY_ID : "other"],
       ["is_archived", state.archived],
       ["github_installations.workspace_id", state.ownInstallation ? WORKSPACE_ID : "other"],
       ["github_installations.suspended", state.suspended],
@@ -96,11 +102,14 @@ it("offers a session of a published definition exactly its bound repositories th
       workspace: { id: WORKSPACE_ID, slug: "acme" },
     },
   });
+  mocked.loadBrowserSessionFactories.mockResolvedValue([
+    { id: FACTORY_ID, isDefault: true, name: "Factory", status: "active" },
+  ]);
   // Every bound repository is once the default one, the others are alternates.
   for (const { values } of bound) {
     mocked.loadActiveFactoryExecution.mockResolvedValue({
       canonicalDigest: "digest",
-      factoryId: "factory",
+      factoryId: FACTORY_ID,
       pipelineId: "pipeline",
       repositoryId: values.get("id"),
       stages: [],
@@ -108,7 +117,7 @@ it("offers a session of a published definition exactly its bound repositories th
         .map((repository) => repository.values.get("id"))
         .filter((id) => id !== values.get("id")),
     });
-    const response = await GET(new Request("http://localhost/options"), {
+    const response = await GET(new Request(`http://localhost/options?factoryId=${FACTORY_ID}`), {
       params: Promise.resolve({ workspaceId: WORKSPACE_ID }),
     });
     const body = (await response.json()) as { repositoryOptions: { id: string }[] };

@@ -98,7 +98,6 @@ describe("onboarding verification", () => {
       data.setupHealth.agentConfig = {
         configured,
         configuredKeys: configured ? ["agent_provider", "agent_model"] : [],
-        status: configured ? "present" : "missing",
         values: data.agentConfig,
       };
       render(<OnboardingPageClient initialData={data} />);
@@ -495,9 +494,7 @@ describe("onboarding verification", () => {
       data.pipeline = kind === "missing" ? null : { ...data.pipeline!, stages: [] };
       data.setupHealth.defaultPipeline = {
         configured: false,
-        pipelineId: data.pipeline?.id ?? null,
         stageCount: 0,
-        status: "missing",
       };
       render(<OnboardingPageClient initialData={data} />);
 

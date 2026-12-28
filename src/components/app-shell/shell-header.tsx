@@ -266,7 +266,7 @@ export function ShellHeader({
     workspace.slug,
   ]);
   const preferredSessionsView = useRememberedSessionsView(activeSessionsView);
-  const { activeItem, drawer, groups, rail, sidebar, tabs } = getGroupedWorkspaceNavigation({
+  const { activeItem, drawer, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
@@ -769,7 +769,7 @@ export function ShellHeader({
             getLinkProps={navLinkProps}
             items={sidebar}
             pathname={pathname}
-            rail={rail}
+            rail={drawer}
             sessions={workspace}
             sidebarRef={sidebarRef}
             wideContent={wideContent}

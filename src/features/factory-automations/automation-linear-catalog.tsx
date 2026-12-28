@@ -279,14 +279,6 @@ export function AutomationLinearCatalog({
   );
 }
 
-/**
- * Which Linear mapping limits the state and team choices. Rendered where the
- * choices are made (step 1 "Trigger", or the read-only settings), never as its own sheet.
- */
-export function AutomationLinearMapping() {
-  return <>{useAutomationLinearCatalog().mapping}</>;
-}
-
 export function LinearChoiceStatus({ kind }: { kind: LinearKind }) {
   const { catalog, options } = useAutomationLinearCatalog()[kind];
   if (!catalog) return null;

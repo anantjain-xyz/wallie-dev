@@ -25,16 +25,6 @@ const destinations = [
   { id: "settings", label: "Settings", entry: "settings" },
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
 
-/**
- * Destinations whose pages the desktop rail lists under them while you are
- * inside. Adding a destination here (with its pages in `drawer`) gives it a group.
- */
-const RAIL_GROUPS = [
-  "insights",
-  "factory",
-  "workspace",
-] as const satisfies readonly WorkspaceDestination[];
-
 /** Who sees a page: everyone, managers of an active factory, or definition operators. */
 type PageAccess = "all" | "managed" | "definition";
 
@@ -191,6 +181,7 @@ export function getGroupedWorkspaceNavigation({
       ),
     },
   ];
+  /** Pages listed under their destination while you are inside, on the desktop rail and in the drawer. */
   const drawer: DrawerSections = {
     insights: [{ id: "insights", items: insightsTabs }],
     factory: factoryGroups,
@@ -201,15 +192,10 @@ export function getGroupedWorkspaceNavigation({
   const groups = (destination && drawer[destination]) ?? [];
   const tabs = groups.flatMap((group) => group.items);
 
-  const rail: DrawerSections = Object.fromEntries(
-    RAIL_GROUPS.flatMap((id) => (drawer[id]?.length ? [[id, drawer[id]]] : [])),
-  );
-
   return {
     activeItem: sidebar.find((item) => item.active),
     drawer,
     groups,
-    rail,
     sidebar,
     tabs,
   };

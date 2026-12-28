@@ -19,7 +19,6 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import {
   createWorkflowAuthoringSchema,
-  workflowAuthoringListSchema,
   workflowAuthoringSnapshotSchema,
   workflowDeleteReceiptSchema,
   workflowPublishReceiptSchema,
@@ -38,21 +37,6 @@ type Client = SupabaseClient<Database>;
 type FactoryScope = { workspaceId: string; factoryId: string };
 type WorkflowScope = FactoryScope & { workflowId: string };
 type Author = WorkflowScope & { actorUserId: string };
-
-export async function listWorkflowAuthoring(client: Client, scope: FactoryScope, afterId?: string) {
-  const { data, error } = await client.rpc("list_factory_workflow_authoring", {
-    p_workspace_id: scope.workspaceId,
-    p_factory_id: scope.factoryId,
-    ...(afterId ? { p_after_id: afterId } : {}),
-  });
-  if (error) throw error;
-  if (!data) return null;
-  const { workflows } = workflowAuthoringListSchema.parse(data);
-  return {
-    workflows: workflows.slice(0, 50),
-    nextAfterId: workflows.length > 50 ? workflows[49]?.workflowId : undefined,
-  };
-}
 
 export async function createWorkflowAuthoring(
   admin: Client,

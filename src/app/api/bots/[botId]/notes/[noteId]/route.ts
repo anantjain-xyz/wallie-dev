@@ -6,7 +6,7 @@ import {
   botNotesFailure,
   parseBotNoteDeleted,
 } from "@/features/bots/bot-memory.server";
-import type { BotNotesErrorCode } from "@/features/bots/bot-memory-contracts";
+import type { BotMemoryErrorCode } from "@/features/bots/bot-memory-contracts";
 import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
 
 export const preferredRegion = "home";
@@ -16,7 +16,7 @@ type Params = { params: Promise<{ botId: string; noteId: string }> };
 const paramsSchema = z.object({ botId: z.string().uuid(), noteId: z.string().uuid() }).strict();
 
 /** `delete_bot_note` SQLSTATEs. A bot the viewer does not own reads as missing. */
-const DATABASE_CODES: Record<string, BotNotesErrorCode> = {
+const DATABASE_CODES: Record<string, BotMemoryErrorCode> = {
   "42501": "not_found",
   "22023": "invalid_request",
 };

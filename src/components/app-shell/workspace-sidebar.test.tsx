@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, render, screen, within } from "@testing-library/react";
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
@@ -13,23 +12,7 @@ import { WorkspaceSidebar } from "@/components/app-shell/workspace-sidebar";
 import { stubAvatarObservers } from "@/features/bots/bot-list.fixtures";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
-vi.mock("next/link", () => ({
-  useLinkStatus: () => ({ pending: false }),
-  default: ({
-    children,
-    href,
-    prefetch,
-    ...props
-  }: {
-    children: ReactNode;
-    href: string;
-    prefetch?: boolean;
-  } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a data-prefetch={String(prefetch)} href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
+vi.mock("next/link", async () => (await import("@/components/ui/next-link.fixtures")).linkModule);
 
 // The bot list reads the page's path; outside an app router it would be null.
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -57,7 +40,7 @@ function sidebar(
   factory: FactorySelectionOption = mobile,
   sessions?: { id: string; slug: string },
 ) {
-  const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
+  const { drawer, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
     factories: [factory],
     pathname,
@@ -69,7 +52,7 @@ function sidebar(
       getLinkProps={({ href }) => ({ href })}
       items={items}
       pathname={pathname}
-      rail={rail}
+      rail={drawer}
       sessions={sessions}
       sidebarRef={() => {}}
       wideContent={false}

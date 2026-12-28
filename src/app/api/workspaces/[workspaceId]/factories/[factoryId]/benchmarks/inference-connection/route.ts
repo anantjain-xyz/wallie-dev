@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { benchmarkReplayImageProfileSchema, parseServerEnv } from "@/env/server";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   getBenchmarkInferenceProvider,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER as qualifiedProvider,
@@ -82,9 +83,7 @@ export async function GET(request: Request, { params }: Context) {
     if (!provider) return unavailableProvider();
     const { data, error } = await createSupabaseAdminClient()
       .rpc("read_factory_benchmark_inference_connection", {
-        p_workspace_id: context.workspaceId,
-        p_factory_id: context.factoryId,
-        p_actor_user_id: context.access.user.id,
+        ...factoryActorParams(context),
         p_provider_id: provider.providerId,
       })
       .abortSignal(request.signal);
@@ -109,11 +108,7 @@ export async function POST(request: Request, { params }: Context) {
       4096,
     );
     if (!command.ok) return command.response;
-    const scope = {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
-    };
+    const scope = factoryActorParams(context);
     const admin = createSupabaseAdminClient();
     if (command.data.action === "revoke") {
       const { data, error } = await admin

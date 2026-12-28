@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(99);
+select plan(107);
 
 \set op651_fixture_namespace 67700000
 \ir fixtures/factory_automation_dry_run.psql
@@ -220,6 +220,11 @@ update internal.slack_connector_event_receipts set next_attempt_at = clock_times
 where event_id = 'retryable-event';
 set local role service_role;
 select is(pg_temp.process_slack(),'appended','the retried receipt can settle once after live access is restored');
+select pg_temp.enqueue_slack('outage-event', 'created', 33, 33, 20, p_body => 'Meets six outages.');
+reset role;
+update internal.slack_connector_event_receipts set attempt_count = 5 where event_id = 'outage-event';
+set local role service_role;
+select is(pg_temp.process_slack('retry', p_retry => 5),'attempt_limit','a sixth outage still uses up the attempts');
 
 -- Two channels on one Slack installation share the method cooldown, while a
 -- different team using the same Slack app can still make progress.
@@ -273,11 +278,58 @@ update internal.slack_connector_event_receipts set attempt_count = 6 where event
 set local role service_role;
 select is((select public.settle_slack_connector_event(queue_id, lease_id, 'rate_limited',
   p_retry_after_seconds => 60, p_rate_limited_method => 'users.conversations') from slack_rate_limit_last),
-  'attempt_limit', 'the last attempt can still report its own method throttle');
+  'retry', 'a rate limit on the last attempt does not end the mention');
 reset role;
+select ok((select attempt_count = 5 and lease_id is null and result is null and body is not null
+  from internal.slack_connector_event_receipts where event_id = 'rate-limit-sibling'),
+  'a rate limit gives the attempt back and keeps the mention');
 select ok((select retry_at > clock_timestamp() from internal.slack_connector_event_cooldowns
   where (team_id, app_id, method) = ('T67700001', 'A67700001', 'users.conversations')),
-  'the final attempt publishes its provider cooldown before scrubbing the receipt');
+  'the limited attempt publishes the cooldown of its own method');
+
+-- Each further limit in a row waits longer; the mention's deadline is the only bound.
+create function pg_temp.limit_slack(p_times integer, p_delay integer) returns jsonb language plpgsql as $$
+declare
+  permit record;
+  outcome text;
+  waits jsonb := '[]';
+begin
+  for ignored in 1..p_times loop
+    update internal.slack_connector_event_cooldowns set retry_at = clock_timestamp() - interval '1 second'
+    where (team_id, app_id) = ('T67700001', 'A67700001');
+    update internal.slack_connector_event_receipts set next_attempt_at = clock_timestamp() - interval '1 second'
+    where event_id = 'rate-limit-sibling' and result is null;
+    select * into permit from public.claim_slack_connector_event(pg_temp.op651_id(11));
+    outcome := public.settle_slack_connector_event(permit.queue_id, permit.lease_id, 'rate_limited',
+      p_retry_after_seconds => p_delay, p_rate_limited_method => 'auth.test');
+    waits := waits || case when outcome = 'retry' then (
+      select to_jsonb(round(extract(epoch from cooldown.retry_at - clock_timestamp()))::integer)
+      from internal.slack_connector_event_cooldowns cooldown
+      where (cooldown.team_id, cooldown.app_id, cooldown.method) = ('T67700001', 'A67700001', 'auth.test'))
+      else to_jsonb(outcome) end;
+  end loop;
+  return waits;
+end;
+$$;
+-- Park the receipts the earlier throttles deferred, so that only one mention is due.
+update internal.slack_connector_event_receipts set next_attempt_at = deadline_at
+where event_id in ('rate-limit-long', 'rate-limit-short');
+select is(pg_temp.limit_slack(7, 5), '[5, 30, 60, 90, 120, 120, 120]'::jsonb,
+  'a mention outlasts more than six rate limits, and each further limit in a row waits longer');
+select is((select attempt_count from internal.slack_connector_event_receipts where event_id = 'rate-limit-sibling'),
+  5, 'none of those limits used an attempt');
+update internal.slack_connector_event_receipts set deadline_at = clock_timestamp() + interval '40 seconds'
+where event_id = 'rate-limit-sibling';
+select ok((select (waits->>0)::integer between 28 and 30 from pg_temp.limit_slack(1, 5) waits),
+  'the added wait leaves time for one more attempt before the deadline');
+select is(pg_temp.limit_slack(1, 60), '["expired"]'::jsonb, 'a delay past the deadline ends the mention as expired');
+select is((select jsonb_agg(limits_in_a_row order by method) from internal.slack_connector_event_cooldowns
+  where (team_id, app_id) = ('T67700001', 'A67700001')), '[9, 1, 1]'::jsonb,
+  'each method counts its own limits, and one reported during a running cooldown is not counted again');
+update internal.slack_connector_event_cooldowns set retry_at = clock_timestamp() - interval '1 second'
+where (team_id, app_id, method) = ('T67700001', 'A67700001', 'auth.test');
+update internal.slack_connector_event_cooldowns set retry_at = clock_timestamp() + interval '60 seconds'
+where (team_id, app_id, method) = ('T67700001', 'A67700001', 'users.conversations');
 set local role service_role;
 select is(pg_temp.enqueue_slack('direct-membership-while-throttled', 'mention', 40, 40),
   'queued', 'a receipt can arrive while the optional membership method is throttled');
@@ -286,6 +338,11 @@ select is((select kind from slack_direct_membership_claim), 'event',
   'a fallback-only throttle does not block channels with direct membership proof');
 select is((select public.settle_slack_connector_event(queue_id, lease_id, 'unavailable') from slack_direct_membership_claim),
   'membership_denied', 'a direct membership decision can settle without the optional method');
+reset role;
+select is((select jsonb_agg(limits_in_a_row order by method) from internal.slack_connector_event_cooldowns
+  where (team_id, app_id) = ('T67700001', 'A67700001')), '[0, 0, 1]'::jsonb,
+  'an answer that is not a rate limit starts the wait over, except for a method still cooling down');
+set local role service_role;
 select is(pg_temp.enqueue_slack('fallback-membership-while-throttled', 'mention', 60, 60),
   'queued', 'a fallback receipt can obtain a claim before Slack reports whether it needs a lookup');
 create temp table slack_fallback_membership_claim as select * from public.claim_slack_connector_event(pg_temp.op651_id(11));

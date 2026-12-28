@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { z } from "zod";
 
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceResourceScope } from "@/components/app-shell/workspace-scope.server";
@@ -10,14 +9,8 @@ import { loadRunInspectorData, runTranscriptCoverage } from "@/features/wallie/r
 import { RunTranscriptLive } from "@/features/wallie/run-transcript-live";
 import { RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import { runListReturn } from "@/features/wallie/runs-list-state";
+import { databaseIntParam } from "@/lib/database-int-param";
 import { workspaceRunDetailPath } from "@/lib/routes";
-
-const executionProfileAttempt = z
-  .string()
-  .regex(/^[1-9]\d*$/)
-  .transform(Number)
-  .pipe(z.number().int().max(2_147_483_647))
-  .optional();
 
 export default async function RunInspectorPage({
   params,
@@ -27,7 +20,7 @@ export default async function RunInspectorPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ workspaceSlug, runId }, query] = await Promise.all([params, searchParams]);
-  const attempt = executionProfileAttempt.safeParse(query.attempt);
+  const attempt = databaseIntParam.optional().safeParse(query.attempt);
   if (!attempt.success) notFound();
   const data = await loadRunInspectorData(workspaceSlug, runId, attempt.data);
   const snapshot = await loadWorkspaceResourceScope({

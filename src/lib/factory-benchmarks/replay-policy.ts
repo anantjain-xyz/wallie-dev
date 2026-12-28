@@ -6,10 +6,7 @@ import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import { replayDigestSchema, replaySha256 } from "./replay-contracts";
 
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const profileSchema = z.enum(["blocked", "recorded_fixtures", "isolated_test"]);
 const operationSchema = z.enum([
   "tool_read",
@@ -130,15 +127,6 @@ function authorizationError() {
   return new Error("The replay policy could not authorize this operation.");
 }
 
-/** Only bounded identifiers, digests, and known decisions belong in exported evidence. */
-export function exportBenchmarkReplayOperationReceipt(
-  input: unknown,
-): BenchmarkReplayOperationReceipt {
-  const receipt = operationReceiptSchema.safeParse(input);
-  if (!receipt.success) throw authorizationError();
-  return receipt.data;
-}
-
 /** Pin a replay authority to one restoration and mediate calls without any upstream transport. */
 export async function openBenchmarkReplayPolicy(
   input: z.input<typeof openInputSchema> & {
@@ -238,7 +226,9 @@ export async function openBenchmarkReplayPolicy(
         throw authorizationError();
       }
 
-      const receipt = exportBenchmarkReplayOperationReceipt({ version: 1, ...record });
+      // Strips the fixture key and response: only bounded identifiers, digests, and known
+      // decisions belong in exported evidence.
+      const receipt = operationReceiptSchema.parse({ version: 1, ...record });
       if (record.decision === "denied" && receipt.decision === "denied") return { receipt };
       if (
         record.decision !== "stubbed" ||

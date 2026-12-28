@@ -17,7 +17,7 @@ import {
 import { captureCommittedSourceCheckpoint } from "@/lib/pipeline/source-checkpoint";
 import { prepareSourceDelivery } from "@/lib/pipeline/source-delivery";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import type {
@@ -61,6 +61,16 @@ export type Context = {
   deadlineAt: string;
   signal: AbortSignal;
 };
+export function joinAttemptScope(claim: Started) {
+  return {
+    ...joinRpcScope(claim),
+    p_expected_generation: claim.generation,
+    p_ownership_token: claim.ownershipToken,
+    p_job_id: claim.jobId,
+    p_run_id: claim.runId,
+    p_attempt_count: claim.attemptCount,
+  };
+}
 export function repositoryAttemptScope(claim: Extract<Started, { kind: "repository" }>) {
   return {
     ...joinRpcScope(claim),
@@ -487,12 +497,7 @@ async function saveBlocker(
 ) {
   const { data, error } = await admin
     .rpc("settle_factory_workflow_join_blocker", {
-      ...joinRpcScope(claim),
-      p_expected_generation: claim.generation,
-      p_ownership_token: claim.ownershipToken,
-      p_job_id: claim.jobId,
-      p_run_id: claim.runId,
-      p_attempt_count: claim.attemptCount,
+      ...joinAttemptScope(claim),
       p_outcome: blocker.outcome,
       p_detail: blocker.detail,
     })
@@ -645,12 +650,7 @@ async function runStartedJoin(
   if (claim.kind === "started") {
     const recorded = await admin
       .rpc("record_active_factory_workflow_join_candidate", {
-        ...joinRpcScope(claim),
-        p_expected_generation: claim.generation,
-        p_ownership_token: claim.ownershipToken,
-        p_run_id: claim.runId,
-        p_job_id: claim.jobId,
-        p_attempt_count: claim.attemptCount,
+        ...joinAttemptScope(claim),
         p_commit_sha: integration.commitSha,
         p_tree_sha: integration.treeSha,
         ...(integration.checkpoint.kind === "bundle"

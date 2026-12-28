@@ -101,7 +101,7 @@ describe("agent credential readiness", () => {
                 : [],
             },
             primaryRepositoryId: null,
-            repositorySetup: { configured: false, repositoryId: null, status: "placeholder" },
+            repositorySetup: { repositoryId: null, status: "placeholder" },
           });
           const credential = requirements.find(({ id }) => id.endsWith("connection"))!;
           expect({
@@ -137,7 +137,6 @@ describe("sandbox capability check item", () => {
     configured: false,
     fullName: null,
     repositoryId: null,
-    status: "missing",
   };
 
   // Fix: 99c42313 (#153)
@@ -335,7 +334,7 @@ describe("setup step items", () => {
     for (let stageCount = 0; stageCount <= 120; stageCount += 1) {
       const { item } = checklist({
         health: {
-          defaultPipeline: { configured: true, pipelineId: "p", stageCount, status: "ready" },
+          defaultPipeline: { configured: true, stageCount },
         },
         mode: "settings",
       });

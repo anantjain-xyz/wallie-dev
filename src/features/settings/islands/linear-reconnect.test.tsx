@@ -30,11 +30,7 @@ function settingsData(
 ): SettingsPageData {
   const data = verificationData();
   data.setupHealth.linearConnector = linearConnector;
-  data.setupHealth.linearKey = {
-    configured: keySaved,
-    status: keySaved ? "present" : "missing",
-    updatedAt: keySaved ? savedKey.updatedAt : null,
-  };
+  data.setupHealth.linearKey = { configured: keySaved };
   const secrets = keySaved && canManage ? [savedKey] : [];
   return {
     ...data,

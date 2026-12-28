@@ -19,6 +19,7 @@ async function settledArguments(usage: unknown, streamed: boolean, status: strin
             model,
             deadlineAt: new Date(Date.now() + 30_000).toISOString(),
             encryptedApiKey: "sealed-fixture",
+            providerId: "openai",
           }
         : true;
       return { abortSignal: async () => ({ data, error: null }) };

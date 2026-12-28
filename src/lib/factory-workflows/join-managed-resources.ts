@@ -12,21 +12,12 @@ import {
   settleWorkspaceResource,
 } from "@/lib/workspaces/resource-operations";
 import { conflictBucket } from "./join-conflict";
-import { repositoryAttemptScope, type Context, type ManagedResources } from "./join-worker-runtime";
-
-function exactAttempt({ claim }: Context) {
-  return {
-    p_root_session_id: claim.rootSessionId,
-    p_workspace_id: claim.workspaceId,
-    p_factory_id: claim.factoryId,
-    p_expected_generation: claim.generation,
-    p_ownership_token: claim.ownershipToken,
-    p_join_id: claim.joinId,
-    p_job_id: claim.jobId,
-    p_run_id: claim.runId,
-    p_attempt_count: claim.attemptCount,
-  };
-}
+import {
+  joinAttemptScope,
+  repositoryAttemptScope,
+  type Context,
+  type ManagedResources,
+} from "./join-worker-runtime";
 
 async function assertActive(context: Context) {
   context.signal.throwIfAborted();
@@ -36,7 +27,10 @@ async function assertActive(context: Context) {
           "is_factory_workflow_repository_validation_active",
           repositoryAttemptScope(context.claim),
         )
-      : context.admin.rpc("is_factory_workflow_join_attempt_active", exactAttempt(context));
+      : context.admin.rpc(
+          "is_factory_workflow_join_attempt_active",
+          joinAttemptScope(context.claim),
+        );
   const { data, error } = await request.abortSignal(context.signal);
   if (error || data !== true)
     throw new Error("The exact workflow join no longer owns the attempt.");
@@ -191,7 +185,7 @@ export const joinManagedResources: ManagedResources = {
         throw new Error("The workflow join report path does not match the attempt.");
       const reservation = await admin
         .rpc("reserve_factory_workflow_join_conflict", {
-          ...exactAttempt(context),
+          ...joinAttemptScope(context.claim),
           p_digest: parsed.data,
         })
         .abortSignal(signal);

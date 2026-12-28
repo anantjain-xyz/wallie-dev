@@ -167,7 +167,6 @@ it("does not read a decision for a policy-free or stale occurrence", async () =>
   const stale = fixture({ generation: 3 });
   expect(await executeFactoryWorkflowOccurrence(stale.admin, stale.pin)).toEqual({
     status: "stale",
-    currentGeneration: 3,
   });
   for (const { rpc } of [legacy, stale])
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(["read_factory_workflow_execution"]);

@@ -33,7 +33,6 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
     agentConfig: {
       configured: true,
       configuredKeys: ["agent_model", "agent_provider"],
-      status: "present",
       values: {
         agent_model: "gpt-5.5",
         agent_provider: "codex",
@@ -52,29 +51,21 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
     claudeCodeConnection: {
       checkedAt: "2026-05-16T18:00:01.000Z",
       connected: true,
-      status: "connected",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     openCodeConnection: {
       checkedAt: "2026-05-16T18:00:01.000Z",
       connected: true,
       providers: [],
-      status: "connected",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     defaultPipeline: {
       configured: true,
-      pipelineId: "pipeline-1",
       stageCount: 6,
-      status: "ready",
     },
     githubInstallation: {
       connected: true,
-      installationId: 123,
-      status: "present",
-      suspended: false,
       targetName: "wallie",
-      updatedAt: "2026-05-16T18:00:00.000Z",
     },
     latestSandboxCapabilityCheck: { ...currentCheck },
     sandboxConnection: {
@@ -87,29 +78,22 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
       provider: "vercel",
       providerLabel: "Vercel Sandbox",
       status: "connected",
-      updatedAt: "2026-05-16T18:00:00.000Z",
     },
     selectedRepository: {
       configured: true,
       fullName: "acme/app",
       repositoryId,
-      status: "ready",
     },
     linearConnector: null,
-    linearKey: { configured: true, status: "present", updatedAt: "2026-05-16T18:00:00.000Z" },
+    linearKey: { configured: true },
     primaryRepositoryProfile: {
       configured: true,
       fullName: "acme/app",
       repositoryId,
-      status: "ready",
     },
     repositorySetup: {
-      configured: true,
       repositoryId,
       status: "ready",
-    },
-    workspaceSecrets: {
-      configuredKeys: ["LINEAR_API_KEY"],
     },
     ...overrides,
   };
@@ -191,7 +175,7 @@ describe("buildRuntimeReadiness", () => {
         codexConnection: health().codexConnection,
         openCodeConnection: health().openCodeConnection,
         primaryRepositoryId: repositoryId,
-        repositorySetup: { configured: false, repositoryId, status: "not_set_up" },
+        repositorySetup: { repositoryId, status: "not_set_up" },
       }).canComplete,
     ).toBe(false);
   });
@@ -203,7 +187,6 @@ describe("buildRuntimeReadiness", () => {
         claudeCodeConnection: {
           checkedAt: "2026-05-16T18:00:01.000Z",
           connected: false,
-          status: "missing",
           updatedAt: null,
         },
         codexConnection: health().codexConnection,
@@ -319,7 +302,6 @@ describe("buildRuntimeReadiness", () => {
           checkedAt: "2026-05-16T18:00:01.000Z",
           connected: false,
           providers: [],
-          status: "missing",
           updatedAt: null,
         },
         primaryRepositoryId: repositoryId,
@@ -357,7 +339,6 @@ describe("buildRuntimeReadiness", () => {
         checkedAt: "2026-05-16T18:00:01.000Z",
         connected: false,
         providers: [{ providerId: "opencode-go", updatedAt: "2026-09-01T00:00:00.000Z" }],
-        status: "missing",
         updatedAt: null,
       },
       primaryRepositoryId: repositoryId,
@@ -404,7 +385,6 @@ describe("buildVerifyChecklist", () => {
           provider: "vercel",
           providerLabel: "Vercel Sandbox",
           status: "missing",
-          updatedAt: null,
         },
       }),
       onboarding: onboarding(),
@@ -422,7 +402,7 @@ describe("buildVerifyChecklist", () => {
       agentConfig: { agent_model: "gpt-5.5", agent_provider: "codex" },
       health: health({
         latestSandboxCapabilityCheck: null,
-        repositorySetup: { configured: false, repositoryId, status: "conflict" },
+        repositorySetup: { repositoryId, status: "conflict" },
       }),
       onboarding: onboarding({ completedSteps: ["github", "repository", "pipeline"] }),
     });
@@ -490,7 +470,7 @@ describe("buildVerifyChecklist", () => {
     const checklist = buildVerifyChecklist({
       agentConfig: health().agentConfig.values,
       health: health({
-        linearKey: { configured: false, status: "missing", updatedAt: null },
+        linearKey: { configured: false },
       }),
       mode: "settings",
       onboarding: onboarding({
@@ -511,7 +491,7 @@ describe("buildVerifyChecklist", () => {
   it("counts a saved Linear key as configured in Settings", () => {
     // Every workspace has default routing; onboarding no longer saves any.
     const current = health({
-      linearKey: { configured: true, status: "present", updatedAt: "2026-05-16T18:00:00.000Z" },
+      linearKey: { configured: true },
     });
     const checklist = buildVerifyChecklist({
       agentConfig: current.agentConfig.values,
@@ -552,7 +532,7 @@ describe("buildVerifyChecklist", () => {
   it("does not ask to reconnect a connector once its key is removed", () => {
     const current = health({
       linearConnector: "needs_reconnect",
-      linearKey: { configured: false, status: "missing", updatedAt: null },
+      linearKey: { configured: false },
     });
     const checklist = buildVerifyChecklist({
       agentConfig: current.agentConfig.values,
@@ -569,7 +549,7 @@ describe("buildVerifyChecklist", () => {
 
   it("accepts a skipped Linear step in Settings, as onboarding Verify does", () => {
     const current = health({
-      linearKey: { configured: false, status: "missing", updatedAt: null },
+      linearKey: { configured: false },
     });
     const checklist = buildVerifyChecklist({
       agentConfig: current.agentConfig.values,
@@ -695,7 +675,6 @@ describe("saved agent config keys", () => {
         ...base.agentConfig,
         configured: configuredKeys.length > 0,
         configuredKeys,
-        status: configuredKeys.length > 0 ? "present" : "missing",
       },
     });
     const checklist = buildVerifyChecklist({

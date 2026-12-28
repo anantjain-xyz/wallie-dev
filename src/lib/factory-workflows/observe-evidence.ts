@@ -35,7 +35,7 @@ type AttemptRow = Pick<
 >;
 
 type CheckpointObservation =
-  | { status: "pending"; code: "checkpoint_pending"; recoverableRunId?: string }
+  | { status: "pending"; code: "checkpoint_pending" }
   | { status: "blocked"; code: "checkpoint_unavailable" }
   | {
       status: "passed";
@@ -148,7 +148,7 @@ export async function observeWorkflowCheckpoint({
         return blocked;
       // The existing publication maintenance may claim just this run. It owns
       // the external write, deadline, lease and remote verification.
-      return { status: "pending", code: "checkpoint_pending", recoverableRunId: target.runId };
+      return { status: "pending", code: "checkpoint_pending" };
     }
     if (publication.status !== "adopted" || !publication.artifact_id || !publication.adopted_at)
       return blocked;

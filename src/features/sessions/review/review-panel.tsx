@@ -37,6 +37,7 @@ import {
   type ReviewSessionReadOnlyReason,
 } from "./comment-access";
 import { subscribeArtifactFeedbackSubmissions } from "./submission-events";
+import { mergeRows, threadQuote } from "./thread-rows";
 import type {
   ArtifactReviewComment,
   ArtifactReviewThread,
@@ -98,22 +99,6 @@ async function reviewRequest<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok) throw new SessionWriteResponseError(response.status, payload?.code);
   if (!payload) throw new Error("Empty response. Retry.");
   return payload as T;
-}
-
-function mergeRows<T extends { id: string }>(previous: T[], incoming: T[]): T[] {
-  const result = new Map(previous.map((row) => [row.id, row]));
-  for (const row of incoming) result.set(row.id, row);
-  return [...result.values()];
-}
-
-function threadQuote(thread: ArtifactReviewThread): string {
-  const anchor = thread.anchor;
-  return anchor &&
-    typeof anchor === "object" &&
-    !Array.isArray(anchor) &&
-    typeof anchor.quote === "string"
-    ? anchor.quote
-    : "Artifact text";
 }
 
 function initialThreadId(): string | null {

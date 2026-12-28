@@ -4,10 +4,7 @@ import { scoreSnapshotSchema, scoreTrendStatusSchema } from "./score-trend-contr
 
 const dayMs = 86_400_000;
 const date = z.string().date();
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const timestamp = z.string().datetime({ offset: true });
 const format = z.object({
   from: date.optional(),

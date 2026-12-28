@@ -47,7 +47,6 @@ const patch = z.discriminatedUnion("kind", [
     stages: stage.extend({ id: uuid.nullish() }).array().min(1),
   }),
   z.object({ kind: z.literal("agent"), agent: factorySettingsAgentSchema }),
-  z.object({ kind: z.literal("sandbox-provider"), provider: sandboxProviderSchema }),
   z.object({ kind: z.literal("execution-policy"), requirements: executionRequirementsSchema }),
   z.object({ kind: z.literal("delivery-policy"), requirements: deliveryRequirementsSchema }),
 ]);

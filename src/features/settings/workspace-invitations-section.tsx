@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/page-sections";
 import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
+import { useBusyAction } from "@/features/settings/use-busy-action";
 import type { WorkspaceInvitationsSnapshot } from "@/features/settings/data";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { dateFormatter, settingsSubheadingClass } from "@/features/settings/settings-ui";
@@ -52,8 +53,7 @@ export function WorkspaceInvitationsSection({
   const [latestSnapshot, setLatestSnapshot] = useState(snapshot);
   const [mutations, setMutations] = useState<WorkspaceInvitation[]>([]);
   const [role, setRole] = useState<WorkspaceInvitationRole>("member");
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const busyActionRef = useRef<string | null>(null);
+  const { beginAction, busyAction, finishAction } = useBusyAction<string>();
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -98,18 +98,6 @@ export function WorkspaceInvitationsSection({
 
   function recordMutation(invitation: WorkspaceInvitation) {
     setMutations((current) => [invitation, ...current.filter(({ id }) => id !== invitation.id)]);
-  }
-
-  function beginAction(action: string) {
-    if (busyActionRef.current) return false;
-    busyActionRef.current = action;
-    setBusyAction(action);
-    return true;
-  }
-
-  function finishAction() {
-    busyActionRef.current = null;
-    setBusyAction(null);
   }
 
   async function inviteMember(event: FormEvent<HTMLFormElement>) {

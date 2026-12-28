@@ -60,7 +60,6 @@ function normalizeLane(lane: PipelineDashboardRpcLane): PipelineDashboardLane {
     cards: Array.isArray(lane.cards) ? lane.cards.slice(0, PIPELINE_DASHBOARD_PAGE_SIZE) : [],
     cursor: lane.cursor ? encodePipelineDashboardCursor(lane.cursor) : null,
     description: lane.description,
-    ...(lane.factoryName !== undefined ? { factoryName: lane.factoryName } : {}),
     id: lane.id,
     name: lane.name,
     pipeline: lane.pipeline,

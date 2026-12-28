@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { isFactoryExecutionAuthorityJsonRequest } from "@/lib/factory-execution-grants/contracts";
 import { factoryMachineTokenCommandSchema } from "@/lib/factory-machine-tokens/contracts";
 import { issueFactoryMachineTokenSecret } from "@/lib/factory-machine-tokens/secret";
@@ -41,9 +42,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const admin = createSupabaseAdminClient();
   const actor = {
-    p_workspace_id: scope.workspaceId,
-    p_factory_id: scope.factoryId,
-    p_actor_user_id: scope.access.user.id,
+    ...factoryActorParams(scope),
     p_grant_id: grantId.data,
   };
   const input = command.data;

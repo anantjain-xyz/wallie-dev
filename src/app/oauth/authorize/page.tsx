@@ -17,6 +17,7 @@ import { factoryOAuthRedirect, parseFactoryOAuthAuthorization } from "@/lib/fact
 import { loginPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { toURLSearchParams } from "@/lib/utils";
 
 import { ConsentForm } from "./consent-form";
 import { consentResumePath } from "./consent-navigation";
@@ -49,12 +50,7 @@ export default async function FactoryOAuthAuthorizePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    if (typeof value === "string") params.append(key, value);
-    else for (const entry of value ?? []) params.append(key, entry);
-  }
-  const parsed = parseFactoryOAuthAuthorization(params);
+  const parsed = parseFactoryOAuthAuthorization(toURLSearchParams(await searchParams));
   if (!parsed.ok) return <ConsentRecovery />;
 
   const request = parsed.request;

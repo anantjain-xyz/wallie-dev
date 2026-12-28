@@ -7,17 +7,13 @@ export const CODEX_CREDENTIAL_TYPES = [
 export type CodexCredentialType = (typeof CODEX_CREDENTIAL_TYPES)[number];
 
 interface BaseCodexCredential {
-  expiresAt: string | null;
   secret: string;
   userId?: string;
 }
 
 export interface ChatGptCodexCredential extends BaseCodexCredential {
-  authCacheLastRefresh: string | null;
   credentialGeneration: string;
   credentialVersion: number;
-  reconnectReason: string | null;
-  reconnectRequired: boolean;
   type: "chatgpt_auth_json";
   userId: string;
 }
@@ -27,7 +23,6 @@ export interface CodexAccessTokenCredential extends BaseCodexCredential {
 }
 
 export interface PlatformApiKeyCredential extends BaseCodexCredential {
-  expiresAt: null;
   type: "platform_api_key";
 }
 

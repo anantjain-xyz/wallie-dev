@@ -20,6 +20,16 @@ export function joinWithAnd(words: readonly string[]) {
     : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
+/** A page's `searchParams` as a query string would carry them, repeated parameters included. */
+export function toURLSearchParams(search: Record<string, string | readonly string[] | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    for (const entry of typeof value === "string" ? [value] : (value ?? []))
+      params.append(key, entry);
+  }
+  return params;
+}
+
 export function readFirstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }

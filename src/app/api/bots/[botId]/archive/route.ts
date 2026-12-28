@@ -33,10 +33,7 @@ async function setArchived(params: Params["params"], archived: boolean): Promise
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return failure("unauthenticated");
   const gated = await enforceRateLimit("botManagement", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
   const { data, error } = archived
     ? await supabase.rpc("archive_bot", { p_bot_id: botId.data })
     : await supabase.rpc("unarchive_bot", { p_bot_id: botId.data });

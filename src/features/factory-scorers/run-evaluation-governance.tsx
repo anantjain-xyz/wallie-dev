@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ButtonLink } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { databaseIntParam } from "@/lib/database-int-param";
 import {
   readEvaluationReview,
   readScorerPause,
@@ -26,21 +27,12 @@ type Receipt = NonNullable<RunScore["receipt"]>;
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 const querySchema = z
   .object({
-    evaluationAdjudication: z
-      .string()
-      .uuid()
-      .transform((value) => value.toLowerCase())
-      .optional(),
+    evaluationAdjudication: z.string().uuid().toLowerCase().optional(),
     beforeAdjudicationAt: z.string().datetime({ offset: true }).optional(),
     beforeAdjudicationId: z.string().uuid().optional(),
     beforeReevaluationAt: z.string().datetime({ offset: true }).optional(),
     beforeReevaluationJob: z.string().uuid().optional(),
-    beforeTargetRevision: z
-      .string()
-      .regex(/^[1-9]\d*$/)
-      .transform(Number)
-      .pipe(z.number().int().max(2_147_483_647))
-      .optional(),
+    beforeTargetRevision: databaseIntParam.optional(),
   })
   .refine(
     (query) =>

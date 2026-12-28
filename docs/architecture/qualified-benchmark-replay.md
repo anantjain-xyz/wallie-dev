@@ -108,7 +108,7 @@ Each side keeps upstream provider facts in one registry. TypeScript reads them f
 
 A provider's identity policy, its `model_pinning` and `observed_model_source`, never changes once the provider is registered. Requests and receipts snapshot the pinning and were recorded through the source, so a change would alter the meaning of evidence already stored. A trigger refuses any `UPDATE` that changes either column, with SQLSTATE `PT409`; other columns change as before. A provider that needs another policy is a new registry row with its own runner revision.
 
-The configure and read RPCs take an optional provider that defaults to the qualified runner's provider. The relay treats a permit that names no provider as an `openai` permit; a relay for any other provider refuses such a permit.
+The configure and read RPCs take an optional provider that defaults to the qualified runner's provider. The relay refuses a permit that names no provider or a different one.
 
 ## Verify what a trial records
 

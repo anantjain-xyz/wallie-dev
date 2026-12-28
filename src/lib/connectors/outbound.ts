@@ -6,7 +6,6 @@ import { z } from "zod/v4";
 import { Constants, type Database, type Json } from "@/lib/supabase/database.types";
 
 import { externalId } from "./setup-contracts";
-import { rateLimitBackoff } from "./rate-limit-backoff";
 
 type Admin = Pick<SupabaseClient<Database>, "rpc">;
 type Provider = Database["public"]["Enums"]["connector_provider"];
@@ -168,11 +167,9 @@ export async function drainConnectorOutboundDeliveries(
         : attempt.kind === "sending"
           ? { kind: "not_sent" }
           : { kind: "inconclusive" };
-    const retryAfterSeconds = rateLimitBackoff(
-      attempt.target.installationId,
-      outcome.kind === "rate_limited",
-      outcome.kind === "rate_limited" ? outcome.retryAfterSeconds : undefined,
-    );
+    // The settlement adds the wait for repeated limits, which every worker shares.
+    const retryAfterSeconds =
+      outcome.kind === "rate_limited" ? outcome.retryAfterSeconds : undefined;
     const args: Settlement = {
       p_delivery_id: attempt.target.correlationId,
       p_lease_id: attempt.leaseId,

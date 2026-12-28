@@ -30,7 +30,7 @@ Use an authenticated user client with the typed repository in `src/features/sess
 - `create_artifact_review_thread_once`: validate source and identity, create thread and initial comment atomically.
 - `write_artifact_review_comment_once`: reply or edit an owned comment using its expected revision.
 - `transition_artifact_review_thread_once`: change lifecycle state using the expected thread revision and an explicit reason.
-- `list_artifact_review_{threads,comments,events}`: separate bounded pages; no eager nested history.
+- `list_artifact_review_{threads,comments}`: separate bounded pages; no eager nested history.
 
 Every write requires a caller-generated request UUID. Keep the same UUID and payload while retrying an uncertain save. Private transaction receipts return the original result without duplicate comments, events, or revision increments. Reusing a UUID with different content fails with a conflict. Current membership, archive state, and lifecycle authority are checked on recovery too.
 

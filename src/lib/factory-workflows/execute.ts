@@ -272,8 +272,7 @@ async function readOccurrenceContext(admin: Admin, pin: WorkflowOccurrenceMetada
   const { execution, occurrences, results, graph } = snapshot;
   const occurrence = occurrences.find((row) => row.occurrence_id === pin.occurrenceId);
   if (occurrence?.node_id !== pin.nodeId) return { status: "unavailable" } as const;
-  if (execution.generation !== pin.p_expected_generation)
-    return { status: "stale", currentGeneration: execution.generation } as const;
+  if (execution.generation !== pin.p_expected_generation) return { status: "stale" } as const;
   const node = graph.nodes.find((candidate) => candidate.id === pin.nodeId);
   if (!node) return { status: "unavailable" } as const;
   return {
@@ -380,13 +379,12 @@ export async function executeFactoryWorkflowOccurrence(
       p_expected_result_id: stored.result_id,
     });
     return "status" in receipt
-      ? { ...terminal, successorBlocked: receipt.code }
+      ? terminal
       : {
           status: "admitted" as const,
           resultId: stored.result_id,
           transitionId: receipt.transition_id,
           targetOccurrenceId: receipt.target_occurrence_id,
-          nextNodeId: nextEdge.to,
         };
   }
   if (node.kind === "review") {
@@ -540,8 +538,5 @@ export async function executeFactoryWorkflowOccurrence(
     },
     admitNext,
   };
-  const progress = await runDeterministicWorkflowCommand(adapters, pin);
-  return progress.status === "admitted" && nextEdge
-    ? { ...progress, nextNodeId: nextEdge.to }
-    : progress;
+  return runDeterministicWorkflowCommand(adapters, pin);
 }

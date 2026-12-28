@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { requireGrantExpiry } from "./lib/aws-iam-grant.mjs";
+
 const usage =
   "Usage: node scripts/prepare-aws-postgres-deployment.mjs --policy host-boundary --account-id <12 digits> --region <commercial AWS region> OR --policy identity-network|compute-storage --account-id <12 digits> --region <commercial AWS region> --vpc-id <vpc-id> --subnet-id <database-a-subnet-id> --database-security-group-id <db-sg-id> --ami-id <amazon-al2023-ami-id> --kms-key-arn <reviewed-customer-managed-ebs-key-arn> --expires-at <UTC timestamp>";
 
@@ -70,18 +72,7 @@ try {
   ) {
     throw new Error(usage);
   }
-  if (!boundaryMode) {
-    const expiry = Date.parse(expiresAt);
-    const remaining = expiry - Date.now();
-    if (
-      !Number.isFinite(expiry) ||
-      new Date(expiry).toISOString() !== expiresAt.replace(/Z$/, ".000Z") ||
-      remaining < 2 * 60 * 60 * 1000 ||
-      remaining > 24 * 60 * 60 * 1000
-    ) {
-      throw new Error("--expires-at must be a real UTC time 2 to 24 hours from now");
-    }
-  }
+  if (!boundaryMode) requireGrantExpiry(expiresAt);
 
   const replacements = {
     ACCOUNT_ID: account,

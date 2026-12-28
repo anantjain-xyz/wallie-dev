@@ -59,7 +59,6 @@ function Activity({ rerun }: { rerun?: "running" | "success" }) {
   const status: WallieRun["status"] = rerun ?? "success";
   const createdAt = minute(rerun ? 4 : 0);
   usePublishExecution({
-    connection: "live",
     nowMs: Date.parse(createdAt),
     run: {
       attemptCount: 1,

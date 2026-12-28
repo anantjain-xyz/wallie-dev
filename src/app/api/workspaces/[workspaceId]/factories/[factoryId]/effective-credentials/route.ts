@@ -14,15 +14,11 @@ import {
   selectStoredFactoryDefinition,
 } from "@/lib/factory-definitions/storage";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 const paramsSchema = factoryDefinitionRouteParamsSchema.required();
-const headers = { "Cache-Control": "private, no-store" };
-
-function respond(body: unknown, status = 200) {
-  return Response.json(body, { headers, status });
-}
 
 function credentialStatus(readiness: ProfileReadiness): EffectiveCredentialStatus {
   return readiness.status === "unavailable"
@@ -47,11 +43,11 @@ export async function GET(
   { params }: { params: Promise<{ workspaceId: string; factoryId: string }> },
 ) {
   const parsed = paramsSchema.safeParse(await params);
-  if (!parsed.success) return respond({ error: "Select a factory." }, 400);
+  if (!parsed.success) return privateError("Select a factory.", 400);
 
   try {
     const access = await requireWorkspaceAccessById(parsed.data.workspaceId);
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
     const { currentMember, supabase, workspace } = access.context;
     const workspaceId = workspace.id;
     const isManager = currentMember.role === "owner" || currentMember.role === "admin";
@@ -62,7 +58,7 @@ export async function GET(
       parsed.data.factoryId,
     );
     if (factoryError) throw factoryError;
-    if (!factory) return respond({ error: "Factory unavailable." }, 404);
+    if (!factory) return privateError("Factory unavailable.", 404);
 
     const { data: activation, error: activationError } = await selectCurrentFactoryActivation(
       supabase,
@@ -71,7 +67,7 @@ export async function GET(
     );
     if (activationError) throw activationError;
     if (!activation) {
-      return respond({ release: null } satisfies FactoryEffectiveCredentialsResponse);
+      return privateJson({ release: null } satisfies FactoryEffectiveCredentialsResponse);
     }
 
     const { data: revision, error: revisionError } = await selectStoredFactoryDefinition(
@@ -85,7 +81,7 @@ export async function GET(
       ? readVerifiedFactoryDefinition(revision.definition_json, revision.canonical_digest)
       : null;
     if (!revision || !definition) {
-      return respond({ error: "Live release unavailable." }, 422);
+      return privateError("Live release unavailable.", 422);
     }
 
     const { profile, readiness, stageRuntimes } = await checkFactoryDefinitionReadiness({
@@ -103,7 +99,7 @@ export async function GET(
       ...(isManager ? { sandbox: sandboxStatus(runtime.readiness) } : {}),
     }));
 
-    return respond({
+    return privateJson({
       release: {
         activationNumber: activation.activation_number,
         mode: profile.credentialAuthority.kind === "service" ? "service" : "member",
@@ -115,6 +111,6 @@ export async function GET(
       },
     } satisfies FactoryEffectiveCredentialsResponse);
   } catch {
-    return respond({ error: "Could not load the factory’s effective credentials." }, 500);
+    return privateError("Could not load the factory’s effective credentials.", 500);
   }
 }

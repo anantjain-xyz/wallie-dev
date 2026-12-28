@@ -1,4 +1,4 @@
-import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
+import type { ReviewEvidenceDelivery } from "@/lib/pipeline/review-delivery-contracts";
 
 export type DeliveryBlocker = ReviewEvidenceDelivery["evaluation"]["blockers"][number];
 

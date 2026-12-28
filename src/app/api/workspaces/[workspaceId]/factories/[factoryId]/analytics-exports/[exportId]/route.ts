@@ -9,10 +9,7 @@ import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { exportAttachmentHeaders, exportError } from "@/lib/run-exports/access";
 
 type Context = { params: Promise<{ workspaceId: string; factoryId: string; exportId: string }> };
-const exportIdSchema = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
+const exportIdSchema = z.string().uuid().toLowerCase();
 
 export async function GET(request: Request, { params }: Context) {
   try {

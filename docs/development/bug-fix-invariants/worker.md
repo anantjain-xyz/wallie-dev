@@ -180,12 +180,12 @@ How to read this: [README](README.md).
 ### 8cf0e217-1: Reconciler sent one Linear request per session and ignored 429
 
 - Fix: [`8cf0e217`](https://github.com/anantjain-xyz/wallie-dev/commit/8cf0e2178dca5c93b610271ba1f5ae5a5e1baab7) ([#41](https://github.com/anantjain-xyz/wallie-dev/pull/41))
-- Invariant: Observing a non-empty list of Linear issues costs one request plus one per older state-history page an issue needs, whatever the list length, and a reconciliation sweep makes at most one such observation per workspace on each page of 50 sessions, plus one for its automation page. A rate-limited request (HTTP 429 or a RATELIMITED GraphQL error) is repeated at most once, only when the caller can wait, after the Retry-After time capped at 30 s, and then ends as LinearRateLimitedError with nothing more sent, after which the sweep sends that workspace nothing.
+- Invariant: Observing a non-empty list of Linear issues costs one request plus one per older state-history page an issue needs, whatever the list length, and a reconciliation sweep makes at most one such observation per workspace on each page of 50 sessions, plus one for its automation page. A rate-limited request (HTTP 429 or a RATELIMITED GraphQL error) ends as LinearRateLimitedError without a repeat and with nothing more sent, after which the sweep sends that workspace nothing.
 - Root cause: per-item external requests and ignored rate limit
 - Test: `src/lib/linear-routing/observations.invariants.test.ts`, “Linear observation request invariants > observing a list of issues costs one request, plus one per older history page an issue needs”
   - With the bug back: `Counterexample: [[0,0],[]]`
-- Test: `src/lib/linear-routing/observations.invariants.test.ts`, “Linear observation request invariants > a rate-limited request is repeated at most once, after the wait Linear asked for, and then nothing more is sent”
-  - With the bug back: `Counterexample: [[0],[{"limited":true,"by":"status","retryAfter":null}],false]`
+- Test: `src/lib/linear-routing/observations.invariants.test.ts`, “Linear observation request invariants > a rate-limited request is not repeated, and nothing more is sent”
+  - With the bug back: `Counterexample: [[0],["limited by status"]]`
 - Test: `src/worker/reconciler.requests.invariants.test.ts`, “Linear reconciliation sweep invariants > a workspace Linear is throttling gets one request per sweep and never costs another workspace a transition”
   - With the bug back: `Counterexample: [[{"workspace":0,"phase":"in_progress","archived":false,"linked":true,"createdAt":"2026-10-02T00:00:00Z","status":"Backlog","id":"session-00000"},{"workspace":0,"phase":"in_progress","archived":false,"li…`
 - Test: `src/worker/reconciler.requests.invariants.test.ts`, “Linear reconciliation sweep invariants > a sweep asks Linear at most once per workspace on each page of sessions, plus once for its automation page”

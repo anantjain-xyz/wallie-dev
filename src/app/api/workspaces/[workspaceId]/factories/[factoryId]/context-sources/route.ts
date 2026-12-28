@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   contextSourceCommandSchema,
   contextSourcePageSchema,
@@ -63,11 +64,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const command = parsed.data;
   const admin = createSupabaseAdminClient();
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
 
   if (command.action === "register") {
     const { data, error } = await admin

@@ -60,7 +60,7 @@ describe("merged PRs", () => {
         primary: withThroughput(query, {
           observedMergeCount: 0,
           buckets: [],
-          coverage: { captureStartedAt: null, unresolvedMergeCount: 0, partial: true },
+          coverage: { captureStartedAt: null, partial: true },
         }),
         comparison: null,
       },
@@ -91,7 +91,7 @@ describe("merged PRs", () => {
       {
         primary: withThroughput(query, { observedMergeCount: 12 }),
         comparison: withThroughput(previous, {
-          coverage: { captureStartedAt: null, unresolvedMergeCount: 0, partial: true },
+          coverage: { captureStartedAt: null, partial: true },
         }),
       },
       query,
@@ -422,7 +422,7 @@ describe("deployment tracking", () => {
 
   it("says no source is connected instead of unavailable, with the setup step", () => {
     const tile = deliveryTile(
-      { primary: tracked({ connected: false, coverageFrom: null, sources: [] }), comparison: null },
+      { primary: tracked({ connected: false, coverageFrom: null }), comparison: null },
       query,
       "deployment",
     );
@@ -454,9 +454,9 @@ describe("deployment tracking", () => {
   });
 
   it("marks the deployments lane not connected without a source", () => {
-    const lane = coverageLanes(
-      tracked({ connected: false, coverageFrom: null, sources: [] }),
-    )?.find((item) => item.key === "deployments");
+    const lane = coverageLanes(tracked({ connected: false, coverageFrom: null }))?.find(
+      (item) => item.key === "deployments",
+    );
     expect(lane).toMatchObject({ from: null, notConnected: true });
   });
 

@@ -499,8 +499,6 @@ export function BenchmarkComparisonForm({
   const [receipt, setReceipt] = useState<
     (BenchmarkAxisSnapshot & { startBlocker: string | null }) | null
   >(null);
-  // What the submitted plan pinned, to tell on success whether it can be started.
-  const submitted = useRef<{ policyRevisionId: string; workerRuntimes: string[] } | null>(null);
   const lastRequest = useRef<{ key: string; experimentId: string } | null>(null);
   const comparisonHref = (experimentId: string) =>
     workspaceBenchmarkComparisonPath(workspaceSlug, suiteId, experimentId, {
@@ -515,7 +513,7 @@ export function BenchmarkComparisonForm({
       }),
     errorText: "Could not save the comparison plan.",
     setFlashMessage: setMessage,
-    onSuccess: (payload) => {
+    onSuccess: (payload, [{ candidates }]) => {
       const saved = benchmarkAxisSnapshotSchema.parse(payload);
       // Saving never starts trials, so the receipt links on to the comparison page instead
       // of navigating away: the admin can still adjust the form and save another plan.
@@ -523,10 +521,7 @@ export function BenchmarkComparisonForm({
         ...saved,
         startBlocker: planStartBlocker({
           policyProfile: options.policies.find(({ id }) => id === saved.policyRevisionId)?.profile,
-          workerRuntimes:
-            submitted.current?.policyRevisionId === saved.policyRevisionId
-              ? submitted.current.workerRuntimes
-              : [],
+          workerRuntimes: candidates.map(({ workerRuntime }) => workerRuntime),
         }),
       });
       // The plan is now in the suite's comparison history; re-read it so Results
@@ -695,10 +690,6 @@ export function BenchmarkComparisonForm({
       lastRequest.current = { key, experimentId: crypto.randomUUID() };
     }
     setMessage(null);
-    submitted.current = {
-      policyRevisionId: parsed.data.policyRevisionId,
-      workerRuntimes: parsed.data.candidates.map(({ workerRuntime }) => workerRuntime),
-    };
     void action.run({ experimentId: lastRequest.current.experimentId, ...parsed.data });
   }
 

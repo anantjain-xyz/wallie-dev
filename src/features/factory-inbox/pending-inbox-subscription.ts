@@ -1,14 +1,9 @@
 "use client";
 
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
-import {
-  loadSupabaseBrowserClient,
-  subscribeDeferredAuthenticatedChannel,
-} from "@/lib/supabase/deferred-browser";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/deferred-browser";
 import { factoryInboxCountsRpcSchema } from "@/lib/factories/inbox-schema";
-import { createRealtimeRecovery, isOnline, isVisible } from "@/features/wallie/realtime-recovery";
-
-export const PENDING_INBOX_ACCESS_RECHECK_MS = 30_000;
+import { createVerifiedSnapshotSubscription } from "@/features/wallie/verified-snapshot-subscription";
 
 export type PendingInboxCounts = { review: number; clarification: number };
 
@@ -80,199 +75,60 @@ function sameSnapshot(left: PendingInboxSnapshot, right: PendingInboxSnapshot) {
   );
 }
 
-/**
- * Workspace-scoped pending Inbox counts shared by every workspace `(app)` route.
- * The realtime instance stays available while the tab is hidden so background
- * tabs still reconcile their badge; only the periodic access recheck pauses.
- */
+/** Workspace-scoped pending Inbox counts shared by every workspace `(app)` route. */
 export function createPendingInboxSubscription(
   options: PendingInboxSubscriptionOptions,
 ): PendingInboxSubscription {
   const { workspaceId, memberId, config } = options;
-  const online = options.online ?? isOnline;
-  const loadCounts =
-    options.fetchCounts ??
-    ((signal: AbortSignal) => fetchPendingInboxCounts(config, workspaceId, signal));
-  const topic = `inbox-pending:${workspaceId}:${memberId}`;
-
-  let snapshot: PendingInboxSnapshot = HIDDEN_INBOX_SNAPSHOTS.loading;
-  let revision = 0;
-  let lastVerifiedAt = 0;
-  const listeners = new Set<() => void>();
-
-  function publish(next: PendingInboxSnapshot) {
-    if (sameSnapshot(snapshot, next)) return;
-    snapshot = next;
-    for (const listener of listeners) listener();
-  }
-
-  function publishReady(counts: PendingInboxCounts) {
-    revision++;
-    lastVerifiedAt = Date.now();
-    publish({
-      status: "ready",
-      counts: { clarification: counts.clarification, review: counts.review },
-      total: counts.review + counts.clarification,
-    });
-  }
-
-  const recovery = createRealtimeRecovery({ available: () => online() });
-
-  async function refresh(signal: AbortSignal) {
-    const requestRevision = revision;
-    const current = () => requestRevision === revision;
-    if (!online()) {
-      publish(HIDDEN_INBOX_SNAPSHOTS.offline);
-      return;
-    }
-    if (snapshot.status !== "ready") publish(HIDDEN_INBOX_SNAPSHOTS.loading);
-    // A read that recovery abandons (a hung request hits its deadline) can no
-    // longer vouch for the count on screen, so hide it until a read succeeds.
-    // A newer verified report supersedes this request and keeps its count.
-    const hideUnverified = () => {
-      if (current())
-        publish(online() ? HIDDEN_INBOX_SNAPSHOTS.loading : HIDDEN_INBOX_SNAPSHOTS.offline);
-    };
-    signal.addEventListener("abort", hideUnverified, { once: true });
-    try {
-      const counts = await loadCounts(signal);
-      if (!current() || signal.aborted || !online()) return;
-      publishReady(counts);
-    } catch (error) {
-      if (!current() || signal.aborted) throw error;
-      if (!online()) {
-        publish(HIDDEN_INBOX_SNAPSHOTS.offline);
-        return;
-      }
-      if (error instanceof PendingInboxFetchError && [401, 403, 404].includes(error.status)) {
-        publish(HIDDEN_INBOX_SNAPSHOTS.unavailable);
-        return;
-      }
-      publish(HIDDEN_INBOX_SNAPSHOTS.error);
-      throw error;
-    } finally {
-      signal.removeEventListener("abort", hideUnverified);
-    }
-  }
-
-  function start() {
-    if (!config) {
-      publish(HIDDEN_INBOX_SNAPSHOTS.unavailable);
-      return () => {};
-    }
-
-    const detachRecovery = recovery.attach();
-    const unregister = recovery.register({
-      key: topic,
-      role: "page",
-      required: true,
-      refresh,
-      subscribe(onStatus, isCurrent) {
-        return subscribeDeferredAuthenticatedChannel(
-          () => loadSupabaseBrowserClient(config),
-          (supabase) => {
-            function invalidate() {
-              if (isCurrent()) recovery.invalidate();
-            }
-            return supabase
-              .channel(topic)
-              .on(
-                "postgres_changes",
-                {
-                  event: "INSERT",
-                  schema: "public",
-                  table: "sessions",
-                  filter: `workspace_id=eq.${workspaceId}`,
-                },
-                invalidate,
-              )
-              .on(
-                "postgres_changes",
-                {
-                  event: "UPDATE",
-                  schema: "public",
-                  table: "sessions",
-                  filter: `workspace_id=eq.${workspaceId}`,
-                },
-                invalidate,
-              )
-              .on(
-                "postgres_changes",
-                {
-                  event: "UPDATE",
-                  schema: "public",
-                  table: "workspace_members",
-                  filter: `id=eq.${memberId}`,
-                },
-                invalidate,
-              );
-          },
-          onStatus,
-          isCurrent,
-        );
-      },
+  const { getServerSnapshot, getSnapshot, reportVerified, start, subscribe } =
+    createVerifiedSnapshotSubscription<PendingInboxCounts, PendingInboxSnapshot>({
+      topic: `inbox-pending:${workspaceId}:${memberId}`,
+      config,
+      hidden: HIDDEN_INBOX_SNAPSHOTS,
+      isSame: sameSnapshot,
+      isAccessError: (error) =>
+        error instanceof PendingInboxFetchError && [401, 403, 404].includes(error.status),
+      load:
+        options.fetchCounts ?? ((signal) => fetchPendingInboxCounts(config, workspaceId, signal)),
+      online: options.online,
+      toSnapshot: ({ clarification, review }) => ({
+        status: "ready",
+        counts: { clarification, review },
+        total: review + clarification,
+      }),
+      watch: (channel, invalidate) =>
+        channel
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "sessions",
+              filter: `workspace_id=eq.${workspaceId}`,
+            },
+            invalidate,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "UPDATE",
+              schema: "public",
+              table: "sessions",
+              filter: `workspace_id=eq.${workspaceId}`,
+            },
+            invalidate,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "UPDATE",
+              schema: "public",
+              table: "workspace_members",
+              filter: `id=eq.${memberId}`,
+            },
+            invalidate,
+          ),
     });
 
-    function offline() {
-      publish(HIDDEN_INBOX_SNAPSHOTS.offline);
-    }
-    function recheck() {
-      if (!isVisible()) return;
-      if (!online()) {
-        offline();
-        return;
-      }
-      if (Date.now() - lastVerifiedAt >= PENDING_INBOX_ACCESS_RECHECK_MS) recovery.invalidate();
-    }
-    function onlineAgain() {
-      if (online()) recovery.invalidate();
-    }
-    function visibilityChanged() {
-      if (isVisible()) recheck();
-    }
-
-    const interval = window.setInterval(recheck, PENDING_INBOX_ACCESS_RECHECK_MS);
-    window.addEventListener("focus", recheck);
-    window.addEventListener("online", onlineAgain);
-    window.addEventListener("offline", offline);
-    document.addEventListener("visibilitychange", visibilityChanged);
-    if (!online()) offline();
-    recovery.readFirst();
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", recheck);
-      window.removeEventListener("online", onlineAgain);
-      window.removeEventListener("offline", offline);
-      document.removeEventListener("visibilitychange", visibilityChanged);
-      unregister();
-      detachRecovery();
-    };
-  }
-
-  let cleanup: (() => void) | null = null;
-
-  return {
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    getSnapshot: () => snapshot,
-    getServerSnapshot: () => HIDDEN_INBOX_SNAPSHOTS.loading,
-    reportVerifiedCounts(counts) {
-      if (!online()) return;
-      publishReady(counts);
-    },
-    start() {
-      if (cleanup) return cleanup;
-      const inner = start();
-      cleanup = () => {
-        inner();
-        cleanup = null;
-      };
-      return cleanup;
-    },
-  };
+  return { getServerSnapshot, getSnapshot, reportVerifiedCounts: reportVerified, start, subscribe };
 }

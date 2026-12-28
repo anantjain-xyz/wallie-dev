@@ -24,7 +24,7 @@ import { Dialog, DialogContent, useDialogDrawerDocked } from "@/components/ui/di
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { ControlTooltip } from "@/components/ui/tooltip";
 import { useApprovalReview, type ApprovalReviewDelivery } from "./use-approval-review";
-import type { BlockingReviewTarget } from "./blocking-review-target";
+import type { BlockingReviewTarget } from "@/lib/pipeline/review-delivery-contracts";
 import { formatDeliveryBlocker, readinessStateLabel } from "./review-evidence-presentation";
 import { SESSION_REVIEW_DECISION_ID } from "./session-review-handoff";
 import type { ReviewMode } from "@/features/sessions/detail/review-mode";
@@ -33,6 +33,7 @@ import type {
   ReviewCursor,
   ReviewThreadListPayload,
 } from "@/features/sessions/review/types";
+import { mergeRows } from "@/features/sessions/review/thread-rows";
 import { sessionSubmitShortcutHint } from "@/features/sessions/session-submit-shortcut";
 import { cn } from "@/lib/utils";
 import reviewLayout from "./session-review-layout.module.css";
@@ -417,11 +418,7 @@ export function SessionReviewBar({
         const threads = new Map(payload.threads.map((thread) => [thread.id, thread]));
         if (current?.reviewRevision === payload.reviewRevision) {
           payload.nextCursor = cursor ? payload.nextCursor : current.nextCursor;
-          payload.threads = [
-            ...new Map(
-              [...current.threads, ...payload.threads].map((thread) => [thread.id, thread]),
-            ).values(),
-          ];
+          payload.threads = mergeRows(current.threads, payload.threads);
           payload.mappings = { ...current.mappings, ...payload.mappings };
           payload.submittedThreadRevisions = {
             ...current.submittedThreadRevisions,
@@ -558,27 +555,14 @@ export function SessionReviewBar({
   // version beside it, and its draft must still be there when they come back.
   const drawerOpen = dialogOpen || Boolean(blockingTarget);
 
-  if (!drawerOpen && (mode.kind === "other_stage" || mode.kind === "completed")) {
-    return null;
-  }
-
-  if (
-    !drawerOpen &&
-    (mode.kind === "archived" ||
-      mode.kind === "canceled" ||
-      mode.kind === "failed" ||
-      mode.kind === "unavailable" ||
-      mode.kind === "historical_version")
-  ) {
+  if (!drawerOpen && mode.kind !== "reviewable") {
+    if (mode.kind === "other_stage" || mode.kind === "completed" || mode.kind === "running")
+      return null;
     return (
       <div className="ui-sheet mt-4 px-4 py-3" role="status">
         <p className="text-sm text-muted">{mode.reason}</p>
       </div>
     );
-  }
-
-  if (!drawerOpen && mode.kind === "running") {
-    return null;
   }
 
   async function submitReject() {

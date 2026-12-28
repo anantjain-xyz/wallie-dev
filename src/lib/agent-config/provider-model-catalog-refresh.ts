@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -98,8 +99,12 @@ export function readOpenRouterModels(data: unknown): ProviderModelCatalogRow[] |
   return rows.size > 0 ? [...rows.values()] : null;
 }
 
-/** Read a JSON body of at most `maxBytes`, or null. */
-async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
+/** Read a JSON body of at most `maxBytes`; null when refused, throws when it cannot be read. */
+async function readBoundedJson(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<unknown> {
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   const length = response.headers.get("content-length");
   if (
@@ -111,28 +116,10 @@ async function readBoundedJson(response: Response, maxBytes: number): Promise<un
     void response.body?.cancel().catch(() => undefined);
     return null;
   }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
-  let text = "";
-  let bytes = 0;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > maxBytes) {
-        void reader.cancel().catch(() => undefined);
-        return null;
-      }
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    text += decoder.decode();
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  } finally {
-    reader.releaseLock();
-  }
+  const bytes = await readBoundedResponseBytes(response, maxBytes, signal);
+  return (
+    bytes && JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes))
+  );
 }
 
 type ProviderModelCatalogRefreshResult =
@@ -170,7 +157,7 @@ export async function refreshProviderModelCatalog(
       { headers: { accept: "application/json" }, cache: "no-store", signal },
       options.fetcher,
     );
-    data = await readBoundedJson(response, responseMaxBytes);
+    data = await readBoundedJson(response, responseMaxBytes, signal);
   } catch {
     return { status: "failed", reason: "fetch" };
   }

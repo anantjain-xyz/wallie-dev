@@ -207,7 +207,7 @@ async function AnalyticsPage({
               showSinceHref={(day) =>
                 analyticsFieldsHref(
                   path,
-                  applyAnalyticsFields({ from: day }, coreFields, {}, scorerFields),
+                  applyAnalyticsFields({ from: day }, coreFields, scorerFields),
                 )
               }
               supabase={supabase}

@@ -7,7 +7,7 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { botNotesErrorCopy, type BotNoteView } from "./bot-memory-contracts";
+import { botMemoryErrorCopy, type BotNoteView } from "./bot-memory-contracts";
 import type { BotMemoryState, BotNoteDeleteLocal } from "./bot-memory-state";
 
 export type BotMemoryPanelProps = {
@@ -25,7 +25,7 @@ export type BotMemoryPanelProps = {
 function loadErrorCopy(state: BotMemoryState, botName: string) {
   return state.loadError === "not_found"
     ? `${botName}’s memory isn’t available.`
-    : `Couldn’t load ${botName}’s notes. ${botNotesErrorCopy(state.loadError ?? "server")}`;
+    : `Couldn’t load ${botName}’s notes. ${botMemoryErrorCopy(state.loadError ?? "server")}`;
 }
 
 /**
@@ -182,7 +182,7 @@ function BotNoteRow({
       </div>
       {local?.phase === "failed" ? (
         <p className="text-xs text-foreground" role="alert">
-          Couldn’t delete the note. {botNotesErrorCopy(local.error)}
+          Couldn’t delete the note. {botMemoryErrorCopy(local.error)}
         </p>
       ) : null}
     </li>

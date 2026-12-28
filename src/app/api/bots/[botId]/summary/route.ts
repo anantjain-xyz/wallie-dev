@@ -7,7 +7,7 @@ import {
   parseBotThreadSummaryCleared,
   readBotThreadSummary,
 } from "@/features/bots/bot-summary.server";
-import type { BotThreadSummaryErrorCode } from "@/features/bots/bot-summary-contracts";
+import type { BotMemoryErrorCode } from "@/features/bots/bot-memory-contracts";
 import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
 
 export const preferredRegion = "home";
@@ -17,7 +17,7 @@ type Params = { params: Promise<{ botId: string }> };
 const paramsSchema = z.object({ botId: z.string().uuid() }).strict();
 
 /** `clear_bot_thread_summary` SQLSTATEs. A bot the viewer does not own reads as missing. */
-const DATABASE_CODES: Record<string, BotThreadSummaryErrorCode> = {
+const DATABASE_CODES: Record<string, BotMemoryErrorCode> = {
   "42501": "not_found",
   "22023": "invalid_request",
 };

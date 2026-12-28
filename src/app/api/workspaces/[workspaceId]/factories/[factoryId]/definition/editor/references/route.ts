@@ -9,29 +9,24 @@ import {
 } from "@/lib/factory-definitions/named-reference-contracts";
 import { selectFactory } from "@/lib/factory-definitions/storage";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
-
-const headers = { "Cache-Control": "private, no-store" };
-
-function respond(body: unknown, status = 200) {
-  return Response.json(body, { status, headers });
-}
 
 export async function POST(request: Request, { params }: FactoryDefinitionRouteContext) {
   const parsed = factoryDefinitionRouteParamsSchema.safeParse(await params);
-  if (!parsed.success || !parsed.data.factoryId) return respond({ error: "Invalid factory." }, 400);
+  if (!parsed.success || !parsed.data.factoryId) return privateError("Invalid factory.", 400);
   const { workspaceId, factoryId } = parsed.data;
   try {
     const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
     const { supabase } = access.context;
     const factory = await selectFactory(supabase, workspaceId, factoryId);
     if (factory.error) throw factory.error;
-    if (!factory.data) return respond({ error: "Factory unavailable." }, 404);
+    if (!factory.data) return privateError("Factory unavailable.", 404);
     const body = await readBoundedJsonBody(request, 900_000);
     if (!body.ok)
-      return respond(
-        { error: "Invalid reference lookup." },
+      return privateError(
+        "Invalid reference lookup.",
         body.code === "request_too_large"
           ? 413
           : body.code === "unsupported_media_type"
@@ -39,13 +34,13 @@ export async function POST(request: Request, { params }: FactoryDefinitionRouteC
             : 400,
       );
     const query = namedReferencesRequestSchema.safeParse(body.body);
-    if (!query.success) return respond({ error: "Invalid reference lookup." }, 400);
-    return respond(
+    if (!query.success) return privateError("Invalid reference lookup.", 400);
+    return privateJson(
       namedReferencesResponseSchema.parse(
         await loadNamedFactoryReferences(supabase, workspaceId, factoryId, query.data),
       ),
     );
   } catch {
-    return respond({ error: "Could not load named references." }, 500);
+    return privateError("Could not load named references.", 500);
   }
 }

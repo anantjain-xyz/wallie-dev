@@ -16,6 +16,12 @@ const recordLimit = 8192;
 const recoveryOperationMs = 2_000;
 const uuid = z.string().uuid();
 const tokens = z.number().int().nonnegative().safe();
+export const foremanUsageSchema = z.strictObject({
+  inputTokens: tokens.nullable(),
+  outputTokens: tokens.nullable(),
+  costUsd: z.number().min(0).max(1_000_000_000).nullable(),
+});
+export const foremanReceiptIdSchema = z.string().regex(/^[A-Za-z0-9_.:-]{1,160}$/);
 const journal = z.strictObject({
   version: z.literal(1),
   foremanRunId: uuid,
@@ -31,15 +37,8 @@ const journal = z.strictObject({
   }),
   outcome: z.strictObject({
     status: z.literal("accounting"),
-    usage: z.strictObject({
-      inputTokens: tokens.nullable(),
-      outputTokens: tokens.nullable(),
-      costUsd: z.number().min(0).max(1_000_000_000).nullable(),
-    }),
-    providerReceiptId: z
-      .string()
-      .regex(/^[A-Za-z0-9._-]{1,160}$/)
-      .optional(),
+    usage: foremanUsageSchema,
+    providerReceiptId: foremanReceiptIdSchema.optional(),
   }),
 });
 

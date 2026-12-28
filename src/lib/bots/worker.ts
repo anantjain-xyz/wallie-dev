@@ -355,6 +355,15 @@ export async function runClaimedBotTurn(
     return finish("failed", code);
   };
 
+  /** Stops the attempt when an RPC says the lease is lost or the owner lost access. */
+  const stopIfLeaseLost = async (code: string) => {
+    if (code !== "PT409" && code !== "42501") return;
+    // The owner lost access: heartbeat cancels the turn.
+    if (code === "42501") await heartbeat();
+    lost.abort();
+    throw new LeaseLost();
+  };
+
   /**
    * Opens this step's row in the usage ledger before its model call, or
    * learns that the member is over a spend limit (`begin_bot_model_call`
@@ -376,16 +385,7 @@ export async function runClaimedBotTurn(
         if (begun.data.status === "allowed") return { allowed: true };
         return { allowed: false, code: begun.data.code, retryAt: begun.data.retry_at };
       }
-      if (error.code === "PT409") {
-        lost.abort();
-        throw new LeaseLost();
-      }
-      if (error.code === "42501") {
-        // The owner lost access: heartbeat cancels the turn.
-        await heartbeat();
-        lost.abort();
-        throw new LeaseLost();
-      }
+      await stopIfLeaseLost(error.code);
       if (error.code === "P0005") throw new MessageConflict();
       if (attempt >= 1 || lost.signal.aborted) throw new Error("Could not begin a model call.");
     }
@@ -440,15 +440,7 @@ export async function runClaimedBotTurn(
       return null;
     }
     if (result.error) {
-      if (result.error.code === "PT409") {
-        lost.abort();
-        throw new LeaseLost();
-      }
-      if (result.error.code === "42501") {
-        await heartbeat();
-        lost.abort();
-        throw new LeaseLost();
-      }
+      await stopIfLeaseLost(result.error.code);
       log("thread_summary_unavailable", claim, { code: result.error.code, runtime });
       return null;
     }
@@ -835,24 +827,6 @@ export async function runClaimedBotTurn(
   }
 }
 
-/**
- * The newest user message linked to this turn itself, for a database whose
- * `begin_bot_turn` does not return `member_message_sequence` yet.
- */
-async function ownMemberMessageSequence(admin: Admin, claim: BotTurnClaim, signal: AbortSignal) {
-  const cutoff = await admin
-    .from("bot_messages")
-    .select("sequence")
-    .eq("bot_id", claim.bot_id)
-    .eq("turn_id", claim.turn_id)
-    .eq("author", "user")
-    .order("sequence", { ascending: false })
-    .limit(1)
-    .abortSignal(signal);
-  if (cutoff.error) throw new Error("Could not read the bot conversation.");
-  return cutoff.data[0]?.sequence ?? null;
-}
-
 const LOG_COLUMNS = "id, sequence, author, kind, body_md, payload, turn_id, created_at";
 
 export type BotTurnConversation = BotConversation & {
@@ -960,16 +934,12 @@ function placeBeforeAnswered(
 async function loadConversation(
   admin: Admin,
   claim: BotTurnClaim,
-  memberMessageSequence: number | null | undefined,
+  last: number | null,
   signal: () => AbortSignal,
   now: Date,
   currentNoteIds: ReadonlySet<string>,
   summaryCovers = 0,
 ): Promise<BotTurnConversation> {
-  const last =
-    memberMessageSequence === undefined
-      ? await ownMemberMessageSequence(admin, claim, signal())
-      : memberMessageSequence;
   let query = admin
     .from("bot_messages")
     .select(LOG_COLUMNS)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
@@ -19,6 +19,7 @@ import {
   type BotModelPayload,
   type BotModelSaved,
 } from "./bot-model-contracts";
+import { useBotDetailsLoad } from "./use-bot-details-load";
 import { BotModelPicker, botModelDetailsOf, botModelWarning } from "./bot-model-picker";
 
 export type BotModelLoad =
@@ -51,7 +52,6 @@ export function BotModelSection({
   const [choosing, setChoosing] = useState<BotModelChoosing>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<BotModelErrorCode | null>(null);
-  const loadRef = useRef<AbortController | null>(null);
   const { announce } = useOptionalLiveRegion();
   const catalog = useProviderModelCatalog(
     choosing !== null ||
@@ -59,33 +59,15 @@ export function BotModelSection({
         (loaded.saved.model !== null || loaded.saved.workspaceDefault !== null)),
   );
 
-  async function load() {
-    loadRef.current?.abort();
-    const controller = new AbortController();
-    loadRef.current = controller;
-    setLoaded((current) => (current.phase === "ready" ? current : { phase: "loading" }));
-    try {
-      const response = await fetch(botModelApiPath(botId), {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        setLoaded({ phase: "failed", error: botModelErrorFromResponse(response.status, body) });
-        return;
-      }
-      setLoaded({ phase: "ready", saved: body as BotModelPayload });
-    } catch {
-      if (!controller.signal.aborted) setLoaded({ phase: "failed", error: "network" });
-    }
-  }
-
-  const loadOnMount = useRef(load);
-  useEffect(() => {
-    void loadOnMount.current();
-    return () => loadRef.current?.abort();
-  }, []);
+  const load = useBotDetailsLoad<BotModelPayload, BotModelErrorCode>({
+    path: botModelApiPath(botId),
+    errorFromResponse: botModelErrorFromResponse,
+    // A value on screen stays while it is read again.
+    onStarted: () =>
+      setLoaded((current) => (current.phase === "ready" ? current : { phase: "loading" })),
+    onLoaded: (saved) => setLoaded({ phase: "ready", saved }),
+    onFailed: (error) => setLoaded({ phase: "failed", error }),
+  });
 
   async function save() {
     if (saving || loaded.phase !== "ready" || choosing === null) return;
@@ -107,7 +89,7 @@ export function BotModelSection({
         // Another tab changed it: show what is stored now.
         if (error === "stale") {
           setChoosing(null);
-          void load();
+          load();
         }
         return;
       }
@@ -142,7 +124,7 @@ export function BotModelSection({
         setChoosing({ draft });
         setSaveError(null);
       }}
-      onReload={() => void load()}
+      onReload={load}
       onSave={() => void save()}
       onStart={() => {
         if (loaded.phase !== "ready") return;

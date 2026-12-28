@@ -234,7 +234,7 @@ test("workspace factory creation preserves the default and lands in the returned
       await expect(manageFactories).toBeFocused();
       await page.keyboard.press("Enter");
       const leave = page.getByRole("alertdialog", { name: "Leave without saving?" });
-      await expect(leave.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+      await expect(leave.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(picker).toBeFocused();
       await expect(name).toHaveValue("Delivery reviewer");

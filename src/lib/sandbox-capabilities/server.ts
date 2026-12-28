@@ -20,7 +20,7 @@ import type {
 } from "@/lib/sandbox/types";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { Database, TablesUpdate } from "@/lib/supabase/database.types";
-import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
+import { mapSandboxCapabilityCheckRow } from "@/lib/sandbox-capabilities/check-status";
 import {
   capabilityReportSucceeded,
   probeSandboxCapabilities,
@@ -64,35 +64,6 @@ type FactoryCapabilityScope = FactoryCapabilityReservation & {
 
 const checkColumns =
   "id, github_repository_id, status, capabilities, error_text, checked_at, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id";
-
-function mapCheckRow(row: Record<string, unknown>): SandboxCapabilityCheckState {
-  return {
-    agentModel: typeof row.agent_model === "string" ? row.agent_model : null,
-    agentProvider: typeof row.agent_provider === "string" ? row.agent_provider : null,
-    capabilities:
-      typeof row.capabilities === "object" && row.capabilities !== null
-        ? (row.capabilities as SandboxCapabilityCheckState["capabilities"])
-        : {},
-    checkedAt: typeof row.checked_at === "string" ? row.checked_at : new Date().toISOString(),
-    ...readSandboxCapabilityCheckOutcome(row),
-    githubRepositoryId:
-      typeof row.github_repository_id === "string" ? row.github_repository_id : null,
-    id: typeof row.id === "string" ? row.id : null,
-    sandboxConnectionRevision:
-      typeof row.sandbox_connection_revision === "string" ? row.sandbox_connection_revision : null,
-    sandboxProvider:
-      row.sandbox_provider === "vercel" ||
-      row.sandbox_provider === "e2b" ||
-      row.sandbox_provider === "daytona" ||
-      row.sandbox_provider === "fake"
-        ? row.sandbox_provider
-        : null,
-    sandboxVercelProjectId:
-      typeof row.sandbox_vercel_project_id === "string" ? row.sandbox_vercel_project_id : null,
-    sandboxVercelTeamId:
-      typeof row.sandbox_vercel_team_id === "string" ? row.sandbox_vercel_team_id : null,
-  };
-}
 
 async function loadRepositoryForCapabilityCheck(input: {
   admin: AdminClient;
@@ -164,7 +135,7 @@ async function insertRunningCheck(input: {
     : await input.admin.rpc("start_sandbox_capability_check", scope);
 
   if (error) throw error;
-  return mapCheckRow(data);
+  return mapSandboxCapabilityCheckRow(data);
 }
 
 function updateReservedCheck(input: {
@@ -196,28 +167,11 @@ function updateReservedCheck(input: {
 async function updateCheck(input: {
   admin: AdminClient;
   capabilities: Partial<SandboxCapabilityReport>;
-  checkId: string | null;
+  checkId: string;
   errorText: string | null;
   status: "success" | "error";
   candidate?: FactoryCapabilityScope;
 }): Promise<SandboxCapabilityCheckState> {
-  if (!input.checkId) {
-    return {
-      capabilities: {},
-      agentModel: null,
-      agentProvider: null,
-      checkedAt: new Date().toISOString(),
-      errorText: input.errorText,
-      githubRepositoryId: null,
-      id: null,
-      sandboxProvider: null,
-      sandboxConnectionRevision: null,
-      sandboxVercelProjectId: null,
-      sandboxVercelTeamId: null,
-      status: input.status,
-    };
-  }
-
   const { data, error } = await updateReservedCheck({
     admin: input.admin,
     checkId: input.checkId,
@@ -234,7 +188,7 @@ async function updateCheck(input: {
     .maybeSingle();
 
   if (error) throw error;
-  if (data) return mapCheckRow(data);
+  if (data) return mapSandboxCapabilityCheckRow(data);
 
   // An earlier write already finished the check and only its answer was lost.
   const finished = await input.admin
@@ -244,20 +198,18 @@ async function updateCheck(input: {
     .neq("status", "running")
     .single();
   if (finished.error) throw finished.error;
-  return mapCheckRow(finished.data);
+  return mapSandboxCapabilityCheckRow(finished.data);
 }
 
 async function updateCheckSandbox(input: {
   admin: AdminClient;
   agentModel: string;
   agentProvider: AgentProvider;
-  checkId: string | null;
+  checkId: string;
   connection: SandboxConnection;
   sandboxId: string;
   candidate?: FactoryCapabilityScope;
 }): Promise<void> {
-  if (!input.checkId) throw new Error("Sandbox capability check reservation is required.");
-
   const vercel = input.connection.provider === "vercel" ? input.connection.credentials : null;
   const { error } = await updateReservedCheck({
     admin: input.admin,
@@ -331,12 +283,12 @@ export async function getLatestSandboxCapabilityCheck(input: {
     .maybeSingle();
 
   if (error) throw error;
-  return data ? mapCheckRow(data) : null;
+  return data ? mapSandboxCapabilityCheckRow(data) : null;
 }
 
 export async function completeSandboxCapabilityCheck(input: {
   admin: AdminClient;
-  checkId: string | null;
+  checkId: string;
   repository: RepositoryRow;
   userId: string;
   workspaceId: string;
@@ -351,7 +303,6 @@ export async function completeSandboxCapabilityCheck(input: {
   };
 
   try {
-    if (!input.checkId) throw new Error("Sandbox capability check reservation is required.");
     const { provider, model } =
       candidate?.agent ?? (await loadWorkspaceAgentConfig(input.admin, input.workspaceId));
     const sandboxSelection = candidate
@@ -390,7 +341,7 @@ export async function completeSandboxCapabilityCheck(input: {
       implementation: sandboxSelection.provider,
       connection: sandboxSelection.connection,
       installationToken,
-      ownerId: input.checkId ?? undefined,
+      ownerId: input.checkId,
       repoFullName: input.repository.full_name,
       sessionId: randomUUID(),
       timeoutMs: 30 * 60_000,

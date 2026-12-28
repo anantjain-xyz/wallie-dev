@@ -12,7 +12,7 @@ import {
 } from "@/lib/pipeline/prompt-safety";
 import { renderStagePrompt } from "@/lib/prompt-templates";
 import { createUtilitySandbox, stopSandboxById } from "@/lib/sandbox";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import { prepareUtilitySandboxNode } from "@/lib/sandbox/setup";
 import type { SandboxConnection, SandboxHandle, SandboxImplementation } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
@@ -86,18 +86,13 @@ async function renderPrompts(
   skillInstructions: readonly PromptValue[],
   signal: AbortSignal,
 ) {
-  const stageSlugs = new Set<string>();
   const previousArtifacts = new Map<string, [slug: string, value: UntrustedPromptValue]>();
   const evidence: StageEvidence[] = [];
 
   for (const [index, stage] of bundle.stages.entries()) {
     if (index > 0 && index % retainedStageLimit === 0) await setImmediate();
     signal.throwIfAborted();
-    if (
-      previousArtifacts.has(stage.id) ||
-      stageSlugs.has(stage.slug) ||
-      stage.previousStageIds.some((id) => !previousArtifacts.has(id))
-    )
+    if (stage.previousStageIds.some((id) => !previousArtifacts.has(id)))
       throw new Error("Invalid serial prompt references.");
 
     const referencedArtifacts = new Set([
@@ -142,7 +137,6 @@ async function renderPrompts(
         promptDigest: createHash("sha256").update(prompt, "utf8").digest("hex"),
       });
     }
-    stageSlugs.add(stage.slug);
     previousArtifacts.set(stage.id, [
       stage.slug,
       untrustedPromptValue(

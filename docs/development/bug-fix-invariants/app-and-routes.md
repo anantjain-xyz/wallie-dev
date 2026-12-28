@@ -152,14 +152,6 @@ How to read this: [README](README.md).
 - Test: `src/app/api/cursor/connection/route.invariants.test.ts`, “/api/cursor/connection > starts a new flow only after canceling the user's earlier ones succeeded”
   - With the bug back: `Counterexample: ["10000000-0000-4000-8000-000000000000",[{"status":"starting","user_id":"10000000-0000-4000-8000-000000000000","id":"40000000-0000-4000-8000-000000000000"}],true]`
 
-### 323899aa-5: Membership lookup error returned workspace not found
-
-- Fix: [`323899aa`](https://github.com/anantjain-xyz/wallie-dev/commit/323899aa7fad6cfe707d7ef9e5c98a643cd9b2cb) ([#1148](https://github.com/anantjain-xyz/wallie-dev/pull/1148))
-- Invariant: When starting a Cursor sign-in for a workspace, a failed membership lookup returns 500, and 404 is returned only when the lookup succeeds and finds no active membership of that user.
-- Root cause: query-error-ignored
-- Test: `src/app/api/cursor/connection/route.invariants.test.ts`, “/api/cursor/connection > answers 404 for a workspace only when the membership lookup succeeds and finds no active membership”
-  - With the bug back: `Counterexample: ["10000000-0000-4000-8000-000000000000","20000000-0000-4000-8000-000000000000",[],true]`
-
 ### 377c1da7-1: Skip link had no target on the OAuth consent page
 
 - Fix: [`377c1da7`](https://github.com/anantjain-xyz/wallie-dev/commit/377c1da737d342ac7c52d8597117d30b68512ccd) ([#746](https://github.com/anantjain-xyz/wallie-dev/pull/746))
@@ -672,7 +664,7 @@ How to read this: [README](README.md).
 ### bd0903ad-4: Blocking feedback on another stage or version could not be reached from the approval footer
 
 - Fix: [`bd0903ad`](https://github.com/anantjain-xyz/wallie-dev/commit/bd0903adf7c0aef7b734ca66c3429685e0b37fac) ([#822](https://github.com/anantjain-xyz/wallie-dev/pull/822))
-- Invariant: With include=blockingTarget the approval review names the oldest open blocking thread of the session (by created_at, then id) with its own id, artifact, version and stage, or null when none is open, and the approval footer offers to open exactly that thread.
+- Invariant: The approval review names the oldest open blocking thread of the session (by created_at, then id) with its own id, artifact, version and stage, or null when none is open, and the approval footer offers to open exactly that thread.
 - Root cause: blocked-without-location
 - Test: `src/app/api/sessions/[sessionId]/approval-review/route.invariants.test.ts`, “GET /api/sessions/[sessionId]/approval-review > names the oldest open blocking thread by its own id, artifact, version and stage, or null when none is open”
   - With the bug back: `Counterexample: [[]]`

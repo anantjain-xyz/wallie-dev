@@ -32,7 +32,7 @@ import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clien
 import type { WorkspaceAreaPage } from "@/lib/routes";
 import { readFirstValue } from "@/lib/utils";
 
-export type WorkspaceAreaSearchParams = {
+type WorkspaceAreaSearchParams = {
   afterOAuthClient?: string | string[];
   afterOAuthGrant?: string | string[];
   factory?: string | string[];
@@ -66,6 +66,20 @@ const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
 };
 
 const uuid = z.string().uuid();
+
+/** The route component of one Workspace area page. */
+export function workspaceAreaPage(page: WorkspaceAreaPage) {
+  return async function WorkspaceAreaRoute({
+    params,
+    searchParams,
+  }: {
+    params: Promise<{ workspaceSlug: string }>;
+    searchParams: Promise<WorkspaceAreaSearchParams>;
+  }) {
+    const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
+    return <WorkspaceAreaPageView page={page} searchParams={query} workspaceSlug={workspaceSlug} />;
+  };
+}
 
 /**
  * One Workspace area page. It loads its sections' data (`loadSettingsPageData`, RLS client)
@@ -120,7 +134,7 @@ export async function WorkspaceAreaPageView({
           <WorkspaceMemberSettings
             initialData={initialData}
             invitations={data.workspaceInvitations}
-            setup={data.setupData}
+            members={data.workspaceMembers}
           />
         );
         break;
@@ -136,7 +150,7 @@ export async function WorkspaceAreaPageView({
         );
         break;
       case "integrations":
-        sections = (
+        sections = data.setupData && (
           <WorkspaceIntegrationsSections
             defaultFactory={loadWorkspaceFactoryOptions(workspaceSlug)
               .then((factories) =>

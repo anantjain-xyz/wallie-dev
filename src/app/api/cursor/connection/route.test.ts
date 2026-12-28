@@ -103,9 +103,7 @@ describe("POST /api/cursor/connection", () => {
     const flows = flowsTable();
     mocked.from.mockReturnValue(flows);
 
-    const response = await POST(
-      new Request("http://localhost/api/cursor/connection", { body: "{}", method: "POST" }),
-    );
+    const response = await POST();
 
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({

@@ -408,15 +408,6 @@ describe("AuthForm", () => {
     expect(token()).toBe("interactive-token");
   });
 
-  it("shows the hCaptcha notice its invisible widget requires", () => {
-    installHCaptcha();
-    const { container } = renderCaptchaForm();
-
-    expect(container.textContent).toContain("Protected by hCaptcha.");
-    expect(container.querySelector('a[href="https://www.hcaptcha.com/privacy"]')).toBeTruthy();
-    expect(container.querySelector('a[href="https://www.hcaptcha.com/terms"]')).toBeTruthy();
-  });
-
   it("removes the widget when the form unmounts", () => {
     const { remove } = installHCaptcha();
     const { unmount } = renderCaptchaForm();

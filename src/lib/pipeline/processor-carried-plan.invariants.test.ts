@@ -56,7 +56,10 @@ vi.mock("@/lib/sandbox-capabilities/readiness", () => ({
 vi.mock("@/features/github/sandbox-token", () => ({
   mintSandboxRepositoryToken: async () => "synthetic-token",
 }));
-vi.mock("./git-input", () => ({ checkoutPinnedGitInput: async () => undefined }));
+vi.mock("@/lib/sandbox/checkout", async (original) => ({
+  ...(await original<typeof import("@/lib/sandbox/checkout")>()),
+  checkoutSandboxCheckpoint: async () => undefined,
+}));
 vi.mock("./source-checkpoint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./source-checkpoint")>()),
   readSourceBase: async () => "a".repeat(40),

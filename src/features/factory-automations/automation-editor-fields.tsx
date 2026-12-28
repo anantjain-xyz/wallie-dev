@@ -16,11 +16,7 @@ import {
 } from "@/lib/factory-automations/operator-contracts";
 
 import { automationPullRequestActionOptions, automationTriggerLabels } from "./automation-labels";
-import {
-  AutomationLinearMapping,
-  linearKinds,
-  useAutomationLinearCatalog,
-} from "./automation-linear-catalog";
+import { linearKinds, useAutomationLinearCatalog } from "./automation-linear-catalog";
 import { AutomationLinearFilter, AutomationRepositoryField } from "./automation-resource-fields";
 
 const triggerOptions = automationTriggerKindSchema.options.map((value) => ({
@@ -273,7 +269,7 @@ export function AutomationEditorFields({
   targetNotice?: ReactNode;
 }) {
   const [kind, setKind] = useState<AutomationTriggerKind>(initial?.trigger.kind ?? "schedule");
-  const { canDiscover, setEditorEnabled } = useAutomationLinearCatalog();
+  const { canDiscover, mapping, setEditorEnabled } = useAutomationLinearCatalog();
   useEffect(() => {
     if (kind !== "issue-state") return;
     setEditorEnabled(true);
@@ -404,9 +400,7 @@ export function AutomationEditorFields({
           ) : null}
           {kind === "issue-state" ? (
             <>
-              <div className="border-t border-border pt-5">
-                <AutomationLinearMapping />
-              </div>
+              <div className="border-t border-border pt-5">{mapping}</div>
               <ConditionsBlock>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {linearKinds.map((kind) => (

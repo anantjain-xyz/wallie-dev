@@ -4,16 +4,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { z } from "zod";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { GlassFill } from "@/components/ui/glass";
+import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
@@ -88,52 +80,29 @@ export function DeleteWorkflowDraftButton({
   }
 
   return (
-    <AlertDialog
-      open={open}
+    <DestructiveConfirmationDialog
+      actionLabel="Delete draft"
+      description={
+        <>
+          <strong className="wrap-anywhere">{displayName}</strong> will leave this factory. It has
+          not been published, so it cannot start sessions.
+        </>
+      }
+      errorMessage={error}
+      onConfirm={() => void remove()}
       onOpenChange={(next) => {
-        if (pendingRef.current) return;
         if (next) setError("");
         setOpen(next);
       }}
-    >
-      <AlertDialogTrigger asChild>
+      open={open}
+      pending={pending}
+      pendingLabel="Deleting…"
+      title="Delete this draft?"
+      trigger={
         <Button aria-label={`Delete draft: ${displayName}`} className={className} type="button">
           Delete draft
         </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent
-        description={
-          <>
-            <strong className="wrap-anywhere">{displayName}</strong> will leave this factory. It has
-            not been published, so it cannot start sessions.
-          </>
-        }
-        dismissible={!pending}
-        title="Delete this draft?"
-      >
-        {error ? (
-          <p className="text-sm text-danger" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel className="ui-button" disabled={pending}>
-            <GlassFill />
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className="ui-button-danger"
-            disabled={pending}
-            onClick={(event) => {
-              event.preventDefault();
-              void remove();
-            }}
-          >
-            <GlassFill />
-            {pending ? "Deleting…" : "Delete draft"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      }
+    />
   );
 }

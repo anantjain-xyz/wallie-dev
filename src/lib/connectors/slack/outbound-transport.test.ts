@@ -45,7 +45,10 @@ function input(fetcher: typeof fetch, extra: Partial<SlackOutboundTransportInput
     channelId,
     threadTs,
     correlationId,
-    message: { text: "Status from the test fixture" },
+    message: {
+      text: "Status from the test fixture",
+      blocks: [{ type: "section", text: { type: "mrkdwn", text: "Status from the test fixture" } }],
+    },
     originalWriteAuthorizedAt: new Date(now - 60_000).toISOString(),
     deadlineAt: new Date(now + 60_000).toISOString(),
     fetcher,

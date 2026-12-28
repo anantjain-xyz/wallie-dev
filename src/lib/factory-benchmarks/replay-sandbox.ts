@@ -10,12 +10,12 @@ import {
 import { restoreRetryCheckpoint } from "@/lib/pipeline/retry-checkpoint-git";
 import {
   createBenchmarkReplaySandbox,
-  createUtilitySandbox,
   sealBenchmarkReplaySandbox,
   stopSandboxById,
 } from "@/lib/sandbox";
 import { checkoutSandboxCheckpoint } from "@/lib/sandbox/checkout";
-import { observeUntilAbort, runBoundedSandboxProviderOperation } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
+import { runBoundedSandboxProviderOperation } from "@/lib/sandbox/lifecycle";
 import type {
   CreateUtilitySandboxInput,
   SandboxConnection,
@@ -261,13 +261,6 @@ export async function stageBenchmarkReplay(input: {
   }
 }
 
-export async function withRestoredBenchmarkInputs<T>(
-  input: BenchmarkSandboxInput,
-  inspect: (result: RestoredBenchmarkInputs) => Promise<T>,
-) {
-  return withBenchmarkSandbox(input, "restore", inspect);
-}
-
 type BenchmarkSandboxInput = Parameters<typeof resolveBenchmarkReplay>[0] & {
   connection: SandboxConnection;
   onSandboxCreated?: CreateUtilitySandboxInput["onSandboxCreated"];
@@ -416,7 +409,7 @@ export async function withQualifiedBenchmarkReplay<T>(
 
 async function withBenchmarkSandbox<T>(
   input: BenchmarkSandboxInput,
-  purpose: "restore" | "isolated" | QualifiedSandboxProfile,
+  purpose: "isolated" | QualifiedSandboxProfile,
   inspect: (
     result: RestoredBenchmarkInputs,
     admin: ReturnType<typeof createSupabaseAdminClient>,
@@ -437,7 +430,7 @@ async function withBenchmarkSandbox<T>(
     installationId,
     repositoryId,
     repositoryFullName,
-    purpose: purpose === "restore" ? "checkout" : "benchmark-checkout",
+    purpose: "benchmark-checkout",
     signal,
   });
   signal.throwIfAborted();
@@ -499,9 +492,7 @@ async function withBenchmarkSandbox<T>(
         plan,
         readContext,
         signal,
-        ...(purpose === "restore"
-          ? {}
-          : { payloadKind: purpose === "isolated" ? "isolated_context" : "qualified_task" }),
+        payloadKind: purpose === "isolated" ? "isolated_context" : "qualified_task",
       });
       // Provider writes cannot always be canceled. Discard a bundle that arrives
       // after the owning operation has moved on to sandbox teardown.
@@ -511,7 +502,7 @@ async function withBenchmarkSandbox<T>(
       }
       staged = restored;
       onSetupPhase?.("sealing_network");
-      await acquired.seal?.(signal);
+      await acquired.seal(signal);
       signal.throwIfAborted();
       onSetupPhase?.("restoring_inputs");
       await recheckAccess();
@@ -543,9 +534,8 @@ async function withBenchmarkSandbox<T>(
 async function acquireReplaySandbox(
   input: CreateUtilitySandboxInput,
   connection: SandboxConnection,
-  purpose: "restore" | "isolated" | QualifiedSandboxProfile,
-): Promise<{ sandbox: SandboxHandle; seal?: (signal: AbortSignal) => Promise<void> }> {
-  if (purpose === "restore") return { sandbox: await createUtilitySandbox(input, connection) };
+  purpose: "isolated" | QualifiedSandboxProfile,
+): Promise<{ sandbox: SandboxHandle; seal: (signal: AbortSignal) => Promise<void> }> {
   if (purpose === "isolated") {
     const sandbox = await createBenchmarkReplaySandbox(input, connection);
     return { sandbox, seal: (signal) => sealBenchmarkReplaySandbox(sandbox, signal) };

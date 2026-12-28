@@ -68,7 +68,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
   const factoryApi = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}`;
   const definitionApi = `${factoryApi}/definition`;
   const benchmarkApi = `${factoryApi}/benchmarks/experiments/${experimentId}`;
-  const optionsApi = `/api/workspaces/${fixture.workspaceId}/session-repositories`;
+  const optionsApi = `/api/workspaces/${fixture.workspaceId}/session-repositories?factoryId=${fixture.factoryId}`;
   const viewer = await browser.newContext();
   let storagePaths: string[] = [];
 

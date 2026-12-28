@@ -68,7 +68,7 @@ $$, 'every policy that opens a workspace table to signed-in users calls a member
 -- Fix: 9633b994 (#1190)
 select is_empty($$
   select relation.oid::regclass::text, role_name, privilege
-  from pg_catalog.pg_class relation cross join api_role cross join unnest(array['SELECT', 'USAGE']) privilege
+  from pg_catalog.pg_class relation cross join api_role cross join unnest(array['SELECT', 'USAGE', 'UPDATE']) privilege
   where relation.relkind = 'S'
     and relation.relnamespace in ('public'::regnamespace, 'internal'::regnamespace)
     and has_sequence_privilege(role_name, relation.oid, privilege)

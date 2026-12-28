@@ -288,8 +288,8 @@ select is((select public.begin_bot_turn(c.turn_id, c.attempt_id, c.lease_id) fro
 -- The call that was in flight answers after the stop: its usage is still recorded.
 select is((select public.record_bot_model_call(c.turn_id, c.attempt_id, c.lease_id, 1, 1200, 300, 0.25)->>'status'
   from claims c where c.label = 'second'), 'recorded', 'the in-flight call''s usage is recorded after the stop');
-select is(public.recover_expired_bot_turns(100), 0, 'lease recovery has nothing to do with a stopped turn');
 reset role;
+select is(internal.recover_expired_bot_turns(100), 0, 'lease recovery has nothing to do with a stopped turn');
 select is(pg_temp.status(pg_temp.turn('second')), 'canceled:stopped_by_member', 'the turn stays stopped');
 select is((select count(*)::integer from public.bot_messages
     where turn_id = pg_temp.turn('second') and kind = 'tool_step'), 1, 'the tool step it appended stays');

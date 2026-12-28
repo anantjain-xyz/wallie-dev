@@ -134,22 +134,6 @@ describe("archiveSession", () => {
     expect(calls.some((call) => call.op === "update")).toBe(false);
   });
 
-  it("lets an explicit completion archive approve inside the transaction", async () => {
-    const { admin, rpc } = buildAdmin({
-      selectRow: {
-        archived_at: "2026-06-07T12:00:00.000Z",
-        id: "s1",
-        phase_status: "approved",
-        updated_at: "2026-06-07T12:00:00.000Z",
-      },
-    });
-    await archiveSession(admin as never, { ...input, completed: true });
-    expect(rpc).toHaveBeenCalledWith(
-      "archive_session_job_attempts",
-      expect.objectContaining({ p_completed: true }),
-    );
-  });
-
   it("does not clean up or rewrite state if the archive transaction fails", async () => {
     const { admin, calls, rpc } = buildAdmin({});
     rpc.mockResolvedValueOnce({ data: [], error: { message: "archive failed" } });

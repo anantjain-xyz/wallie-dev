@@ -124,7 +124,7 @@ create function pg_temp.record_multi_evidence(p_run uuid, p_commit text, p_tree 
 begin
   perform public.pin_session_validation_plan(p_run, p_commit, p_tree,
     '{"version":1,"commands":[{"key":"tests","command":"git status --porcelain","timeoutSeconds":30,"reports":[]}]}');
-  perform public.record_session_validation_evidence(p_run,p_commit,p_tree,
+  perform internal.record_session_validation_evidence(p_run,p_commit,p_tree,
     jsonb_build_array(jsonb_build_object('key','tests','command','git status --porcelain','provenance','harness',
       'status','passed','exitCode',0,'startedAt',clock_timestamp(),'completedAt',clock_timestamp(),
       'commitSha',p_commit,'treeSha',p_tree,'finalCommitSha',p_commit,'finalTreeSha',p_tree,

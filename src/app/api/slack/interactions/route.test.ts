@@ -232,19 +232,11 @@ describe("Slack interactions POST", () => {
     });
   });
 
-  it("keeps accepting a legacy view when the exact registration exists", async () => {
-    nextRpc("queued");
-    const body = answer("Legacy answer");
+  it("refuses a modal whose metadata has no binding nonce", async () => {
+    const body = answer("An answer");
     body.view.private_metadata = modalContextId;
-    expect((await POST(request(form(body)))).status).toBe(200);
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("queue_slack_review_action", {
-      ...scopedRpcArgs,
-      p_action: "answer",
-      p_context_id: modalContextId,
-      p_delivery_key: `answer:${viewId}`,
-      p_view_id: viewId,
-      p_answer: "Legacy answer",
-    });
+    expect((await POST(request(form(body)))).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("does not bind a view when Slack fails and keeps provider response details private", async () => {

@@ -182,7 +182,16 @@ it("rejects a save without the displayed draft token before obtaining the servic
   const response = await post({
     action: "save",
     expectedActivationNumber: 0,
-    patch: { kind: "sandbox-provider", provider: "vercel" },
+    patch: {
+      kind: "agent",
+      agent: {
+        provider: "codex",
+        model: "gpt-5.6-sol",
+        effort: null,
+        stallTimeoutMs: 300_000,
+        maxRetries: 2,
+      },
+    },
   });
   expect(response.status).toBe(400);
   expect(mocks.adminClient).not.toHaveBeenCalled();

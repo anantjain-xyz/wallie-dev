@@ -142,7 +142,7 @@ describe("PiRunner", () => {
     ]);
     const runner = new PiRunner({
       model: "openai/gpt-5.6-sol",
-      credential: { secret: "secret-key" },
+      loadCredential: async () => ({ secret: "secret-key" }),
     });
 
     const events = await Array.fromAsync(runner.start({ sessionId: "s2", prompt: "Go", sandbox }));
@@ -158,7 +158,7 @@ describe("PiRunner", () => {
       assistant([], "error", usage(0, 0), { errorMessage: "529 overloaded" }),
       line({ type: "agent_settled", aborted: false }),
     ]);
-    const runner = new PiRunner({ credential: { secret: "zen-key" } });
+    const runner = new PiRunner({ loadCredential: async () => ({ secret: "zen-key" }) });
 
     const events = await Array.fromAsync(runner.start({ sessionId: "s6", prompt: "Go", sandbox }));
 
@@ -175,7 +175,7 @@ describe("PiRunner", () => {
       assistant([{ type: "text", text: "# Partial" }], "length", usage(10, 5)),
       line({ type: "agent_settled", aborted: false }),
     ]);
-    const runner = new PiRunner({ credential: { secret: "zen-key" } });
+    const runner = new PiRunner({ loadCredential: async () => ({ secret: "zen-key" }) });
 
     const events = await Array.fromAsync(runner.start({ sessionId: "s3", prompt: "Go", sandbox }));
 
@@ -202,7 +202,7 @@ describe("PiRunner", () => {
       ],
       { exitCode: 1 },
     );
-    const runner = new PiRunner({ credential: { secret: "zen-key" } });
+    const runner = new PiRunner({ loadCredential: async () => ({ secret: "zen-key" }) });
 
     const events = await Array.fromAsync(runner.start({ sessionId: "s4", prompt: "Go", sandbox }));
 
@@ -250,9 +250,9 @@ describe("PiRunner", () => {
   });
 
   it("rejects a model without a provider id", () => {
-    expect(() => new PiRunner({ model: "gpt-5.6-sol", credential: { secret: "k" } })).toThrow(
-      '"<provider-id>/<model-id>"',
-    );
+    expect(
+      () => new PiRunner({ model: "gpt-5.6-sol", loadCredential: async () => ({ secret: "k" }) }),
+    ).toThrow('"<provider-id>/<model-id>"');
   });
 });
 

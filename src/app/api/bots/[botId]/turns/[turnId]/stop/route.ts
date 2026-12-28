@@ -50,10 +50,7 @@ export async function POST(request: Request, { params }: Params) {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return failure("unauthenticated", "Unauthorized.");
   const gated = await enforceRateLimit("botStops", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
 
   const { data, error } = await supabase.rpc("stop_bot_turn", {
     p_bot_id: ids.data.botId,

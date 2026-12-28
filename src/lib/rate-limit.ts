@@ -172,7 +172,7 @@ export async function enforceRateLimit(
       retryAfterSeconds: result.retryAfterSeconds,
     },
     {
-      headers: buildRateLimitHeaders(result),
+      headers: { ...buildRateLimitHeaders(result), "Cache-Control": "private, no-store" },
       status: 429,
     },
   );

@@ -8,9 +8,9 @@ import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import {
-  BOT_NOTES_ERROR_STATUS,
+  BOT_MEMORY_ERROR_STATUS,
   type BotNoteDeleted,
-  type BotNotesErrorCode,
+  type BotMemoryErrorCode,
   type BotNotesPayload,
 } from "./bot-memory-contracts";
 import { serializeBotMessage, type BotMessageRow } from "./bot-thread.server";
@@ -86,14 +86,14 @@ const MESSAGES = {
   rate_limited: "Too many requests.",
   network: "Network error.",
   server: "Could not reach the bot's memory.",
-} as const satisfies Record<BotNotesErrorCode, string>;
+} as const satisfies Record<BotMemoryErrorCode, string>;
 
 export const BOT_NOTES_HEADERS = { "Cache-Control": "private, no-store" } as const;
 
-export function botNotesFailure(code: BotNotesErrorCode) {
+export function botNotesFailure(code: BotMemoryErrorCode) {
   return Response.json(
     { code, error: MESSAGES[code] },
-    { status: BOT_NOTES_ERROR_STATUS[code] || 500, headers: BOT_NOTES_HEADERS },
+    { status: BOT_MEMORY_ERROR_STATUS[code] || 500, headers: BOT_NOTES_HEADERS },
   );
 }
 
@@ -103,9 +103,6 @@ export async function authorizeBotNotes() {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return { ok: false, response: botNotesFailure("unauthenticated") } as const;
   const gated = await enforceRateLimit("botNotes", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", BOT_NOTES_HEADERS["Cache-Control"]);
-    return { ok: false, response: gated.response } as const;
-  }
+  if (gated.response) return { ok: false, response: gated.response } as const;
   return { ok: true, supabase } as const;
 }

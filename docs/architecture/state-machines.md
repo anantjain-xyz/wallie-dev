@@ -743,7 +743,7 @@ The worker reads feedback with `loadJobFeedback()` (`src/lib/pipeline/job-feedba
 
 ### Run retention policy
 
-**State lives in** `public.factory_run_retention` (limits, `last_swept_at`); `public.workspace_run_retention` holds workspace-level limits that no sweep reads, and `save_workspace_run_retention` always refuses (PT409).
+**State lives in** `public.factory_run_retention` (limits, `last_swept_at`).
 Saves compare the expected limits (PT409), and shortening a limit needs confirmation (PT422). Shortening the transcript or evidence limit expires the workspace's running and completed exports (trigger `revoke_exports_on_stricter_retention`). A save that changes a limit clears `last_swept_at`. Sweeps pick the policy with the oldest `last_swept_at`.
 
 ### Run export
@@ -1519,7 +1519,7 @@ Absent → `active` → `revoked`; a new link after revocation is a new row. **I
 
 ### Outbound connector delivery
 
-**State lives in** `internal.connector_outbound_deliveries.(status, uncertain, lease_id, lease_expires_at, next_action_at, send_attempts, observation_attempts, blocked_generation, deadline_at)`, `internal.connector_outbound_attempts.(authorized_at, settled_at, result)`, `internal.connector_outbound_cooldowns.retry_at`. **Owners**: `claim_connector_outbound_delivery`, `confirm_connector_outbound_authority`, `settle_connector_outbound_delivery`, `retry_factory_connector_delivery`; `src/lib/connectors/outbound.ts` and its Slack, Linear and GitHub adapters.
+**State lives in** `internal.connector_outbound_deliveries.(status, uncertain, lease_id, lease_expires_at, next_action_at, send_attempts, observation_attempts, blocked_generation, deadline_at)`, `internal.connector_outbound_attempts.(authorized_at, settled_at, result)`, `internal.connector_outbound_cooldowns.(retry_at, limits_in_a_row)`. **Owners**: `claim_connector_outbound_delivery`, `confirm_connector_outbound_authority`, `settle_connector_outbound_delivery`, `retry_factory_connector_delivery`; `src/lib/connectors/outbound.ts` and its Slack, Linear and GitHub adapters.
 **States**: `queued`; `sending` (leased write, unauthorized until `authorized_at`); `unknown` (a write may have happened, `uncertain` true); `observing` (leased read of an uncertain write); `blocked` (no live authority; `blocked_generation` names a generation the provider rejected); `delivered`; `failed`. An `unknown` or `blocked` row with `next_action_at` null is finished.
 
 | From                              | Event / function                                                    | To                                                      | Guard                                                                                                                                                                                             |
@@ -1536,7 +1536,7 @@ Absent → `active` → `revoked`; a new link after revocation is a new row. **I
 | sending                           | Settle `uncertain`                                                  | unknown                                                 |                                                                                                                                                                                                   |
 | sending                           | Settle `rejected`                                                   | failed                                                  |                                                                                                                                                                                                   |
 | sending, observing                | Settle `credential_unavailable`                                     | blocked                                                 | Records `blocked_generation` when the attempt's generation and mapping revision are still live; the next claim clears it                                                                          |
-| sending, observing                | Settle `rate_limited`                                               | queued, unknown                                         | Sets the installation cooldown                                                                                                                                                                    |
+| sending, observing                | Settle `rate_limited`                                               | queued, unknown                                         | Sets the installation cooldown, longer for each limit in a row; the attempt is given back                                                                                                         |
 | observing                         | Settle `found`                                                      | delivered                                               |                                                                                                                                                                                                   |
 | observing                         | Settle `absent`                                                     | queued                                                  | Definitive absence only                                                                                                                                                                           |
 | observing                         | Settle `inconclusive`                                               | unknown                                                 |                                                                                                                                                                                                   |
@@ -1610,7 +1610,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### Slack event receipt
 
-**State lives in** `internal.slack_connector_event_receipts.(result, lease_id, lease_expires_at, attempt_count, wait_for_root_until, next_attempt_at, deadline_at)`, `internal.slack_connector_message_versions.(version_ts, deleted)`, `internal.slack_connector_event_cooldowns.retry_at`. **Owners**: `enqueue_slack_connector_event`, `claim_slack_connector_event`, `settle_slack_connector_event`, `defer_slack_connector_membership_lookup`; `src/worker/slack-inbox.ts`.
+**State lives in** `internal.slack_connector_event_receipts.(result, lease_id, lease_expires_at, attempt_count, wait_for_root_until, next_attempt_at, deadline_at)`, `internal.slack_connector_message_versions.(version_ts, deleted)`, `internal.slack_connector_event_cooldowns.(retry_at, limits_in_a_row)`. **Owners**: `enqueue_slack_connector_event`, `claim_slack_connector_event`, `settle_slack_connector_event`, `defer_slack_connector_membership_lookup`; `src/worker/slack-inbox.ts`.
 **States**: `pending`, `claimed` (30 s lease), settled as `admitted`, `appended`, `deleted`, `stale`, `ignored`, `actor_denied`, `membership_denied`, `authority_unavailable`, `expired` or `attempt_limit`.
 
 | From             | Event / function                                                | To                                                  | Guard                                                                                                             |
@@ -1622,10 +1622,10 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 | claimed          | Settle `verified`                                               | admitted, appended, deleted, stale, ignored, denied | Live lease; authority rechecked; version fence                                                                    |
 | claimed          | Settle `unavailable`                                            | membership_denied                                   | Final                                                                                                             |
 | claimed          | Settle `retry`                                                  | pending                                             | Due after 1 to 900 s (55 s after a Slack outage); `attempt_limit` at 6 attempts, `expired` past the deadline      |
-| claimed          | Settle `rate_limited`                                           | pending                                             | Same delay and limits; cooldown per team, app and method                                                          |
+| claimed          | Settle `rate_limited`                                           | pending                                             | Same delay, longer for each limit in a row; `expired` past the deadline; cooldown per team, app and method        |
 | claimed          | Lease expired                                                   | pending                                             | Next claim                                                                                                        |
 
-**Invariants**: 1. a message version applies once, and an older version or an edit after deletion is `stale` (per-channel advisory lock); 2. one root creates one session; 3. a membership lookup deferral does not consume an attempt. A repeated event id with different input gets `PT409`. The worker's `running` flag prevents overlap in one process and is reset in `finally`; leases cover other processes.
+**Invariants**: 1. a message version applies once, and an older version or an edit after deletion is `stale` (per-channel advisory lock); 2. one root creates one session; 3. a membership lookup deferral or a rate limit does not consume an attempt. A repeated event id with different input gets `PT409`. The worker's `running` flag prevents overlap in one process and is reset in `finally`; leases cover other processes.
 
 ### GitHub request rule
 
@@ -2846,18 +2846,18 @@ Returning to the tab reads evidence and approval state once: the recovery read r
 
 **States** per attempt: `draft`, `pending`, `committed`, `failed` (recoverable from a toast), `unconfirmed` (restored with its original input and request id), `discarded`.
 
-| From          | Event / function            | To                                                                                                                     | Guard                                                                                       |
-| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `draft`       | Start                       | `pending`; dialog closes and the preview opens                                                                         | `submitInFlightRef`, `draftSubmittedRef`, options fresh, no image uploading, dictation idle |
-| `pending`     | success, preview still open | `committed`; navigates                                                                                                 | attempt is the active preview                                                               |
-| `pending`     | success, preview left       | `committed` silently                                                                                                   | none                                                                                        |
-| `pending`     | failure, preview still open | draft restored in the dialog                                                                                           | same attempt                                                                                |
-| `pending`     | failure, preview left       | `failed`; toast with Open draft, queued until the dialog closes                                                        | none                                                                                        |
-| `failed`      | Open draft                  | `draft` or `unconfirmed` in a new form instance; an edited unsent draft is set aside and offered back in its own toast | entry still in `failedRef`                                                                  |
-| `failed`      | dismiss toast               | `discarded`; uploads deleted when the server rejected the request                                                      | `canDiscardAttachments`                                                                     |
-| `unconfirmed` | Retry original request      | `pending` with the same input                                                                                          | launch link and factory match the original                                                  |
-| `draft`       | Discard draft               | new empty form; uploads deleted                                                                                        | not `pending`                                                                               |
-| `draft`       | close                       | unchanged                                                                                                              | dialog stays mounted                                                                        |
+| From          | Event / function            | To                                                                                                                     | Guard                                                                  |
+| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `draft`       | Start                       | `pending`; dialog closes and the preview opens                                                                         | `draftSubmittedRef`, options fresh, no image uploading, dictation idle |
+| `pending`     | success, preview still open | `committed`; navigates                                                                                                 | attempt is the active preview                                          |
+| `pending`     | success, preview left       | `committed` silently                                                                                                   | none                                                                   |
+| `pending`     | failure, preview still open | draft restored in the dialog                                                                                           | same attempt                                                           |
+| `pending`     | failure, preview left       | `failed`; toast with Open draft, queued until the dialog closes                                                        | none                                                                   |
+| `failed`      | Open draft                  | `draft` or `unconfirmed` in a new form instance; an edited unsent draft is set aside and offered back in its own toast | entry still in `failedRef`                                             |
+| `failed`      | dismiss toast               | `discarded`; uploads deleted when the server rejected the request                                                      | `canDiscardAttachments`                                                |
+| `unconfirmed` | Retry original request      | `pending` with the same input                                                                                          | launch link and factory match the original                             |
+| `draft`       | Discard draft               | new empty form; uploads deleted                                                                                        | not `pending`                                                          |
+| `draft`       | close                       | unchanged                                                                                                              | dialog stays mounted                                                   |
 
 **Invariants**
 
@@ -3179,7 +3179,7 @@ Service principals, execution grants, machine tokens, OAuth clients and event su
 
 ### Inbox subscription
 
-**State lives in** `factory-inbox/pending-inbox-subscription.ts`, `inbox-page.tsx`. **States**: loading or checking, ready, offline, unavailable, factory unavailable, error. A result applies only for the latest revision or request sequence; the count is rechecked every 30 s.
+**State lives in** `factory-inbox/pending-inbox-subscription.ts` (on `wallie/verified-snapshot-subscription.ts`), `inbox-page.tsx`. **States**: loading or checking, ready, offline, unavailable, factory unavailable, error. A result applies only for the latest revision or request sequence; the count is rechecked every 30 s.
 
 ### Failure diagnosis, analytics data and comparison schedule
 

@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function LogoutIcon({ className, ...props }: IconProps) {
+export function LogoutIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className={iconClassName(className)}
-      fill="none"
-      {...props}
-    >
+    <Icon {...props}>
       <path
         d="M6 3.5H4.75A1.25 1.25 0 0 0 3.5 4.75v6.5A1.25 1.25 0 0 0 4.75 12.5H6"
         stroke="currentColor"
@@ -23,6 +17,6 @@ export function LogoutIcon({ className, ...props }: IconProps) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-    </svg>
+    </Icon>
   );
 }

@@ -34,7 +34,6 @@ const initialData: WallieSessionData = {
 function activityPanel() {
   return (
     <SessionActivityPanel
-      initialArchivedAt={null}
       initialData={initialData}
       sessionId="session-18"
       workspaceId="workspace-1"
@@ -62,19 +61,5 @@ describe("SessionActivityPanel", () => {
     );
 
     expect(screen.getByText("2026-07-18T15:00:00.000Z")).toBeTruthy();
-  });
-
-  it("falls back to the server archive state when rendered outside the review surface", () => {
-    render(
-      <SessionActivityPanel
-        initialArchivedAt="2026-07-18T14:00:00.000Z"
-        initialData={initialData}
-        sessionId="session-18"
-        workspaceId="workspace-1"
-        workspaceSlug="acme-corp"
-      />,
-    );
-
-    expect(screen.getByText("2026-07-18T14:00:00.000Z")).toBeTruthy();
   });
 });

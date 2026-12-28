@@ -30,6 +30,7 @@ import {
   SandboxReplacementAccountError,
 } from "@/lib/sandbox-connections/replacement-ownership";
 import { hasOtherConnectedSandboxProvider } from "@/lib/sandbox-connections/switch-target";
+import { sandboxConnectionTables } from "@/lib/sandbox-connections/tables";
 import { SandboxCredentialsRefusedError } from "@/lib/sandbox/credentials-refused";
 import { providerLabel } from "@/lib/sandbox/provider-contract";
 import type {
@@ -218,14 +219,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
     );
     if (existing)
       await cleanupExistingConnection(admin, existing.connection, access.context.workspace.id);
-    const table =
-      params.provider === "vercel"
-        ? "workspace_vercel_sandbox_connections"
-        : params.provider === "e2b"
-          ? "workspace_e2b_sandbox_connections"
-          : "workspace_daytona_sandbox_connections";
     const { error } = await admin
-      .from(table)
+      .from(sandboxConnectionTables[params.provider])
       .delete()
       .eq("workspace_id", access.context.workspace.id);
     if (error) throw error;
@@ -339,7 +334,6 @@ async function cleanupExistingConnection(
       admin,
       connection,
       workspaceId,
-      requireAllOwned: true,
     });
   else await stopWorkspaceOwnedSandboxes({ admin, connection, workspaceId });
   await confirmConnectionSandboxCleanup({ admin, connection, workspaceId });

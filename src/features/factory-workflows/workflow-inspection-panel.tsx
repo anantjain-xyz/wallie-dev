@@ -68,7 +68,7 @@ function appendPage(item: WorkflowInspection, older: WorkflowInspection): Workfl
   };
 }
 
-function useWorkflowInspection(header: WorkflowInspectionHeader, readOnly: boolean) {
+function useWorkflowInspection(header: WorkflowInspectionHeader) {
   const { sessionId, runId } = header.subject;
   const { sessionId: rootId, workspaceId, factoryId, graphRevisionId } = header.root;
   const [inspection, setInspection] = useState<WorkflowInspection | null>(null);
@@ -146,13 +146,7 @@ function useWorkflowInspection(header: WorkflowInspectionHeader, readOnly: boole
 
   function changeLifecycle(action: LifecycleAction) {
     const root = inspection?.root;
-    if (readOnly || !root?.canManage || refreshRequired || root.lifecycleStatus === "canceled")
-      return;
-    if (
-      (action === "pause" && root.lifecycleStatus !== "running") ||
-      (action === "resume" && root.lifecycleStatus !== "paused")
-    )
-      return;
+    if (!root) return;
 
     void run(action, async (signal) => {
       setNotice(null);
@@ -247,7 +241,7 @@ export function WorkflowInspectionPanel({
   readOnly?: boolean;
   workspaceSlug: string;
 }) {
-  const view = useWorkflowInspection(header, readOnly);
+  const view = useWorkflowInspection(header);
   const root = view.inspection?.root;
   const canChange = Boolean(!readOnly && root?.canManage && root.lifecycleStatus !== "canceled");
   const workflowSettingsId = !readOnly && root?.canManage ? root.workflowId : null;

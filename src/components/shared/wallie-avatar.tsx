@@ -162,8 +162,6 @@ export type WallieBotProps = {
   motionKey?: string;
   /** A second key `flashWallie` and `pokeWallie` match, such as the bot's id. */
   group?: string;
-  /** Eyes follow the pointer and `wallieLookAt`. Default true. */
-  attentive?: boolean;
   className?: string;
 };
 
@@ -174,7 +172,6 @@ export function WallieBot({
   head = false,
   motionKey,
   group,
-  attentive = true,
   className,
 }: WallieBotProps) {
   const shape = WALLIE_LOOK_SHAPES[look];
@@ -194,7 +191,7 @@ export function WallieBot({
           : wallieBody(g, id, lookHead(g, id, shape, false), screenRadius(shape))
       }
       rest={(restMood) => settledWallieBot(restMood, shape.eyeScale)}
-      extra={{ motionKey, group, attentive, eye: shape.eyeScale }}
+      extra={{ motionKey, group, eye: shape.eyeScale }}
     />
   );
 }

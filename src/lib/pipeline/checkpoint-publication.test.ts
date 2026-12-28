@@ -14,13 +14,7 @@ vi.mock("./source-delivery", () => ({
   resolveSourceDeliveryRepository: mocked.repository,
 }));
 vi.mock("./source-delivery-sandbox", () => ({ restoreAndPushSourceInSandbox: mocked.push }));
-vi.mock("./canonical-pr-publisher", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./canonical-pr-publisher")>();
-  // Wraps the real drain so a test can force one rejection; a reset restores it.
-  return { ...actual, drainCanonicalPullRequests: vi.fn(actual.drainCanonicalPullRequests) };
-});
 
-import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
 import {
   adoptCheckpointPublication,
   CheckpointPublicationPendingError,
@@ -635,7 +629,7 @@ it("does not replace immutable original output when releasing a failed publicati
   expect(mocked.push).toHaveBeenCalledOnce();
 });
 
-it("skips inline canonical PR drain in publishSessionCheckpoint and still returns adopted if the caller signal aborts after commit", async () => {
+it("never drains pull requests in publishSessionCheckpoint and still returns adopted if the caller signal aborts after commit", async () => {
   const { state, rpc, publish } = makeState();
   const caller = new AbortController();
   const baseRpc = rpc.getMockImplementation()!;
@@ -670,7 +664,7 @@ it("reports a maintenance adoption as a recovery event but not an attempt's own 
   const { state, admin, publish } = makeState();
   state.adoptionFailures = 1;
   expect(await publish()).toBe("pending");
-  expect(await drainCheckpointPublications(admin, { limit: 1, prDrain: "skip" })).toEqual({
+  expect(await drainCheckpointPublications(admin, { limit: 1 })).toEqual({
     adopted: 1,
     failed: 0,
     events: [
@@ -688,29 +682,11 @@ it("reports a maintenance adoption as a recovery event but not an attempt's own 
   expect(state.artifacts).toEqual([{ id: "artifact-1", body: markdown }]);
 
   const own = makeState({ prepared: true });
-  expect(
-    await drainCheckpointPublications(own.admin, { runId, limit: 1, prDrain: "skip" }),
-  ).toEqual({ adopted: 1, failed: 0, events: [] });
-});
-
-it("drains canonical PRs after crash-recovered adoption by default and skips when prDrain is skip", async () => {
-  const first = makeState({ prepared: true });
-  expect(await drainCheckpointPublications(first.admin, { runId, limit: 1 })).toEqual({
+  expect(await drainCheckpointPublications(own.admin, { runId, limit: 1 })).toEqual({
     adopted: 1,
     failed: 0,
     events: [],
   });
-  expect(first.rpc).toHaveBeenCalledWith("claim_session_pr_sync", { p_session_id: "session" });
-
-  const second = makeState({ prepared: true });
-  expect(
-    await drainCheckpointPublications(second.admin, { runId, limit: 1, prDrain: "skip" }),
-  ).toEqual({
-    adopted: 1,
-    failed: 0,
-    events: [],
-  });
-  expect(second.rpc).not.toHaveBeenCalledWith("claim_session_pr_sync", expect.anything());
 });
 
 it("logs a failed claim release with a bounded diagnostic instead of ignoring it", async () => {
@@ -718,7 +694,7 @@ it("logs a failed claim release with a bounded diagnostic instead of ignoring it
   state.releaseFailure = true;
   mocked.push.mockRejectedValueOnce(new Error("Git unavailable"));
 
-  expect(await drainCheckpointPublications(admin, { limit: 1, prDrain: "skip" })).toEqual({
+  expect(await drainCheckpointPublications(admin, { limit: 1 })).toEqual({
     adopted: 0,
     failed: 1,
     events: [],
@@ -734,66 +710,4 @@ it("logs a failed claim release with a bounded diagnostic instead of ignoring it
     message: "Checkpoint publication operation failed.",
   });
   expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("release unavailable");
-});
-
-it("reports a rejected canonical PR drain after recovered adoption without failing the drain", async () => {
-  const { state, admin } = makeState({ prepared: true });
-  const secret = "synthetic-installation-token";
-  vi.mocked(drainCanonicalPullRequests).mockRejectedValueOnce(
-    Object.assign(new Error(`Authorization: Bearer ${secret}`), { status: 502 }),
-  );
-
-  expect(await drainCheckpointPublications(admin, { runId, limit: 1 })).toEqual({
-    adopted: 1,
-    failed: 0,
-    events: [],
-  });
-  expect(state.artifacts).toEqual([{ id: "artifact-1", body: markdown }]);
-  expect(console.warn).toHaveBeenCalledWith(
-    "[checkpoint-publication] adoption follow-up failed",
-    expect.objectContaining({
-      followUp: "canonical_pr_drain",
-      sessionId: "session",
-      runId,
-      jobId: "job",
-      attemptCount: 2,
-      errorCode: "operation_failed",
-      httpStatus: 502,
-    }),
-  );
-  expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toMatch(
-    /synthetic-installation-token|Authorization/,
-  );
-});
-
-it("reports a failed plan auto-approval after recovered adoption without failing the drain", async () => {
-  const { admin, from } = makeState({ prepared: true });
-  const baseFrom = from.getMockImplementation()!;
-  from.mockImplementation((table: string) => {
-    if (table !== "sessions") return baseFrom(table);
-    const chain = {
-      select: vi.fn(() => chain),
-      eq: vi.fn(() => chain),
-      maybeSingle: vi.fn(() =>
-        request({ data: null, error: { message: "statement timeout", code: "40001" } as never }),
-      ),
-    };
-    // Only the auto-approval session read reaches this table in the drain.
-    return chain as never;
-  });
-
-  expect(await drainCheckpointPublications(admin, { runId, limit: 1 })).toEqual({
-    adopted: 1,
-    failed: 0,
-    events: [],
-  });
-  expect(console.warn).toHaveBeenCalledWith(
-    "[checkpoint-publication] adoption follow-up failed",
-    expect.objectContaining({
-      followUp: "plan_auto_approval",
-      sessionId: "session",
-      runId,
-      databaseCode: "40001",
-    }),
-  );
 });

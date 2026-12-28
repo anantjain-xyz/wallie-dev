@@ -29,6 +29,13 @@ describe("validateImageFile", () => {
     );
   });
 
+  it("refuses bytes of another length than the file", () => {
+    const partial = JPEG.subarray(0, 3);
+    expect(() => validateImageFile(file(JPEG, "image/jpeg"), partial, 1024, copy)).toThrow(
+      "The uploaded image size was inconsistent.",
+    );
+  });
+
   it("refuses other types, empty files and files over the limit with the surface's words", () => {
     expect(() => validateImageFile(file(PNG, "image/gif"), PNG, 1024, copy)).toThrow(
       "Upload a PNG, JPEG, or WebP image.",

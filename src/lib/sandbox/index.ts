@@ -186,7 +186,6 @@ export async function createSessionSandbox(
         const { checkoutSandboxCheckpoint } = await import("./checkout");
         await initializeCheckpointRepository({
           handle: sandbox,
-          repoAlreadyCloned: false,
           request: input,
         });
         await checkoutSandboxCheckpoint({

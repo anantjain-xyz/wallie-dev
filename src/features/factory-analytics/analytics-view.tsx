@@ -63,7 +63,7 @@ export function analyticsLinks({
   const href: AnalyticsHref = (selection) =>
     analyticsCohortHref(workspaceSlug, factoryId, query, selection, scorerFields);
   const fieldsHref: AnalyticsSectionProps["fieldsHref"] = (changes) =>
-    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, {}, scorerFields));
+    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, scorerFields));
   const retry = analyticsFieldsHref(action, { ...core, ...evidence, ...scorerFields });
   return { action, core, href, fieldsHref, retry };
 }

@@ -10,7 +10,8 @@ import {
   settingsSubheadingClass,
   settingsSubsectionClass,
 } from "@/features/settings/settings-ui";
-import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
+import { useApiAction } from "@/features/settings/use-api-action";
+import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import {
   mergeOnApprovalResponseSchema,
   type MergeOnApprovalSetting,
@@ -63,8 +64,6 @@ function MergeOnApprovalControls({
   workspaceId: string;
 }) {
   const descriptionId = useId();
-  const [loadRevision, setLoadRevision] = useState(0);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [setting, setSetting] = useState<MergeOnApprovalSetting | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [message, setMessage] = useState<FlashMessage | null>(null);
@@ -75,28 +74,15 @@ function MergeOnApprovalControls({
     setEnabled(saved.mergeOnApproval);
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch(
-          `/api/workspaces/${workspaceId}/merge-on-approval?pipelineId=${encodeURIComponent(pipelineId)}`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const saved = readSetting(await readResponseJson(response), pipelineId);
-        if (controller.signal.aborted) return;
-        apply(saved);
-        setConflict(false);
-        setLoadState("ready");
-      } catch {
-        if (controller.signal.aborted) return;
-        setLoadState("error");
-        setMessage({ kind: "error", text: "Couldn’t load the merge setting. Try again." });
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [loadRevision, pipelineId, workspaceId]);
+  const { loadState, reload } = useLoadedSetting({
+    errorText: "Couldn’t load the merge setting. Try again.",
+    onLoaded: (payload) => {
+      apply(readSetting(payload, pipelineId));
+      setConflict(false);
+    },
+    setMessage,
+    url: `/api/workspaces/${workspaceId}/merge-on-approval?pipelineId=${encodeURIComponent(pipelineId)}`,
+  });
 
   const dirty =
     canManage && loadState === "ready" && setting !== null && enabled !== setting.mergeOnApproval;
@@ -133,12 +119,6 @@ function MergeOnApprovalControls({
     setFlashMessage: setMessage,
     successText: "Merge setting saved. It applies to the next final approval.",
   });
-
-  function reload() {
-    setLoadState("loading");
-    setMessage(null);
-    setLoadRevision((revision) => revision + 1);
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
 import { factoryWritableRepositoryIds } from "./repository-bindings";
-import { selectFactory } from "./storage";
+import { selectCurrentFactoryActivation, selectFactory } from "./storage";
 import { readVerifiedFactoryDefinition } from "./stored-definition";
 
 type DefinitionClient = Pick<SupabaseClient<Database>, "from">;
@@ -66,14 +66,11 @@ export async function loadActiveFactoryExecution(
   if (factoryError) throw factoryError;
   if (!factory) return null;
 
-  const { data: activation, error: activationError } = await client
-    .from("factory_definition_activations")
-    .select("revision_id, activation_number")
-    .eq("workspace_id", workspaceId)
-    .eq("factory_id", factory.id)
-    .order("activation_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data: activation, error: activationError } = await selectCurrentFactoryActivation(
+    client,
+    workspaceId,
+    factory.id,
+  );
   if (activationError) throw activationError;
   if (!activation) return null;
   const execution = await loadExecutionRevision(client, workspaceId, activation.revision_id);

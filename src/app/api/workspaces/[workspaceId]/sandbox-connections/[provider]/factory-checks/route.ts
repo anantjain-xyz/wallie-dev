@@ -1,14 +1,9 @@
 import { loadSandboxConnectionFactoryChecks } from "@/lib/factory-definitions/connection-checks";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 type RouteContext = { params: Promise<{ provider: string; workspaceId: string }> };
-
-const headers = { "Cache-Control": "private, no-store" };
-
-function errorResponse(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
-}
 
 /**
  * Factories whose live release or current draft runs on this sandbox provider,
@@ -19,19 +14,19 @@ function errorResponse(error: string, status: number) {
 export async function GET(_request: Request, context: RouteContext) {
   const { provider, workspaceId } = await context.params;
   const parsed = sandboxProviderSchema.safeParse(provider);
-  if (!parsed.success) return errorResponse("Unsupported sandbox provider.", 404);
+  if (!parsed.success) return privateError("Unsupported sandbox provider.", 404);
 
   try {
     const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
-    if (!access.ok) return errorResponse(access.error, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
 
     const result = await loadSandboxConnectionFactoryChecks({
       client: access.context.supabase,
       workspaceId: access.context.workspace.id,
       provider: parsed.data,
     });
-    return Response.json(result, { headers });
+    return privateJson(result);
   } catch {
-    return errorResponse("Could not load factory sandbox checks.", 500);
+    return privateError("Could not load factory sandbox checks.", 500);
   }
 }

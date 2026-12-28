@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SessionExecutionProvider } from "@/features/sessions/detail/execution-summary";
-import { SessionExecutionSummary } from "@/features/sessions/detail/session-execution-summary";
 import {
   SessionActivityPresentationProvider,
   type SessionActivityPresentation,
@@ -1869,7 +1868,7 @@ describe("live update recovery regression", () => {
     expect(screen.queryByText("Obsolete callback")).toBeNull();
   });
 
-  it("shows identical notices above and below, then discovers completion through the 10-second fallback", async () => {
+  it("shows the connection notice, then discovers completion through the 10-second fallback", async () => {
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
@@ -1891,14 +1890,6 @@ describe("live update recovery regression", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <SessionExecutionProvider>
-        <SessionExecutionSummary
-          sessionId="session-1"
-          stageId="build"
-          stageName="Build"
-          phaseStatus="in_progress"
-          archivedAt={null}
-          initialNow="2026-07-18T13:00:00.000Z"
-        />
         <SessionWalliePanel
           initialData={data([active])}
           session={{ archivedAt: null, id: "session-1", workspaceId: "workspace-1" }}
@@ -1914,12 +1905,12 @@ describe("live update recovery regression", () => {
     });
     const channel = fake.channels.find((entry) => entry.name.startsWith("wallie-runs:"));
     await act(async () => channel?.statusCallback?.("CHANNEL_ERROR"));
-    expect(screen.getAllByText("Reconnecting to live updates…")).toHaveLength(2);
+    expect(screen.getByText("Reconnecting to live updates…")).toBeTruthy();
     expect(screen.getAllByText("Working").length).toBeGreaterThan(0);
     await act(async () => vi.advanceTimersByTimeAsync(200));
     expect(
-      screen.getAllByText("Live connection unavailable. Refreshing every 10 seconds."),
-    ).toHaveLength(2);
+      screen.getByText("Live connection unavailable. Refreshing every 10 seconds."),
+    ).toBeTruthy();
     persisted = {
       ...active,
       status: "success",

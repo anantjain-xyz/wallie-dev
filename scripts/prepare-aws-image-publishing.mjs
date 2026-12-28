@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { awsPartition } from "./lib/aws-partition.mjs";
+
 const usage =
   "Usage: node scripts/prepare-aws-image-publishing.mjs policy --account-id <12 digits> --region <region>";
 
@@ -25,11 +27,7 @@ function main() {
     throw new Error(usage);
   }
 
-  const partition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const partition = awsPartition(region);
   const template = readFileSync(
     new URL("../infra/aws/image-publishing-policy.template.json", import.meta.url),
     "utf8",

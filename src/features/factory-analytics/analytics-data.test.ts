@@ -151,7 +151,7 @@ describe("factory analytics reads", () => {
       status: "ready",
       data: {
         metric: "flow",
-        items: [{ observationIds: [observationId] }],
+        items: [{ sessionId, seconds: 0.123439 }],
         sessionNumbers: { [sessionId]: 42 },
         sessionTitles: { [sessionId]: "Tighten exports" },
       },

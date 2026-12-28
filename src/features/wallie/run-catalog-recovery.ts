@@ -28,14 +28,9 @@ export type RunCatalogRecovery = {
   };
   publication: {
     status: "pending" | "claimed" | "adopted" | "stale";
-    deadlineAt: string;
     deadlineExpired: boolean;
-    nextAttemptAt: string;
-    attemptCount: number;
-    leaseExpiresAt: string | null;
   } | null;
   sourceRecoveryRequired: boolean;
-  retryCheckpointAvailable: boolean | null;
   activity: {
     state: "recent" | "stale" | "unknown";
     observedAt: string | null;
@@ -50,9 +45,6 @@ export type RunCatalogRecovery = {
       | "execution_started"
       | "deadline_expired"
       | "unknown";
-    deadlineAt: string | null;
-    dispatchedAt: string | null;
-    executionStartedAt: string | null;
   };
 };
 
@@ -142,7 +134,7 @@ export async function loadRunCatalogRecovery(input: {
   const runIds = [...new Set(rows.map((row) => row.run_id))];
   const jobIds = [...new Set(rows.flatMap((row) => (row.job_id ? [row.job_id] : [])))];
   const sessionIds = [...new Set(rows.map((row) => row.session_id))];
-  const [jobs, publications, checkpoints, configuration, pinnedLimits] = await Promise.all([
+  const [jobs, publications, configuration, pinnedLimits] = await Promise.all([
     jobIds.length
       ? admin
           .from("agent_jobs")
@@ -153,17 +145,9 @@ export async function loadRunCatalogRecovery(input: {
       : Promise.resolve({ data: [], error: null }),
     admin
       .from("session_checkpoint_publications")
-      .select(
-        "run_id, workspace_id, session_id, job_id, attempt_count, status, deadline_at, next_attempt_at, publication_attempt_count, lease_expires_at",
-      )
+      .select("run_id, workspace_id, session_id, job_id, attempt_count, status, deadline_at")
       .eq("workspace_id", workspaceId)
       .in("run_id", runIds)
-      .limit(runIds.length),
-    admin
-      .from("session_retry_checkpoints")
-      .select("source_run_id, source_attempt_count, workspace_id")
-      .eq("workspace_id", workspaceId)
-      .in("source_run_id", runIds)
       .limit(runIds.length),
     supabase
       .from("workspace_agent_config")
@@ -182,11 +166,6 @@ export async function loadRunCatalogRecovery(input: {
     (publications.error ? [] : (publications.data ?? []))
       .filter((publication) => publication.workspace_id === workspaceId)
       .map((publication) => [publication.run_id, publication]),
-  );
-  const checkpointIndex = new Map(
-    (checkpoints.error ? [] : (checkpoints.data ?? []))
-      .filter((checkpoint) => checkpoint.workspace_id === workspaceId)
-      .map((checkpoint) => [checkpoint.source_run_id, checkpoint]),
   );
   const currentPairs = rows.flatMap((row) => {
     const job = row.job_id ? jobIndex.get(row.job_id) : undefined;
@@ -223,13 +202,11 @@ export async function loadRunCatalogRecovery(input: {
       ? configured
       : RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms;
   const now = Date.now();
-  const metadataAvailable =
-    !jobs.error && !publications.error && !checkpoints.error && !dispatches.error;
+  const metadataAvailable = !jobs.error && !publications.error && !dispatches.error;
   return new Map(
     rows.map((row) => {
       const queue = queueFor(row, row.job_id ? jobIndex.get(row.job_id) : undefined);
       const publication = publicationIndex.get(row.run_id);
-      const checkpoint = checkpointIndex.get(row.run_id);
       const dispatch =
         queue.state === "current" && (row.status === "started" || row.status === "running")
           ? dispatchIndex.get(`${row.job_id}:${row.attempt_count}`)
@@ -258,17 +235,10 @@ export async function loadRunCatalogRecovery(input: {
               publication.status === "stale")
               ? {
                   status: publication.status,
-                  deadlineAt: publication.deadline_at,
                   deadlineExpired: Date.parse(publication.deadline_at) <= now,
-                  nextAttemptAt: publication.next_attempt_at,
-                  attemptCount: publication.publication_attempt_count,
-                  leaseExpiresAt: publication.lease_expires_at,
                 }
               : null,
           sourceRecoveryRequired: row.source_recovery_required,
-          retryCheckpointAvailable: checkpoints.error
-            ? null
-            : row.attempt_count !== null && checkpoint?.source_attempt_count === row.attempt_count,
           activity: {
             state:
               active && thresholdMs !== null && Number.isFinite(observedMs) && observedMs <= now
@@ -292,9 +262,6 @@ export async function loadRunCatalogRecovery(input: {
                         ? "dispatched"
                         : "dispatch_pending"
                   : "unobserved",
-            deadlineAt: dispatch?.deadline_at ?? null,
-            dispatchedAt: dispatch?.dispatched_at ?? null,
-            executionStartedAt: dispatch?.execution_started_at ?? null,
           },
         } satisfies RunCatalogRecovery,
       ];

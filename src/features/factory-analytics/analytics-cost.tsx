@@ -9,9 +9,11 @@ import {
   attemptsWithoutCost,
   compareCost,
   costAttempts,
+  costBadges,
   costOf,
   costTile,
   formatCostRatio,
+  missingCostReason,
   partialCostCoverage,
   previousLabel,
   type CostSummary,
@@ -29,7 +31,6 @@ import {
 } from "./analytics-ui";
 
 type Basis = "delivery" | "operating";
-type CostMeasure = CostSummary["costs"]["delivery"];
 
 const basisText = {
   delivery: {
@@ -45,19 +46,6 @@ const basisText = {
 } as const;
 
 const money = (value: number) => formatUsd(value, { precision: "cents" });
-
-function unavailableReason(measure: CostMeasure) {
-  switch (measure.ratioState) {
-    case "no_observed_merges":
-      return measure.knownCostUsd
-        ? `No PRs merged yet. ${money(measure.knownCostUsd)} of agent spend so far.`
-        : "Appears after the first merged PR.";
-    default:
-      return costAttempts(measure) === 0
-        ? "No agent attempts in this period."
-        : "Cost isn’t recorded for these attempts yet.";
-  }
-}
 
 /** The closed section's one line: the delivery cost per merged PR, or why it is missing. */
 export function costSummary(
@@ -166,12 +154,7 @@ function CostPanel({
     comparison?.comparable && value !== null && before !== null
       ? compareMeasures(value, before, { better: "lower", format: "usd" })
       : null;
-  const badge =
-    measure.ratioState === "partial"
-      ? "Partial"
-      : measure.ratioState === "estimated"
-        ? "Estimated"
-        : null;
+  const badge = costBadges[measure.ratioState];
   const metric = basis === "delivery" ? "delivery-cost" : "operating-cost";
   const previousText = capitalize(previousLabel(query));
   return (
@@ -198,7 +181,7 @@ function CostPanel({
       </p>
       <p className="text-[13px] text-muted">
         {value === null
-          ? unavailableReason(measure)
+          ? missingCostReason(measure)
           : `${measure.knownCostUsd !== null ? money(measure.knownCostUsd) : "Known spend"} ${basisText[basis].scope(attempts)}.`}
       </p>
       {attempts > 0 ? (

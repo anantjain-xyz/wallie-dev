@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import {
+  isBranchName,
   readCanonicalGitHubJson,
   readCanonicalGitHubMerge,
   type CanonicalPullRequest,
@@ -50,20 +51,7 @@ const repository = repositoryIdentity.extend({
   disabled: z.boolean().optional(),
 });
 
-function isBranchName(value: string) {
-  return (
-    value.length > 0 &&
-    value.length <= 255 &&
-    value !== "@" &&
-    !/[\x00-\x20\x7f~^:?*\[\\]/.test(value) &&
-    !value.includes("..") &&
-    !value.includes("@{") &&
-    !value.endsWith(".") &&
-    value.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock"))
-  );
-}
-
-const branch = z.string().refine(isBranchName);
+const branch = z.string().max(255).refine(isBranchName);
 const uuid = z.string().uuid();
 const configPath = z.string().refine((value) => {
   const match = /^\.wallie\/factory-definitions\/([^/]+)\.json$/.exec(value);
@@ -305,7 +293,7 @@ function createImprovementGitHub(input: GitHubTransportOptions) {
       !sameRepository(identity) ||
       identity.archived ||
       identity.disabled ||
-      !isBranchName(identity.default_branch) ||
+      !branch.safeParse(identity.default_branch).success ||
       identity.default_branch === target.baseBranch ||
       identity.default_branch === target.headBranch
     ) {

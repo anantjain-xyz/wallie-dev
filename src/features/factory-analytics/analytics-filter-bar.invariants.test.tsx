@@ -15,7 +15,7 @@ const action = "/w/demo/analytics";
 const core = { factory: "factory", from: "2026-11-01", to: "2026-11-08", dimension: "model" };
 const scorer = { scorerRevision: "revision", scoreSnapshot: "snapshot" };
 const hrefOf = (changes: AnalyticsFilterChanges) =>
-  analyticsFieldsHref(action, applyAnalyticsFields(changes, core, {}, scorer));
+  analyticsFieldsHref(action, applyAnalyticsFields(changes, core, scorer));
 const period = { from: "2026-10-09", to: "2026-11-08" };
 
 afterEach(cleanup);
