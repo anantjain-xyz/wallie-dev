@@ -7,6 +7,7 @@ import {
   mapBenchmarkModelPrice,
   type BenchmarkModelPriceRow,
 } from "@/lib/benchmark-model-prices/contracts";
+import { readJsonBody } from "@/lib/http/json-body";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById, type WorkspaceAccessContext } from "@/lib/workspaces/access";
 
@@ -66,19 +67,12 @@ export async function PUT(request: Request, context: RouteContext) {
   const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-  const parsed = benchmarkModelPriceUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid model price." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(
+    request,
+    benchmarkModelPriceUpdateSchema,
+    "Invalid model price.",
+  );
+  if (!parsed.ok) return parsed.response;
 
   const { cachedInputUsdPerMillion } = parsed.data;
   const { data, error } = await createSupabaseAdminClient().rpc("save_benchmark_model_price", {

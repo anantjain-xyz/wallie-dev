@@ -6,6 +6,7 @@ import {
   mapReviewReadyHoldSetting,
   reviewReadyHoldUpdateSchema,
 } from "@/lib/delivery-policy/review-ready-hold";
+import { readJsonBody } from "@/lib/http/json-body";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
@@ -58,19 +59,12 @@ export async function PUT(request: Request, context: RouteContext) {
   const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-  const parsed = reviewReadyHoldUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid review-ready hold." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(
+    request,
+    reviewReadyHoldUpdateSchema,
+    "Invalid review-ready hold.",
+  );
+  if (!parsed.ok) return parsed.response;
 
   const admin = createSupabaseAdminClient();
   const args = {

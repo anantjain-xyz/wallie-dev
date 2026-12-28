@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { credentialSchema } from "@/lib/agent-credentials/credential-schema";
 import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
 import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
+import { readJsonBody } from "@/lib/http/json-body";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -13,11 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
 const requestSchema = z.object({
-  credential: z
-    .string({ invalid_type_error: "Credential must be a string." })
-    .trim()
-    .min(20, "Credential is too short.")
-    .max(4096, "Credential is too long."),
+  credential: credentialSchema,
 });
 
 export async function GET() {
@@ -42,20 +40,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const parsed = requestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid OpenCode Zen API key." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(request, requestSchema, "Invalid OpenCode Zen API key.");
+  if (!parsed.ok) return parsed.response;
 
   const verification = toProviderKeyVerification(
     await checkProviderKey({ kind: "opencode_zen_api_key" }, parsed.data.credential),

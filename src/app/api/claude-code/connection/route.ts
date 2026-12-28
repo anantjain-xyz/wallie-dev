@@ -1,23 +1,20 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { credentialSchema } from "@/lib/agent-credentials/credential-schema";
 import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
 import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
+import { readJsonBody } from "@/lib/http/json-body";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const requestSchema = z.object({
-  credential: z
-    .string({ invalid_type_error: "Credential must be a string." })
-    .trim()
-    .min(20, "Credential is too short.")
-    .max(4096, "Credential is too long.")
-    .refine((credential) => credential.startsWith("sk-ant-"), {
-      message: "Anthropic API keys should start with sk-ant-.",
-    }),
+  credential: credentialSchema.refine((credential) => credential.startsWith("sk-ant-"), {
+    message: "Anthropic API keys should start with sk-ant-.",
+  }),
 });
 
 export async function GET() {
@@ -58,20 +55,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const parsed = requestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid Anthropic API key." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(request, requestSchema, "Invalid Anthropic API key.");
+  if (!parsed.ok) return parsed.response;
 
   // Live check before saving: a key Anthropic refuses is never stored, while an
   // outage or timeout still saves the key and reports it as not verified.

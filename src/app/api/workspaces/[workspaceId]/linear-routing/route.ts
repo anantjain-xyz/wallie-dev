@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/http/json-body";
 import { linearStatusMappingsUpdateSchema } from "@/lib/linear-routing/contracts";
 import { saveLinearStatusMappings } from "@/lib/linear-routing/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -20,20 +21,12 @@ export async function PUT(request: Request, context: RouteContext) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const parsed = linearStatusMappingsUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid Linear status mappings." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(
+    request,
+    linearStatusMappingsUpdateSchema,
+    "Invalid Linear status mappings.",
+  );
+  if (!parsed.ok) return parsed.response;
 
   try {
     const statusMappings = await saveLinearStatusMappings({
