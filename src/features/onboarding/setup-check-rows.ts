@@ -6,7 +6,9 @@ import {
 } from "@/components/shared/setup-check-table";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
+  LINEAR_RECONNECT_DETAIL,
   linearConnected,
+  linearNeedsReconnect,
   resolveAgentConfigValue,
   type RuntimeReadiness,
   type VerifyChecklistItem,
@@ -92,6 +94,7 @@ export function describeSetupCheck(item: VerifyChecklistItem, data: WorkspaceOnb
   }
   if (item.id === "linear") {
     if (!item.passed) return "Connect and test Linear, or choose Skip Linear to use prompts.";
+    if (linearNeedsReconnect(data.setupHealth)) return LINEAR_RECONNECT_DETAIL;
     return linearConnected(data.setupHealth)
       ? "Linear key and status routing are saved."
       : "Linear isn’t connected. You can start from a prompt.";

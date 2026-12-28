@@ -104,6 +104,7 @@ const postgrest: typeof fetch = async (input, init) => {
   if (target === "rpc/load_workspace_onboarding_secret_previews") {
     return reply({ linear_secret: null, secret_rows: [] });
   }
+  if (target === "rpc/read_workspace_linear_connector_status") return reply(null);
   if (target === "workspace_onboarding") await beforeOnboardingRequest(method);
   const stored = (tables[target] ??= []);
   let rows = stored.filter((row) =>

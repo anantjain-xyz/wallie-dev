@@ -166,6 +166,11 @@ export type OnboardingSetupHealth = {
     fullName: string | null;
     repositoryId: string | null;
   };
+  /**
+   * The Linear connector (Factory → Connectors), which is set up with one version of the key.
+   * `needs_reconnect`: its key was replaced or removed. Null: not set up, or disconnected.
+   */
+  linearConnector: "connected" | "needs_reconnect" | null;
   linearKey: {
     configured: boolean;
   };

@@ -18200,6 +18200,10 @@ export type Database = {
           team_name: string
         }[]
       }
+      read_workspace_linear_connector_status: {
+        Args: { p_workspace_id: string }
+        Returns: string
+      }
       reconcile_factory_benchmark_evaluations: {
         Args: { p_limit?: number }
         Returns: number

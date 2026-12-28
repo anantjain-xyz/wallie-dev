@@ -228,7 +228,7 @@ export default async function SettingsPreviewPage({
       status: "missing",
     };
   }
-  if (state === "linear-connected") {
+  if (state === "linear-connected" || state === "linear-reconnect") {
     // A saved Linear key with only the default routing row that every workspace gets: Verify
     // setup counts Linear as connected, as onboarding's Verify step does.
     data.workspaceSecrets = [
@@ -238,6 +238,8 @@ export default async function SettingsPreviewPage({
     data.setupHealth.linearKey = {
       configured: true,
     };
+    // The key was replaced after the connector was set up: Linear asks to be reconnected.
+    if (state === "linear-reconnect") data.setupHealth.linearConnector = "needs_reconnect";
   }
   if (state === "linear-undecided") {
     // No Linear key and Linear not skipped in setup: Verify setup offers the fix, and the

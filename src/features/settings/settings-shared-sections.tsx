@@ -146,6 +146,7 @@ export async function WorkspaceConnectionDetails({
     <>
       <RepositoryIntegrationIsland initialData={data} />
       <LinearIntegrationIsland
+        connectorsHref={workspaceConnectorsPath(data.workspace.slug)}
         initialData={data}
         stageRoutingHref={`${workspaceConnectorsPath(data.workspace.slug)}#${FACTORY_LINEAR_STAGE_ROUTING_ANCHOR}`}
       />
