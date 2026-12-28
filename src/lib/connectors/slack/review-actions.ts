@@ -6,6 +6,7 @@ import { z } from "zod/v4";
 import { evaluateSessionPrReadiness } from "@/lib/pipeline/pr-readiness";
 import type { Database } from "@/lib/supabase/database.types";
 import { resolveQueuedRunConfig } from "@/lib/wallie/service";
+import { redactedLogError } from "@/lib/worker/log-error";
 import { wakeWorker } from "@/lib/worker/wake";
 
 const claimSchema = z.object({
@@ -48,8 +49,13 @@ export async function drainSlackReviewActionBatch(admin: Admin, input: DrainInpu
     if (action.action === "approve") {
       try {
         await evaluateSessionPrReadiness(admin, action.session_id, { record: true });
-      } catch {
+      } catch (error) {
         // Keep the action eligible for its next lease when readiness could not be recorded.
+        console.warn("[slack-review-actions] approval deferred; readiness was not recorded", {
+          actionId: action.action_id,
+          sessionId: action.session_id,
+          error: redactedLogError(error),
+        });
         continue;
       }
     }

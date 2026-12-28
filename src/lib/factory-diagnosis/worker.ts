@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 import {
   diagnosisClaimSchema,
@@ -108,7 +109,10 @@ export async function runClaimedFactoryDiagnosis(
   let apiKey: string;
   try {
     apiKey = decryptSecretValue(permit.data.encrypted_api_key);
-  } catch {
+  } catch (error) {
+    console.error("[factory-diagnosis] saved provider key could not be read", {
+      error: redactedLogError(error),
+    });
     return finishDiagnosis(admin, identity, runtime, { status: "provider_unavailable" });
   }
 
