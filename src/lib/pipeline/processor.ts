@@ -2109,7 +2109,6 @@ function createSessionAgentRunner(input: {
             ? {
                 loadCredential: async () => ({
                   type: "platform_api_key" as const,
-                  expiresAt: null,
                   secret: await loadScopedCredential(),
                 }),
               }

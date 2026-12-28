@@ -9,6 +9,7 @@ import { isRecord } from "./is-record";
 import type { AgentEvent, AgentRunner, AgentRunnerStartInput } from "./types";
 import { prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
+import { readStdoutLines } from "./stdout-lines";
 import { ToolEventTracker } from "./tool-event-tracker";
 import { AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { DEFAULT_CODEX_MODEL } from "./types";
@@ -139,7 +140,7 @@ export class CodexRunner implements AgentRunner {
     // All nonsecret sandbox setup precedes the current authorization reads.
     input.signal?.throwIfAborted();
     const credential: CodexCredential | undefined = replay
-      ? { type: "platform_api_key", expiresAt: null, secret: BENCHMARK_REPLAY_API_PLACEHOLDER }
+      ? { type: "platform_api_key", secret: BENCHMARK_REPLAY_API_PLACEHOLDER }
       : this.options.loadCredential
         ? await this.options.loadCredential()
         : this.options.credential;
@@ -232,29 +233,13 @@ export class CodexRunner implements AgentRunner {
     const turnErrors = new CodexTurnErrors();
     const tools = new ToolEventTracker();
     let lastMessage: string | undefined;
-    let stdoutBuf = "";
     let stderrBuf = "";
 
-    for await (const log of proc.logs()) {
-      if (log.stream === "stderr") {
-        stderrBuf += log.data;
-        continue;
-      }
-
-      stdoutBuf += log.data;
-      const lines = stdoutBuf.split("\n");
-      stdoutBuf = lines.pop() ?? "";
-
-      for (const line of lines) {
-        for (const event of trackedCodexLine(line, tools, turnErrors)) {
-          if (event.type === "progress") lastMessage = event.text;
-          yield event;
-        }
-      }
-    }
-
-    if (stdoutBuf.trim()) {
-      for (const event of trackedCodexLine(stdoutBuf, tools, turnErrors)) {
+    const lines = readStdoutLines(proc, (data) => {
+      stderrBuf += data;
+    });
+    for await (const line of lines) {
+      for (const event of trackedCodexLine(line, tools, turnErrors)) {
         if (event.type === "progress") lastMessage = event.text;
         yield event;
       }
@@ -322,32 +307,16 @@ export class CodexRunner implements AgentRunner {
     const turnErrors = new CodexTurnErrors();
     const tools = new ToolEventTracker();
     let lastMessage: string | undefined;
-    let stdoutBuf = "";
     let stderrBuf = "";
 
     let authSettled = false;
 
     try {
-      for await (const log of proc.logs()) {
-        if (log.stream === "stderr") {
-          stderrBuf += log.data;
-          continue;
-        }
-
-        stdoutBuf += log.data;
-        const lines = stdoutBuf.split("\n");
-        stdoutBuf = lines.pop() ?? "";
-
-        for (const line of lines) {
-          for (const event of trackedCodexLine(line, tools, turnErrors)) {
-            if (event.type === "progress") lastMessage = event.text;
-            yield event;
-          }
-        }
-      }
-
-      if (stdoutBuf.trim()) {
-        for (const event of trackedCodexLine(stdoutBuf, tools, turnErrors)) {
+      const lines = readStdoutLines(proc, (data) => {
+        stderrBuf += data;
+      });
+      for await (const line of lines) {
+        for (const event of trackedCodexLine(line, tools, turnErrors)) {
           if (event.type === "progress") lastMessage = event.text;
           yield event;
         }
@@ -476,27 +445,17 @@ function trackedCodexLine(
   tools: ToolEventTracker,
   errors: CodexTurnErrors,
 ): AgentEvent[] {
-  const parsed = parseCodexStreamLine(raw).filter((event) => {
-    if (event.type === "error") errors.fail(event.message, codexEventType(raw) === "turn.failed");
-    if (event.type === "completion" && codexEventType(raw) === "turn.completed")
-      errors.turnCompleted();
-    return event.type !== "error";
-  });
-  const tracked = parsed.flatMap((event): AgentEvent[] => {
-    if (event.type === "tool_use") return tools.start(event);
-    if (event.type === "tool_result") return tools.finish(event);
+  const events = parseCodexStreamLine(raw).flatMap((event): AgentEvent[] => {
+    if (event.type === "error") {
+      errors.fail(event.message, codexEventType(raw) === "turn.failed");
+      return [];
+    }
+    if (event.type !== "completion") return [event];
+    if (codexEventType(raw) === "turn.completed") errors.turnCompleted();
     // Native turn notifications report usage before the authoritative file is read.
-    if (event.type === "completion")
-      return event.usage
-        ? [{ type: "usage", usage: event.usage, sourceRecoveryRequired: true }]
-        : [];
-    return [event];
+    return event.usage ? [{ type: "usage", usage: event.usage, sourceRecoveryRequired: true }] : [];
   });
-  const hasResult = (event: AgentEvent) => event.type === "tool_result";
-  if (parsed.some(hasResult) && !tracked.some(hasResult)) {
-    return tracked.filter((event) => event.type !== "capture_gap");
-  }
-  return tracked;
+  return tools.track(events);
 }
 
 function parseCodexControl(obj: Record<string, unknown>): AgentEvent | null {

@@ -32,7 +32,6 @@ const mocked = vi.hoisted(() => ({
   createAgentRunner: vi.fn(),
   createSessionSandbox: vi.fn(),
   getCodexCredentialForSession: vi.fn().mockResolvedValue({
-    expiresAt: null,
     secret: "codex-token",
     type: "codex_access_token",
   }),
@@ -3122,7 +3121,7 @@ describe("processPipelineJob (generic stage runner)", () => {
         mocked.getCodexCredentialForSession.mockImplementationOnce(async () => {
           if (!credentialAvailable)
             throw new Error("Codex credential was revoked after admission.");
-          return { expiresAt: null, secret: "previous-codex-key", type: "platform_api_key" };
+          return { secret: "previous-codex-key", type: "platform_api_key" };
         });
         const { createAgentRunner } =
           await vi.importActual<typeof import("@/lib/agent-runner")>("@/lib/agent-runner");
@@ -4975,7 +4974,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     mocked.createSessionSandbox.mockResolvedValueOnce(sandbox);
     mocked.createAgentRunner.mockReturnValueOnce(
       new CodexRunner({
-        credential: { expiresAt: null, secret: "synthetic-key", type: "platform_api_key" },
+        credential: { secret: "synthetic-key", type: "platform_api_key" },
       }),
     );
     const { admin, insertedArtifacts, capturedEvents, rpc } = buildAdminMock({
@@ -5933,13 +5932,13 @@ describe("processPipelineJob (generic stage runner)", () => {
         label: "Codex API key",
         provider: "codex",
         load: mocked.getCodexCredentialForSession,
-        credential: { expiresAt: null, secret: "revoked-api-key", type: "platform_api_key" },
+        credential: { secret: "revoked-api-key", type: "platform_api_key" },
       },
       {
         label: "Codex access token",
         provider: "codex",
         load: mocked.getCodexCredentialForSession,
-        credential: { expiresAt: null, secret: "revoked-token", type: "codex_access_token" },
+        credential: { secret: "revoked-token", type: "codex_access_token" },
       },
       {
         label: "Claude Code",

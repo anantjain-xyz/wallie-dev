@@ -9,6 +9,18 @@ type ObservedTool = {
 export class ToolEventTracker {
   private readonly observed = new Map<string, ObservedTool>();
 
+  /** Tracks one parsed line, dropping the gaps that only accompany an already recorded result. */
+  track(events: AgentEvent[]): AgentEvent[] {
+    const tracked = events.flatMap((event): AgentEvent[] => {
+      if (event.type === "tool_use") return this.start(event);
+      if (event.type === "tool_result") return this.finish(event);
+      return [event];
+    });
+    const isResult = (event: AgentEvent) => event.type === "tool_result";
+    const repeatedResult = events.some(isResult) && !tracked.some(isResult);
+    return repeatedResult ? tracked.filter((event) => event.type !== "capture_gap") : tracked;
+  }
+
   start(call: AgentEventToolUse): AgentEvent[] {
     if (!call.callId) return [call];
     const previous = this.observed.get(call.callId);

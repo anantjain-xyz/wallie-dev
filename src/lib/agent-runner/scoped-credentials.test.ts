@@ -18,11 +18,14 @@ describe("scoped agent credential delivery", () => {
   it.each<[AgentRunner, string]>([
     [
       new CodexRunner({
-        credential: { type: "platform_api_key", expiresAt: null, secret: fixtureCredential },
+        credential: { type: "platform_api_key", secret: fixtureCredential },
       }),
       "credential.env",
     ],
-    [new ClaudeCodeRunner({ credential: { secret: fixtureCredential } }), "credential.env"],
+    [
+      new ClaudeCodeRunner({ loadCredential: async () => ({ secret: fixtureCredential }) }),
+      "credential.env",
+    ],
     [
       new CursorRunner({
         loadCredential: async () => ({ scope: "factory", secret: fixtureCredential }),

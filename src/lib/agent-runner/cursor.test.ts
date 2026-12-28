@@ -108,7 +108,10 @@ describe("CursorRunner", () => {
         stream: "stdout",
       },
     ]);
-    const runner = new CursorRunner({ credential, model: "composer-2" });
+    const runner = new CursorRunner({
+      loadCredential: async () => credential,
+      model: "composer-2",
+    });
     const events = await Array.fromAsync(
       runner.start({
         prompt: "Implement this",
@@ -153,7 +156,7 @@ describe("CursorRunner", () => {
       },
     ]);
     const events = await Array.fromAsync(
-      new CursorRunner({ credential }).start({
+      new CursorRunner({ loadCredential: async () => credential }).start({
         sandbox,
         sessionId: "final-output",
         prompt: "p",
@@ -192,7 +195,7 @@ describe("CursorRunner", () => {
         { exitCode },
       );
       const events = await Array.fromAsync(
-        new CursorRunner({ credential }).start({
+        new CursorRunner({ loadCredential: async () => credential }).start({
           sandbox,
           sessionId: "failed-final",
           prompt: "p",
@@ -225,7 +228,7 @@ describe("CursorRunner", () => {
       },
     ]);
     const events = await Array.fromAsync(
-      new CursorRunner({ credential }).start({
+      new CursorRunner({ loadCredential: async () => credential }).start({
         sandbox,
         sessionId: "late-error",
         prompt: "p",
@@ -237,12 +240,16 @@ describe("CursorRunner", () => {
     ]);
   });
 
-  it.each([{}, { credential: { ...credential, secret: "" } }])(
-    "rejects missing eager and lazy credentials (%j)",
-    (options) => {
-      expect(() => new CursorRunner(options)).toThrow(/Cursor API key/);
-    },
-  );
+  it("rejects an empty key before launch", async () => {
+    const sandbox = new FakeSandbox();
+    const runner = new CursorRunner({
+      loadCredential: async () => ({ ...credential, secret: "" }),
+    });
+    await expect(
+      Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" })),
+    ).rejects.toThrow(/Cursor API key/);
+    expect(runnerCalls(sandbox)).toHaveLength(0);
+  });
 
   it("injects and redacts the latest key and reports its generation on auth failure", async () => {
     const sandbox = new FakeSandbox();
@@ -262,7 +269,7 @@ describe("CursorRunner", () => {
       return currentCredential;
     });
     const onAuthenticationFailure = vi.fn();
-    const runner = new CursorRunner({ credential, loadCredential, onAuthenticationFailure });
+    const runner = new CursorRunner({ loadCredential, onAuthenticationFailure });
     const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(loadCredential).toHaveBeenCalledOnce();
@@ -282,7 +289,10 @@ describe("CursorRunner", () => {
       exitCode: 1,
     });
     const onAuthenticationFailure = vi.fn();
-    const runner = new CursorRunner({ credential, onAuthenticationFailure });
+    const runner = new CursorRunner({
+      loadCredential: async () => credential,
+      onAuthenticationFailure,
+    });
     const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(events).toEqual([
@@ -317,7 +327,7 @@ describe("CursorRunner", () => {
     });
     const onAuthenticationFailure = vi.fn();
     const runner = new CursorRunner({
-      credential: { ...credential, secret },
+      loadCredential: async () => ({ ...credential, secret }),
       onAuthenticationFailure,
     });
     const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
@@ -371,7 +381,9 @@ describe("CursorRunner", () => {
         stream: "stdout",
       },
     ]);
-    const runner = new CursorRunner({ credential: { ...credential, secret: apiKey } });
+    const runner = new CursorRunner({
+      loadCredential: async () => ({ ...credential, secret: apiKey }),
+    });
     const events = await Array.fromAsync(
       runner.start({ prompt: "p", sandbox, secrets, sessionId: "s" }),
     );
@@ -395,7 +407,7 @@ describe("CursorRunner", () => {
     sandbox.scriptExec("bash", [{ data: `fatal: ${installationToken}`, stream: "stderr" }], {
       exitCode: 1,
     });
-    const runner = new CursorRunner({ credential });
+    const runner = new CursorRunner({ loadCredential: async () => credential });
     const events = await Array.fromAsync(
       runner.start({
         prompt: "p",
@@ -674,7 +686,7 @@ describe("Cursor native tool outcomes", () => {
       { exitCode },
     );
     const events = await Array.fromAsync(
-      new CursorRunner({ credential }).start({
+      new CursorRunner({ loadCredential: async () => credential }).start({
         sandbox,
         prompt: "p",
         sessionId: "s",
@@ -1003,7 +1015,7 @@ describe("Cursor native tool outcomes", () => {
       { stream: "stdout", data: JSON.stringify(done) + "\n" },
     ]);
     const controller = new AbortController();
-    const run = new CursorRunner({ credential })
+    const run = new CursorRunner({ loadCredential: async () => credential })
       .start({ sandbox, prompt: "p", sessionId: "s", signal: controller.signal })
       [Symbol.asyncIterator]();
     expect((await run.next()).value).toMatchObject({ type: "tool_use", callId: "read-1" });
@@ -1025,7 +1037,7 @@ describe("Cursor native tool outcomes", () => {
         },
       };
     });
-    const run = new CursorRunner({ credential })
+    const run = new CursorRunner({ loadCredential: async () => credential })
       .start({ sandbox, prompt: "p", sessionId: "s" })
       [Symbol.asyncIterator]();
     expect((await run.next()).value).toMatchObject({ type: "tool_use", callId: "read-1" });

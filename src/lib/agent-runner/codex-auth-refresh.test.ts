@@ -34,12 +34,8 @@ function fixture({ authFile = ROTATED, stderr = "" } = {}) {
     },
   );
   const credential = {
-    authCacheLastRefresh: null,
     credentialGeneration: "22222222-2222-4222-8222-222222222222",
     credentialVersion: 8,
-    expiresAt: null,
-    reconnectReason: null,
-    reconnectRequired: false,
     secret: auth("saved"),
     type: "chatgpt_auth_json" as const,
     userId: "user-1",
