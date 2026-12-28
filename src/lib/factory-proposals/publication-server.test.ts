@@ -434,6 +434,7 @@ it("keeps a moved hosted draft out of the receipt and preserves the armed creati
   await expect(scenario.read()).resolves.toMatchObject({ pullRequest: null, creationArmed: true });
 });
 
+const observationToken = "00000000-0000-4000-8000-000000000999";
 type RecordedPull = NonNullable<FactoryImprovementPublication["pullRequest"]>;
 const event = z.object({
   target_workspace_id: z.string(),
@@ -445,8 +446,15 @@ const event = z.object({
   source_updated_at: z.string(),
 });
 
-/** The database accepts the first GitHub report of a record, as the pgTAP suite proves. */
-function recordedFixture(recorded: Omit<RecordedPull, "number" | "url">) {
+/**
+ * The database accepts the first GitHub report of a record and reserves a read
+ * for a conflicting one from the same second, as the pgTAP suite proves.
+ * `delivered` is a webhook that lands between the first read and its write.
+ */
+function recordedFixture(
+  recorded: Omit<RecordedPull, "number" | "url">,
+  delivered?: Omit<RecordedPull, "number" | "url">,
+) {
   let stored: RecordedPull = { number: pullRequest.number, url: pullRequest.url, ...recorded };
   const events: z.infer<typeof event>[] = [];
   const get = vi.fn<ReturnType<typeof createCanonicalPrApi>["get"]>();
@@ -464,16 +472,34 @@ function recordedFixture(recorded: Omit<RecordedPull, "number" | "url">) {
         const request = new Request(input, init);
         if (new URL(request.url).pathname.endsWith("/get_factory_improvement_publication"))
           return Response.json({ ...publication, creationArmed: true, pullRequest: stored });
-        expect(new URL(request.url).pathname).toBe("/rest/v1/rpc/apply_github_pull_request_event");
-        const applied = event.parse(await request.json());
-        events.push(applied);
-        const { source_pull_request_state: state, source_is_draft: draft } = applied;
-        stored = {
-          ...stored,
-          state: state === "open" && draft ? "draft" : state,
-          updatedAt: applied.source_updated_at,
+        const body: unknown = await request.json();
+        const applied = event.parse(body);
+        const { source_pull_request_state, source_is_draft, source_updated_at } = applied;
+        const reported = {
+          state:
+            source_pull_request_state === "open" && source_is_draft
+              ? ("draft" as const)
+              : source_pull_request_state,
+          updatedAt: source_updated_at,
         };
-        return Response.json(true);
+        switch (new URL(request.url).pathname) {
+          case "/rest/v1/rpc/apply_github_pull_request_event":
+            events.push(applied);
+            stored = { ...stored, ...(delivered ?? reported) };
+            return Response.json(true);
+          case "/rest/v1/rpc/begin_github_pull_request_observation":
+            return Response.json(
+              stored.updatedAt === reported.updatedAt && stored.state !== reported.state
+                ? observationToken
+                : null,
+            );
+          case "/rest/v1/rpc/finish_github_pull_request_observation":
+            expect(body).toMatchObject({ observation_token: observationToken });
+            stored = { ...stored, ...reported };
+            return Response.json(true);
+          default:
+            throw new Error(`Unexpected request: ${request.url}`);
+        }
       },
     },
   });
@@ -516,6 +542,18 @@ it.each(["merged", "closed"] as const)(
     expect(scenario.get).toHaveBeenCalledOnce();
   },
 );
+
+it("asks GitHub again when a webhook from the same second lands first", async () => {
+  const updatedAt = "2026-11-23T07:00:00Z";
+  const scenario = recordedFixture(
+    { state: "open", updatedAt: null },
+    { state: "open", updatedAt },
+  );
+  scenario.get.mockResolvedValue({ ...pullRequest, draft: false, state: "closed", updatedAt });
+
+  expect((await scenario.read())?.pullRequest).toMatchObject({ state: "closed", updatedAt });
+  expect(scenario.get).toHaveBeenCalledTimes(2);
+});
 
 it("reads GitHub only for a recorded pull request that can still change unreported", async () => {
   for (const recorded of [

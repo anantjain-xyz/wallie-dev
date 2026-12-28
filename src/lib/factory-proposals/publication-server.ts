@@ -178,7 +178,7 @@ export async function readFactoryImprovementPublication(
           purpose: "pull-request-read",
           signal,
         }));
-    const pull = await createCanonicalPrApi({
+    const github = createCanonicalPrApi({
       repositoryFullName: target.repositoryFullName,
       repositoryNumericId: target.repositoryNumericId,
       branchName: target.headBranch,
@@ -186,21 +186,46 @@ export async function readFactoryImprovementPublication(
       token,
       signal,
       fetcher: dependencies.fetcher,
-    }).get(recorded.number);
+    });
+    const identity = {
+      target_workspace_id: scope.workspaceId,
+      target_repository_id: target.repositoryId,
+      target_branch_name: target.headBranch,
+    };
+    const pull = await github.get(recorded.number);
+    const report = {
+      ...identity,
+      source_pull_request_number: pull.number,
+      source_pull_request_state: pull.state,
+      source_is_draft: pull.draft,
+      source_updated_at: pull.updatedAt,
+    };
     // The webhook's own write path, so a newer event that lands first wins.
     const { error } = await scope.client
-      .rpc("apply_github_pull_request_event", {
-        target_workspace_id: scope.workspaceId,
-        target_repository_id: target.repositoryId,
-        target_branch_name: target.headBranch,
-        source_pull_request_number: pull.number,
-        source_pull_request_url: pull.url,
-        source_pull_request_state: pull.state,
-        source_is_draft: pull.draft,
-        source_updated_at: pull.updatedAt,
-      })
+      .rpc("apply_github_pull_request_event", { ...report, source_pull_request_url: pull.url })
       .abortSignal(signal);
     if (error) throw error;
+    // An event from the same second cannot be ordered against this read. Only a
+    // read begun after the database reserves it may settle the two.
+    const { data: observation, error: observationError } = await scope.client
+      .rpc("begin_github_pull_request_observation", report)
+      .abortSignal(signal);
+    if (observationError) throw observationError;
+    if (observation) {
+      const settled = await github.get(recorded.number);
+      const { error: finishError } = await scope.client
+        .rpc("finish_github_pull_request_observation", {
+          ...identity,
+          source_pull_request_number: settled.number,
+          source_pull_request_url: settled.url,
+          source_pull_request_state: settled.state,
+          source_is_draft: settled.draft,
+          source_updated_at: settled.updatedAt,
+          observation_token: observation,
+        })
+        .abortSignal(signal);
+      if (finishError) throw finishError;
+    }
     return await readStoredPublication({ ...scope, signal });
   } catch (error) {
     console.warn("[factory-proposals] could not refresh the improvement pull request", {
