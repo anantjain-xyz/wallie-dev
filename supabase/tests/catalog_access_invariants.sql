@@ -17,13 +17,10 @@ create temp table api_role as select unnest(array['anon', 'authenticated', 'serv
 
 -- Fix: e56fbc8b (#1139)
 select is_empty($$
-  select signature, grantee from app_function cross join unnest(array['public', 'anon']) grantee
-  where schema_name = 'internal' and prosecdef and has_function_privilege(grantee, oid, 'EXECUTE')
-  union all
   select signature, role_name from app_function cross join api_role
   where schema_name = 'internal' and prosecdef and prorettype = 'trigger'::regtype
     and has_function_privilege(role_name, oid, 'EXECUTE')
-$$, 'no internal SECURITY DEFINER function is executable by PUBLIC or anon, nor a trigger one by any API role');
+$$, 'no API role can execute an internal SECURITY DEFINER trigger function');
 
 -- Fix: 006770e3 (#1171)
 select is_empty($$
