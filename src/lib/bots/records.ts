@@ -6,6 +6,7 @@ import {
   parseBotCardResolution,
   parseBotMemoryNotice,
   parseBotSessionEventNotice,
+  parseBotSessionStart,
   type BotCardResolution,
 } from "./message-payload";
 
@@ -24,6 +25,8 @@ import {
  *   actually sent starts (`sent_text_start`), so the model never takes its
  *   own draft for what was sent.
  * - A session-event notice says its event, session and sentence.
+ * - A started session says its number, title, path and factory, and how the
+ *   prompt it started with begins.
  * - A failed reply says its error code and the runner's fixed text.
  * - A `card_resolved` notice is the card's outcome, and also a short
  *   `card_outcome` record where it happened. Tool steps are not records.
@@ -238,6 +241,18 @@ function noticeRecord(row: BotLogMessage) {
         title: clipLine(event.session.title, limits.maxTitleChars),
       },
       notice: clipLine(event.sentence, limits.maxSentenceChars),
+    };
+  const start = parseBotSessionStart(row.payload);
+  if (start)
+    return {
+      type: "session_started",
+      session: {
+        number: start.session.number,
+        title: clipLine(start.session.title, limits.maxTitleChars),
+        path: start.session.path,
+      },
+      factory: start.factory.slug,
+      text_start: clipRecordText(start.prompt, limits.maxDraftedTextChars),
     };
   const errorCode = row.payload.error_code;
   if (row.payload.final === true && typeof errorCode === "string" && isTurnErrorCode(errorCode))

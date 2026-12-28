@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 
 import type { BotActionCard } from "./bot-card-actions";
 import { botNoticeKindForError, type BotNoticeKind } from "@/lib/bots/message-payload";
-import { BotCardView } from "./bot-card";
+import { BotCardView, BotSessionStartView } from "./bot-card";
 import { BOT_COMPOSER_COUNTER_FROM, BotComposer } from "./bot-composer";
 import {
   botImageFailureText,
@@ -202,6 +202,10 @@ function announcementFor(message: BotThreadMessage, botName: string) {
   }
   if (message.view === "session_event") return `${botName}: ${message.event.sentence}`;
   if (message.view === "memory") return botMemoryAnnouncement(message.memory, botName);
+  if (message.view === "session_started") {
+    const { session } = message.start;
+    return `${botName} started session #${session.number}: ${session.title}`;
+  }
   if (message.view === "notice") {
     switch (message.notice.kind) {
       case "openrouter_key_required":
@@ -1383,6 +1387,8 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
           )}
         />
       );
+    case "session_started":
+      return <BotSessionStartView botName={botName} start={message.start} />;
     // Cards and tool steps are rows of their own; a resolution only settles its card.
     case "card":
     case "card_resolution":

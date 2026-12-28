@@ -9,6 +9,7 @@ import type {
   BotMemoryNotice,
   BotNotice,
   BotSessionEventNotice,
+  BotSessionStart,
   BotToolStep,
 } from "@/lib/bots/message-payload";
 
@@ -66,6 +67,8 @@ export type BotThreadMessage = BotThreadMessageBase &
      * plain text: never render it as Markdown or HTML.
      */
     | { view: "memory"; memory: BotMemoryNotice }
+    /** A session the bot started because the member asked: a result, nothing to confirm. */
+    | { view: "session_started"; start: BotSessionStart }
     /** A `card_resolved` notice: it settles its card and is never a row of its own. */
     | { view: "card_resolution"; resolution: BotCardResolution }
   );

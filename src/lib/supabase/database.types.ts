@@ -20837,6 +20837,22 @@ export type Database = {
         }
         Returns: Json
       }
+      start_bot_session: {
+        Args: {
+          p_attempt_id: string
+          p_factory: string
+          p_generated_title?: string
+          p_lease_id: string
+          p_message_request_id: string
+          p_model?: string
+          p_prompt: string
+          p_provider?: string
+          p_step: number
+          p_title?: string
+          p_turn_id: string
+        }
+        Returns: Json
+      }
       start_factory_benchmark_live_trial: {
         Args: {
           p_attempt_count: number

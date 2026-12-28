@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { Spinner } from "@/components/shared/spinner";
 import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
-import type { BotCardResolution } from "@/lib/bots/message-payload";
+import type { BotCardResolution, BotSessionStart } from "@/lib/bots/message-payload";
 import { workspaceSessionsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -378,6 +378,60 @@ function ResultMark({ mark }: { mark: Mark }) {
 
 const LINK = "font-medium text-accent underline-offset-2 hover:underline";
 
+// Opens and closes the drafted text under a result line. The buttons stay written inside
+// their sentences, where the touch height rule in globals.controls.invariants.test.tsx finds
+// them: the 44px touch target overhangs the line instead of growing it.
+const TEXT_TOGGLE =
+  "cursor-pointer rounded-content font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3";
+
+/**
+ * A session the bot started because the member asked: one result line with the
+ * session's link, like a confirmed card's, and the prompt the bot drafted on
+ * request. Nothing here waits for the member.
+ */
+export function BotSessionStartView({
+  botName,
+  start: { factory, prompt, session },
+}: {
+  botName: string;
+  start: BotSessionStart;
+}) {
+  const textId = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="flex max-w-[34rem] items-start gap-2 py-[3px] text-[13px] leading-5 text-muted"
+      data-bot-session-started=""
+    >
+      <ResultMark mark="done" />
+      <div className="min-w-0 flex-1">
+        <p className="[overflow-wrap:anywhere]">
+          <span className="font-medium text-foreground">Started</span>{" "}
+          <Link className={LINK} href={session.path}>
+            #{session.number} {session.title}
+          </Link>{" "}
+          in {factory.name}
+          <span aria-hidden="true"> · </span>
+          <button
+            aria-controls={open ? textId : undefined}
+            aria-expanded={open}
+            className={TEXT_TOGGLE}
+            onClick={() => setOpen((value) => !value)}
+            type="button"
+          >
+            {open ? "Hide" : "Show the prompt"}
+          </button>
+        </p>
+        {open ? (
+          <div id={textId}>
+            <CardText label={botCardTextLabel("create_session", botName)} text={prompt} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export type BotCardViewProps = {
   botName: string;
   /** The bot is archived or unreachable: cards can no longer be resolved. */
@@ -701,8 +755,7 @@ export function BotCardView({
                 <button
                   aria-controls={textOpen ? textId : undefined}
                   aria-expanded={textOpen}
-                  // The 44px touch target overhangs the line instead of growing it.
-                  className="cursor-pointer rounded-content font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3"
+                  className={TEXT_TOGGLE}
                   onClick={() => setTextOpen((value) => !value)}
                   type="button"
                 >

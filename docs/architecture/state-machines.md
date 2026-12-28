@@ -1370,6 +1370,8 @@ Append-only; `internal.preserve_bot_message_history` rejects updates and direct 
 
 **Invariants**: 1. One resolution per card. Unique `(bot_id, request_id)` with a request id derived from the card. 2. A resolution never changes. Append-only trigger and `P0005`. 3. The browser sends a card's action at most once. Code only (`started` mark, per browser). 4. Expiry stops Confirm. Browser code only.
 
+A session the bot starts itself is not a card: `start_bot_session` creates it and appends one `session_started` notice in one transaction. `new_session` cards come only from workers before that change, whose `start_bot_new_session` settles them.
+
 **Retry, race and double-submit behaviour**: the first recorded outcome wins. An identical repeat returns the stored notice; a different one gets `already_resolved`, and the page drops its own outcome and re-reads the thread. On an archived bot a new recording fails `P0003`, while an identical repeat still replays. A `confirmed` outcome with `result_code` `execution_budget_exhausted` means the feedback was saved and no rerun was started. `cardsInFlight` blocks a second click in the same tab.
 
 ### Message image

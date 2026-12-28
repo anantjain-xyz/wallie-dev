@@ -548,6 +548,39 @@ describe("BotChatView action cards", () => {
       expect(onDismissCard).toHaveBeenCalledWith(newSession, newSession.card);
     });
 
+    it("shows a session the bot started as one line, with nothing to confirm", () => {
+      const started: BotThreadMessage = {
+        id: "started",
+        sequence: 2,
+        requestId: "r-started",
+        turnId: "t1",
+        createdAt: "2026-12-19T10:00:05.000Z",
+        view: "session_started",
+        start: {
+          session: {
+            id: "b0730000-0000-4000-8000-000000000041",
+            number: 41,
+            title: "CSV export",
+            path: "/w/acme/sessions/41",
+          },
+          factory: { slug: "platform", name: "Platform" },
+          prompt: TEST_PROMPT,
+        },
+      };
+      renderView(initialBotThreadState(page([user, started])));
+      const line = document.querySelector("[data-bot-session-started]")!;
+      expect(line).toHaveTextContent("Started #41 CSV export in Platform");
+      expect(screen.getByRole("link", { name: "#41 CSV export" })).toHaveAttribute(
+        "href",
+        "/w/acme/sessions/41",
+      );
+      expect(document.querySelector("[data-bot-card]")).toBeNull();
+      expect(screen.queryByText(/confirm/iu)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Show the prompt" }));
+      expect(region("Prompt Wallie drafted").textContent).toBe(TEST_PROMPT);
+      expect(screen.getByRole("button", { name: "Hide" })).toHaveAttribute("aria-expanded", "true");
+    });
+
     it("says when a new session has no drafted title", () => {
       renderCards([
         testCardMessage(testNewSessionCard({ input: { title: null, prompt: "Fix it." } }), 7),
