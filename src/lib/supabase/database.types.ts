@@ -931,13 +931,6 @@ export type Database = {
             referencedRelation: "benchmark_model_price_revisions"
             referencedColumns: ["workspace_id", "id"]
           },
-          {
-            foreignKeyName: "benchmark_model_prices_workspace_id_fkey"
-            columns: ["workspace_id"]
-            isOneToOne: false
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
         ]
       }
       bot_message_images: {
