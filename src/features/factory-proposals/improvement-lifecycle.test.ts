@@ -111,10 +111,12 @@ function input(overrides: Partial<LifecycleInput> = {}): LifecycleInput {
   };
 }
 
+type PartialComparison = Partial<FactoryImprovementValidationReceipt["targeted"]>;
+
 /** A receipt still marked inconclusive, built from its two comparisons. */
 function inconclusive(
-  targeted: Partial<FactoryImprovementValidationReceipt["targeted"]>,
-  holdout: Partial<FactoryImprovementValidationReceipt["targeted"]>,
+  targeted: PartialComparison,
+  holdout: PartialComparison,
   reasons: string[] = [],
 ) {
   const value = validation("inconclusive");
@@ -125,13 +127,13 @@ function inconclusive(
   return value;
 }
 
-const unfinished = {
+const unfinished: PartialComparison = {
   status: "inconclusive",
   resolvedPairs: 3,
   reasons: ["insufficient_independent_tasks", "insufficient_coverage", "pending_work"],
-} satisfies Partial<FactoryImprovementValidationReceipt["targeted"]>;
-const paused = { ...unfinished, scheduleState: "paused" } as const;
-const qualified = { status: "qualified", reasons: [] } as const;
+};
+const paused: PartialComparison = { ...unfinished, scheduleState: "paused" };
+const qualified: PartialComparison = { status: "qualified", reasons: [] };
 
 describe("qualification state", () => {
   it("keeps missing, unreadable and pending receipts distinct", () => {
