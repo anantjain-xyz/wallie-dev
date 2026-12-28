@@ -416,6 +416,34 @@ it("saves retained edits to the automation created before its response was lost"
   });
 });
 
+it("keeps edits changed back after a second create was saved without an answer", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ automation: snapshot(1, "Edited draft") }));
+  vi.stubGlobal("fetch", fetch);
+  vi.spyOn(crypto, "randomUUID").mockReturnValue("66410000-0000-4000-8000-000000000010");
+  const user = userEvent.setup();
+  render(editor());
+
+  const name = screen.getByRole("textbox", { name: "Automation name" });
+  const save = screen.getByRole("button", { name: "Save draft" });
+  await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
+  await user.click(screen.getByRole("option", { name: "Agent: Fixture reviewer" }));
+  for (const [index, draft] of ["First draft", "Edited draft", "First draft"].entries()) {
+    await user.clear(name);
+    await user.type(name, draft);
+    await user.click(save);
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(index));
+    await waitFor(() => expect(save).not.toHaveAttribute("aria-busy", "true"));
+  }
+
+  expect(await screen.findByText(/Merged with revision 1/)).toHaveAttribute("role", "status");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("First draft");
+});
+
 it("keeps one primary action, chosen by state, and marks the edited step", async () => {
   const published = snapshot(1, "Release checklist", "0 9 * * *");
   const initial = {

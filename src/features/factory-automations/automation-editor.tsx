@@ -126,9 +126,8 @@ export function AutomationEditor({
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [rebaseOptions, setRebaseOptions] = useState<RebaseOptions | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  const createAttempt = useRef<{ id: string; definition: FactoryAutomationDefinition } | null>(
-    null,
-  );
+  // Every definition sent, because any unanswered create may be the one that was saved.
+  const createAttempt = useRef<{ id: string; sent: FactoryAutomationDefinition[] } | null>(null);
   const inFlight = useRef(false);
   const endpoint = factoryAutomationApiPath(workspaceId, factoryId, snapshot?.automationId);
   const canSave = snapshot || setup?.assignment;
@@ -266,11 +265,9 @@ export function AutomationEditor({
         else router.refresh();
         return;
       }
-      const attempt = createAttempt.current ?? {
-        id: crypto.randomUUID(),
-        definition: definition.data,
-      };
+      const attempt = createAttempt.current ?? { id: crypto.randomUUID(), sent: [] };
       createAttempt.current = attempt;
+      attempt.sent.push(definition.data);
       const automationId = attempt.id;
       let created: Snapshot;
       try {
@@ -279,8 +276,10 @@ export function AutomationEditor({
         if (!(error instanceof RuleRequestError) || error.status !== 409) throw error;
         created = await requestRule(factoryAutomationApiPath(workspaceId, factoryId, automationId));
         if (created.automationId !== automationId) throw new Error("Unexpected automation");
-        if (JSON.stringify(created.revision.definition) !== JSON.stringify(definition.data)) {
-          prepareRebase(created, attempt.definition, definition.data);
+        const saved = JSON.stringify(created.revision.definition);
+        if (saved !== JSON.stringify(definition.data)) {
+          const base = attempt.sent.find((sent) => JSON.stringify(sent) === saved);
+          prepareRebase(created, base ?? attempt.sent[0], definition.data);
           return;
         }
       }
