@@ -1977,7 +1977,7 @@ Manager commands in this section start with `internal.assert_factory_manager`, w
 
 ### Evaluation lane, judge profile and scorer pause
 
-**State lives in** `public.factory_evaluation_lanes` (`paused`, `max_concurrent`, `revision`), `public.factory_judge_profile_revisions` with head `internal.factory_judge_credential_heads`, and `public.factory_scorer_pauses` (`paused`, `revision`).
+**State lives in** `public.factory_evaluation_lanes` (`paused`, `max_concurrent`, `revision`), `public.factory_judge_profile_revisions` with head `internal.factory_judge_credential_heads` (`key_revision` is the profile revision that supplied the stored key), and `public.factory_scorer_pauses` (`paused`, `revision`).
 
 | From                              | Event / function  | To              | Guard                                                                                     |
 | --------------------------------- | ----------------- | --------------- | ----------------------------------------------------------------------------------------- |
@@ -2129,6 +2129,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 | `queued`, `claimed`, `running` | sweep in claim (at most 32)               | `timeout`                                                                                                | Queue time or `deadline_at` elapsed                            |
 | `claimed`, `running`           | the same sweep                            | `lease_expired`                                                                                          | Lease elapsed otherwise                                        |
 
+**Access**: the requester still manages the factory, the pinned skills are not revoked, the judge key is the one stored at admission (`key_revision` is not newer than the pinned profile revision), and the pinned provider route is still the approved one. Other judge settings can change.
 **Invariants**: one pending diagnosis per cohort and one active per workspace (partial unique indexes); terminal rows and identity are immutable (trigger). There is no automatic retry.
 **Retry, race and double-submit behaviour**: the request ID is unique per factory, and the page reuses it after a network error or 5xx. A worker without the current lease gets null or false.
 
