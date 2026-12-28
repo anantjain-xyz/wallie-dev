@@ -35,6 +35,7 @@ import {
   archiveSessionFromClient,
   describeArchiveError,
   isExhaustedFeedbackReceipt,
+  isFeedbackReceipt,
   isSessionPhaseMutationResult,
   loadSessionStateFromClient,
   unarchiveSessionFromClient,
@@ -161,16 +162,6 @@ type FeedbackAnswer = Partial<FeedbackReceipt> & {
   executionExhausted?: boolean;
   reconciliationRequired?: boolean;
 };
-
-function isFeedbackReceipt(receipt: Partial<FeedbackReceipt> | null): receipt is FeedbackReceipt {
-  return (
-    receipt !== null &&
-    [receipt.feedbackBatchId, receipt.revisionJobId, receipt.revisionRunId].every(
-      (id) => typeof id === "string" && id.length > 0,
-    ) &&
-    receipt.revisionGeneration === receipt.revisionJobId
-  );
-}
 
 function isAcceptedFeedbackReceipt(
   receipt: FeedbackAnswer | null,
