@@ -46,6 +46,25 @@ create policy renamed_plan_stages_select_membership on public.renamed_plan_stage
     ) = any ((select internal.current_user_factory_ids())::uuid[])
   );
 
+create function internal.enforce_renamed_plan_stage_refs() returns trigger
+language plpgsql set search_path to '' as $$
+begin
+  if not exists (
+    select 1 from public.pipeline_stages stage
+    where (stage.id, stage.pipeline_id, stage.workspace_id) = (new.stage_id, new.pipeline_id, new.workspace_id)
+  ) then
+    raise exception 'The renamed plan stage must belong to its pipeline and workspace'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function internal.enforce_renamed_plan_stage_refs() from public;
+
+create trigger renamed_plan_stages_enforce_refs
+  before insert or update on public.renamed_plan_stages
+  for each row execute function internal.enforce_renamed_plan_stage_refs();
+
 create function internal.track_renamed_plan_stage() returns trigger
 language plpgsql security definer set search_path to '' as $$
 begin
@@ -151,8 +170,15 @@ cross join lateral (
       order by activation.activation_number desc limit 1
     )
     union all
+    -- Only a row unchanged since the first definition: a later live edit can give
+    -- the slug to a stage that was never the plan.
     select 2, live.id from public.pipeline_stages live
     where live.pipeline_id = pipeline.id and live.slug = 'plan'
+      and live.updated_at <= (
+        select activation.created_at from public.factory_definition_activations activation
+        where (activation.workspace_id, activation.factory_id) = (pipeline.workspace_id, pipeline.factory_id)
+        order by activation.activation_number limit 1
+      )
     union all
     (
       select 3, artifact.stage_id from public.pipeline_stages live

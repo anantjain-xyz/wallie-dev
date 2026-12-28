@@ -90,6 +90,10 @@ select is(pg_temp.visible_stage_ids(pg_temp.fx(90)), null, 'an outsider does not
 select table_privs_are('public', 'renamed_plan_stages', 'authenticated', array['SELECT'], 'members cannot write the record');
 select table_privs_are('public', 'renamed_plan_stages', 'anon', array[]::text[], 'anonymous callers have no access');
 
+insert into public.workspaces(id, slug, name) values (pg_temp.fx(91), 'renamed-plan-other', 'Other workspace');
+select throws_ok(format('update public.renamed_plan_stages set workspace_id = %L', pg_temp.fx(91)), '23514',
+  'The renamed plan stage must belong to its pipeline and workspace', 'the record cannot name another workspace');
+
 -- A published definition names its own stages, and its slugs change without touching the live rows.
 select pg_temp.save_pipeline(array[pg_temp.fx(11), pg_temp.fx(12)], array['build', 'spec']);
 select pg_temp.save_pipeline(array[pg_temp.fx(19), pg_temp.fx(11)], array['plan', 'build']);
