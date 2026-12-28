@@ -45,7 +45,9 @@ select workspace_id, factory_id, revision_id, 6, pg_temp.op651_id(21) from openr
 select is(internal.is_factory_workflow_foreman_profile(definition), eligible,
   'foreman profile eligibility for ' || definition::text)
 from (values
+  ('{"agent":{"provider":"opencode","model":"openrouter/openai/gpt-6.3-astra:batch"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/Anthropic/claude-opus-5.5"}}'::jsonb, false),
+  ('{"agent":{"provider":"opencode","model":"opencode/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"gpt-5.5"}}'::jsonb, false),
   ('{}'::jsonb, false)
 ) fixture(definition, eligible);
