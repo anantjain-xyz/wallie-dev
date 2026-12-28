@@ -77,7 +77,7 @@ export function workspaceBotSpendErrorCopy(
   const verb = action === "load" ? "Couldn’t load the bot spending limits." : "Not saved.";
   switch (code) {
     case "stale":
-      return "Not saved: someone else changed the limits. Reload them, then make your change again.";
+      return "Not saved: someone else changed the limits. It now shows the saved limits.";
     case "forbidden":
       return `${verb} Only workspace owners and admins can change the limits.`;
     case "invalid_limits":

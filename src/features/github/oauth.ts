@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { parseServerEnv } from "@/env/server";
+import { errorCodeFromStatus } from "@/features/github/ci-failure-evidence";
 import {
   GitHubConnectError,
   githubConnectFailureReason,
@@ -289,9 +290,9 @@ function ownershipError(reason: GitHubConnectFailureReason) {
   return new GitHubConnectError(reason, OWNERSHIP_ERROR);
 }
 
-/** GitHub returned a non-success status. Carries only the status code. */
+/** GitHub returned a non-success status. Carries only whether a later try may succeed. */
 class GitHubResponseError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly unavailable: boolean) {
     super("GitHub request failed.");
   }
 }
@@ -301,7 +302,7 @@ function failureReason(
   fallback: GitHubConnectFailureReason,
 ): GitHubConnectFailureReason {
   if (error instanceof GitHubResponseError) {
-    return error.status >= 500 || error.status === 429 ? "github_unavailable" : fallback;
+    return error.unavailable ? "github_unavailable" : fallback;
   }
   return githubConnectFailureReason(error, fallback);
 }
@@ -349,6 +350,10 @@ async function fetchGitHubJson(url: string, init: RequestInit): Promise<unknown>
     // Timeouts and network failures. The thrown error may echo request details.
     throw new GitHubConnectError("github_unavailable");
   }
-  if (!response.ok) throw new GitHubResponseError(response.status);
+  if (!response.ok) {
+    throw new GitHubResponseError(
+      response.status >= 500 || errorCodeFromStatus(response) === "github_rate_limited",
+    );
+  }
   return response.json();
 }

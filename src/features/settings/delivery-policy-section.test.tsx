@@ -142,7 +142,7 @@ describe("delivery policy settings", () => {
     expect(checks).toHaveValue("new-check");
     expect(screen.getByRole("button", { name: "Save new revision" })).toBeDisabled();
     expect(JSON.parse(fetch.mock.calls[1][1].body).expectedRevision).toBe(3);
-    const reload = screen.getByRole("button", { name: "Reload saved policy" });
+    const reload = screen.getByRole("button", { name: "Discard edits and reload" });
     expect(reload).toHaveClass("ui-button", { exact: true });
     await user.click(reload);
     expect(await screen.findByText("Revision 4")).toBeInTheDocument();

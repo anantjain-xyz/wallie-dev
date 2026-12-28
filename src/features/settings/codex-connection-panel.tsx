@@ -803,7 +803,14 @@ function statusSecondary(status: CodexConnectionStatus) {
       {isChatGPT && status.accountEmail ? <span>Signed in as {status.accountEmail}</span> : null}
       {status.expiresAt ? (
         <time className="block" dateTime={status.expiresAt}>
-          {status.expired ? "Expired" : "Expires"} {formatStatusDate(status.expiresAt)}
+          {status.expired ? "Expired" : "Expires"}{" "}
+          {
+            // The date typed for a token is saved as the end of that day in UTC.
+            formatStatusDate(
+              status.expiresAt,
+              status.credentialType === "codex_access_token" ? "UTC" : undefined,
+            )
+          }
         </time>
       ) : !status.accountEmail && status.updatedAt ? (
         <time dateTime={status.updatedAt}>

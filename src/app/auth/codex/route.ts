@@ -5,6 +5,7 @@ import { loadCodexAuthSandboxConnection } from "@/lib/codex/auth-sandbox-connect
 import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
 import { SANDBOX_TIMEOUT_MESSAGE } from "@/lib/codex/contracts";
 import { startCodexDeviceAuthFlow, type CodexDeviceAuthSnapshot } from "@/lib/codex/device-auth";
+import { serverFailure } from "@/lib/http/server-failure";
 import { loginPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -65,10 +66,7 @@ export async function GET(request: NextRequest) {
     });
     return NextResponse.json(flow, { status: startStatus(flow) });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to start Codex sign-in." },
-      { status: 500 },
-    );
+    return serverFailure("codex-sign-in start", error, "Failed to start Codex sign-in.");
   }
 }
 

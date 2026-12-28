@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   CI_EVIDENCE_LIMITS,
+  LOG_END_MISSING_MARKER,
   TRUNCATION_MARKER,
   clipTail,
   collectCiFailureEvidence,
@@ -307,6 +308,29 @@ describe("CI failure evidence collection", () => {
     expect(rendered).not.toMatch(/^## Trusted/m);
     expect(rendered).not.toMatch(/^## Injected/m);
     expect(rendered).not.toContain("abcdef123456");
+  });
+
+  it("says when the end of a job log lies past the read limit", async () => {
+    const line = "unrelated output\n";
+    const log = line.repeat(Math.ceil(CI_EVIDENCE_LIMITS.maxLogBytes / line.length) + 1);
+    const fetchMock = fakeFetch([
+      [
+        /check-runs\?filter=latest/,
+        () => json({ total_count: 1, check_runs: [failingRun({ output: null })] }),
+      ],
+      [/statuses/, () => json([])],
+      [
+        /actions\/jobs\/11\/logs/,
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://pipelines.actions.githubusercontent.com/log" },
+          }),
+      ],
+      [/pipelines\.actions\.githubusercontent\.com/, () => new Response(`${log}FINAL ERROR\n`)],
+    ]);
+    const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
+    expect(evidence.checks[0].logTail?.endsWith(LOG_END_MISSING_MARKER)).toBe(true);
   });
 
   it("skips job logs without the Actions permission", async () => {

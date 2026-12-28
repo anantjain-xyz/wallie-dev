@@ -62,7 +62,7 @@ function getEmailCodeAddress(request: NextRequest, formData: FormData) {
 }
 
 export async function POST(request: NextRequest) {
-  const formData = await request.formData();
+  const formData = await request.formData().catch(() => new FormData());
   const email = getEmailCodeAddress(request, formData);
   const next = sanitizeAuthSessionNext(normalizeNextPath(String(formData.get("next") ?? "")));
   const mode: AuthEntryMode = formData.get("mode") === "signup" ? "signup" : "signin";

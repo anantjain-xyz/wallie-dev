@@ -185,23 +185,24 @@ export async function loadRunInspectorMcpManifest(input: {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   workspaceId: string;
   run: Pick<WorkspaceRunCatalogItem, "id" | "attemptCount">;
-}): Promise<RunInspectorMcpManifest | null> {
+}): Promise<RunInspectorMcpManifest | "unavailable" | null> {
   const { supabase, workspaceId, run } = input;
   const { data, error } = await supabase.rpc("get_run_mcp_manifest", {
     target_workspace_id: workspaceId,
     target_run_id: run.id,
     ...(run.attemptCount === null ? {} : { target_attempt_count: run.attemptCount }),
   });
-  if (error || !data) return null;
+  if (error) return "unavailable";
+  if (!data) return null;
   const parsed = runMcpManifestSchema.safeParse(data);
-  return parsed.success ? parsed.data : null;
+  return parsed.success ? parsed.data : "unavailable";
 }
 
 export async function loadRunInspectorCredential(input: {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   workspaceId: string;
   run: Pick<WorkspaceRunCatalogItem, "id" | "sessionId" | "attemptCount">;
-}): Promise<RunInspectorCredential | null> {
+}): Promise<RunInspectorCredential | "unavailable" | null> {
   const { supabase, workspaceId, run } = input;
   if (run.attemptCount === null) return null;
   const { data, error } = await supabase
@@ -212,7 +213,8 @@ export async function loadRunInspectorCredential(input: {
     .eq("run_id", run.id)
     .eq("attempt_count", run.attemptCount)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) return "unavailable";
+  if (!data) return null;
   return {
     bindingVersion: data.binding_version,
     materialRevision: data.material_revision,
@@ -565,7 +567,7 @@ export async function loadRunInspectorData(
     factoryId: run.factoryId,
     executionProfile,
     routingDecision,
-    credential,
+    credential: credential === "unavailable" ? null : credential,
   });
   return {
     workspaceId: workspace.id,

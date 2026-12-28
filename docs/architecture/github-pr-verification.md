@@ -178,7 +178,8 @@ Bounds: eight checks in detail and 50 by name; 200 characters per title, 2,000
 per summary, 500 per annotation, a 4,000-character log tail (reading at most
 8 MiB of log); 24,000 characters of untrusted text in total; serialized
 evidence under 80 KB (log tails, then annotations, then summaries are dropped
-first). Every cut carries a `[truncated]` marker. All text is stripped of ANSI
+first). Every cut carries a `[truncated]` marker, and a log longer than 8 MiB
+ends with a line saying its end was not read. All text is stripped of ANSI
 escapes, control, zero-width, line-separator, and bidirectional characters, and
 Actions log timestamps, then redacted with the run redaction helper and the
 token itself; names, conclusions, and paths are kept on one line. A log window

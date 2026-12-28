@@ -43,8 +43,8 @@ export async function POST(request: Request, context: RouteContext) {
     return gated.response;
   }
 
-  const formData = await request.formData();
-  const file = formData.get("file");
+  const formData = await request.formData().catch(() => null);
+  const file = formData?.get("file");
   if (!(file instanceof File)) {
     return NextResponse.json(
       { error: "Select an image before uploading a session attachment." },

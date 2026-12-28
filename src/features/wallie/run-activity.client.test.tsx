@@ -471,4 +471,17 @@ describe("concise run activity", () => {
       }),
     ).toBe("Usage: 1.2k in / 300 out tokens (measured) · $0.125000 cost (estimated)");
   });
+
+  it("rounds token counts just under a million up to 1.0M", () => {
+    expect(
+      formatWallieRunUsage({
+        inputTokens: 999_949,
+        outputTokens: 999_950,
+        totalCostUsd: 0,
+        tokenProvenance: "measured",
+        costProvenance: "measured",
+        finalized: true,
+      }),
+    ).toContain("999.9k in / 1.0M out tokens");
+  });
 });

@@ -114,6 +114,22 @@ describe("GET /auth/codex", () => {
     expect(await response.json()).toMatchObject({ error, status: "error" });
   });
 
+  it("logs a thrown start failure and answers with a fixed sentence", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocked.startCodexDeviceAuthFlow.mockRejectedValueOnce(new Error("private provider text"));
+
+    const response = await GET(
+      new NextRequest("http://localhost:3000/auth/codex?workspaceId=workspace-123", {
+        headers: { accept: "application/json" },
+      }),
+    );
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Failed to start Codex sign-in." });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
   it("starts a device-code flow for authenticated JSON requests", async () => {
     const response = await GET(
       new NextRequest(

@@ -71,6 +71,20 @@ it.each([
   expect(await response.json()).toEqual({ error: message });
 });
 
+it("says the factory is archived when the database refuses the review for that", async () => {
+  mocks.resolveScope.mockResolvedValue({
+    ok: true,
+    workspaceId,
+    factoryId,
+    archived: true,
+    access: { supabase: { rpc: mocks.rpc } },
+  });
+  mocks.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "denied" } });
+  const response = await review(command);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "This factory is archived." });
+});
+
 it("rejects a repeated split run and a caller-supplied actor before writing", async () => {
   const duplicate = await review({
     action: "split",

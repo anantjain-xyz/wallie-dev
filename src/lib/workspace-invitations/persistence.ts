@@ -1,5 +1,6 @@
 import "server-only";
 
+import { logServerFailure } from "@/lib/http/server-failure";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Tables } from "@/lib/supabase/database.types";
 
@@ -49,7 +50,16 @@ export async function saveInvitationForDelivery(input: {
   return data;
 }
 
-/** Failed delivery cannot undo a newer resend, acceptance, or revocation. */
+/** Auth error text can quote the address, so only the error's name, code and status are logged. */
+export function logInvitationEmailFailure(workspaceId: string, error: unknown) {
+  const { code, name, status } = error as { code?: unknown; name?: unknown; status?: unknown };
+  console.error("[workspace-invitation] email failed", { code, name, status, workspaceId });
+}
+
+/**
+ * Failed delivery cannot undo a newer resend, acceptance, or revocation. A failed
+ * undo is logged, so the caller still reports the email that did not go out.
+ */
 export async function undoInvitationDelivery(input: {
   admin: Admin;
   previous: InvitationSnapshot | null;
@@ -72,5 +82,5 @@ export async function undoInvitationDelivery(input: {
     .eq("workspace_id", saved.workspace_id)
     .eq("status", "pending")
     .eq("token_hash", saved.token_hash);
-  if (error) throw error;
+  if (error) logServerFailure("workspace-invitation undo", error);
 }

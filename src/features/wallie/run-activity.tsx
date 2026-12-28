@@ -62,7 +62,8 @@ function formatStageRunLabel(run: WallieRun) {
 }
 
 function formatUsageTokens(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  // The first count that rounds to 1.0M; just under it would print as "1000.0k".
+  if (value >= 999_950) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
   return String(value);
 }

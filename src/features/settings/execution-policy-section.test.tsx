@@ -176,6 +176,22 @@ describe("execution policy settings", () => {
     expect(screen.getByRole("button", { name: "Save execution policy" })).toBeEnabled();
   });
 
+  it("says a save is unconfirmed when its answer is lost", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ policy }))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch")),
+    );
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Save execution policy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t confirm the policy was saved. Reload the saved policy before trying again.",
+    );
+  });
+
   it("does not expose a default draft after a failed or malformed load", async () => {
     const fetch = vi
       .fn()
@@ -184,14 +200,18 @@ describe("execution policy settings", () => {
     vi.stubGlobal("fetch", fetch);
     const user = userEvent.setup();
     mount();
-    expect(await screen.findByRole("alert")).toHaveTextContent("No access");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t load the execution policy. Try again.",
+    );
     expect(
       screen.queryByRole("button", { name: "Create execution policy" }),
     ).not.toBeInTheDocument();
     const retry = screen.getByRole("button", { name: "Retry loading policy" });
     expect(retry).toHaveClass("ui-button", { exact: true });
     await user.click(retry);
-    expect(await screen.findByRole("alert")).toHaveTextContent("invalid execution policy");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t load the execution policy. Try again.",
+    );
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   });
 

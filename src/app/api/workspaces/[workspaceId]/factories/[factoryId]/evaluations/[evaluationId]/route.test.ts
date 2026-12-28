@@ -158,7 +158,7 @@ describe("evaluation receipt API", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(String(readFactory.mock.calls[0]?.[0])).toContain(
-      `/rest/v1/factories?select=id&workspace_id=eq.${workspaceId}&id=eq.${factoryId}`,
+      `/rest/v1/factories?select=id%2Cstatus&workspace_id=eq.${workspaceId}&id=eq.${factoryId}`,
     );
     const [input, init] = readReceipts.mock.calls[0] ?? [];
     expect(String(input)).toMatch(/\/rest\/v1\/rpc\/list_factory_evaluation_receipts$/);

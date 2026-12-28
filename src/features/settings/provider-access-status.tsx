@@ -14,13 +14,14 @@ export type ConnectionStatus = {
   updatedAt?: string | null;
 };
 
-/** A status date in the reader's locale. */
-export function formatStatusDate(value: string): string {
+/** A status date in the reader's locale, and in their time zone unless `timeZone` is given. */
+export function formatStatusDate(value: string, timeZone?: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString(undefined, {
     day: "numeric",
     month: "short",
+    timeZone,
     year: "numeric",
   });
 }
