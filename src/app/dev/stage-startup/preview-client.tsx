@@ -10,12 +10,21 @@ import { usePublishExecution } from "@/features/sessions/detail/execution-summar
 import type { WallieRun } from "@/features/wallie/types";
 
 const now = "2026-11-08T12:00:00.000Z";
-const scenarios = ["loading", "queued", "running", "success", "error", "canceled"] as const;
+const scenarios = [
+  "loading",
+  "queued",
+  "running",
+  "publishing",
+  "success",
+  "error",
+  "canceled",
+] as const;
 type Scenario = (typeof scenarios)[number];
 const actions: Array<[Scenario, string]> = [
   ["loading", "Delay activity loading"],
   ["queued", "Queue Plan rerun"],
   ["running", "Start agent"],
+  ["publishing", "Finish run"],
   ["success", "Ready for review"],
   ["error", "Fail run"],
   ["canceled", "Stop run"],
@@ -27,13 +36,13 @@ function fixtureRun(scenario: Scenario, revision: number): WallieRun {
     stageId: "plan",
     stageSlug: "plan",
     stageName: "Plan",
-    status: scenario === "loading" ? "queued" : scenario,
+    status: scenario === "loading" ? "queued" : scenario === "publishing" ? "success" : scenario,
     createdAt: now,
     updatedAt: new Date(Date.parse(now) + revision * 1000).toISOString(),
     startedAt: ["loading", "queued"].includes(scenario) ? null : now,
-    finishedAt: ["success", "error", "canceled"].includes(scenario) ? now : null,
+    finishedAt: ["publishing", "success", "error", "canceled"].includes(scenario) ? now : null,
     isActive: ["loading", "queued", "running"].includes(scenario),
-    isTerminal: ["success", "error", "canceled"].includes(scenario),
+    isTerminal: ["publishing", "success", "error", "canceled"].includes(scenario),
     attemptCount: 2,
     branchName: null,
     canCancel: false,
@@ -102,7 +111,13 @@ export function StageStartupPreview() {
         currentStageId: "plan",
         currentStageSlug: "plan",
         currentArtifactVersion: 0,
-        phaseStatus: state.scenario === "success" ? "awaiting_review" : "rejected",
+        // Browser tests can answer review evidence with a hold while the run is publishing.
+        phaseStatus:
+          state.scenario === "success"
+            ? "awaiting_review"
+            : state.scenario === "publishing"
+              ? "in_progress"
+              : "rejected",
         createdAt: now,
         updatedAt: run.updatedAt,
         linearIssueId: null,

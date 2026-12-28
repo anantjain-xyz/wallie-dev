@@ -51,6 +51,8 @@ an earlier artifact's released hold. Older responses without it parse as
   evidence if the session's PR list has not caught up), and says review opens
   when checks finish or by the deadline. Readiness's own state is hidden there,
   since it still includes the human review the hold deliberately excludes.
+  The stage status below also reads **Waiting on CI checks** instead of
+  **Publishing pull request…**, because the PR is already open and synced.
 - When a hold released without the PR being review-ready (`not_waiting`,
   `timed_out`, or `fail_open`), the delivery panel says why review opened
   early and lists what was still open, using the same blocker labels. A
@@ -87,8 +89,8 @@ an earlier artifact's released hold. Older responses without it parse as
   repair are counted as left.
 
 The evidence hook loads during a finished run's PR publication, so the banner
-sees the hold, and reloads on `session_pr_sync` changes as the hold starts,
-settles, and releases.
+and the stage status see the hold, and reloads on `session_pr_sync` changes as
+the hold starts, settles, and releases.
 
 ## APIs
 

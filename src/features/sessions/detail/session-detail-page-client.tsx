@@ -665,6 +665,13 @@ function SessionDetailContent({
       : undefined,
   );
   const verification = reviewEvidence.value;
+  const reviewHold =
+    verification?.requirements.deliveryMode === "code" ? verification.reviewHold : null;
+  // The evidence can still describe the previous run. This run's hold starts after the run does.
+  const waitingForChecks =
+    publishingPullRequest &&
+    reviewHold?.status === "held" &&
+    Date.parse(reviewHold.startedAt) > Date.parse(currentRun.createdAt);
   const verificationState = verification?.approvalGated
     ? verification.refresh.status === "pending" || verification.refresh.status === "claimed"
       ? "checking"
@@ -2013,6 +2020,7 @@ function SessionDetailContent({
                 sessionId={session.id}
                 stageId={session.currentStageId}
                 stageName={currentStageName}
+                waitingForChecks={waitingForChecks}
               />
             ) : undefined
           }
