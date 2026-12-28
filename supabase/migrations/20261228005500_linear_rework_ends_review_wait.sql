@@ -178,5 +178,6 @@ where ready.event_type = 'review.ready' and ready.capture_mode = 'live' and read
         (ready.session_id, ready.workspace_id, ready.factory_id)
       and rerun.event_type = 'job.queued' and rerun.occurred_at > ready.occurred_at
       and rerun.trigger_type is distinct from 'comment_retry'
+      and not exists (select 1 from internal.factory_workflow_join_jobs integration where integration.job_id = rerun.job_id)
   )
 on conflict (session_id) do update set queued_at = least(dirty.queued_at, excluded.queued_at);
