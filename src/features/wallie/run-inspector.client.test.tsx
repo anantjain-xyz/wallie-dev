@@ -538,10 +538,15 @@ describe("RunInspector", () => {
       { kind: "unrecorded" },
       { kind: "unrecorded" },
       false,
-      { executionProfileAttempt: 2, frozenContext: { kind: "unavailable" } },
+      {
+        credential: "unavailable",
+        executionProfileAttempt: 2,
+        frozenContext: { kind: "unavailable" },
+        mcp: "unavailable",
+      },
     );
     const records = within(screen.getByRole("region", { name: "Recorded configuration" }));
-    expect(records.getAllByText("Unavailable")).toHaveLength(2);
+    expect(records.getAllByText("Unavailable")).toHaveLength(4);
     expect(records.getAllByText("Not recorded")).toHaveLength(2);
     expect(records.getByText("Frozen inputs").closest("tr")?.id).toBe("frozen-inputs");
     expect(records.getByText("Execution profile (job attempt 2)").closest("tr")?.id).toBe(

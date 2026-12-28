@@ -115,7 +115,9 @@ function fixture({
     }
     if (table === "get_run_mcp_manifest") {
       mcpRequests.push(JSON.parse(String(init?.body)));
-      return Response.json(mcp);
+      return table === failure
+        ? Response.json({ message: "private database error" }, { status: 403 })
+        : Response.json(mcp);
     }
     if (table === "get_run_execution_profile") {
       profileRequests.push(JSON.parse(String(init?.body)));
@@ -385,7 +387,7 @@ it("exposes only the exact planned MCP manifest and rejects material-bearing pay
     target_run_id: run.id,
   });
   const malformed = fixture({ mcp: { ...payload, credentialValue: "synthetic-unsafe-material" } });
-  expect(await loadRunInspectorMcpManifest(malformed.input)).toBeNull();
+  expect(await loadRunInspectorMcpManifest(malformed.input)).toBe("unavailable");
   expect(malformed.mcpRequests[0]).toMatchObject({ target_attempt_count: run.attemptCount });
 });
 
@@ -405,6 +407,16 @@ describe("exact-attempt credential provenance", () => {
       run_id: `eq.${run.id}`,
       attempt_count: "eq.4",
     });
+  });
+
+  it("tells a failed read from an attempt with nothing recorded", async () => {
+    const none = fixture();
+    expect(await loadRunInspectorCredential(none.input)).toBeNull();
+    expect(await loadRunInspectorMcpManifest(none.input)).toBeNull();
+    const receipts = fixture({ failure: "factory_run_credential_receipts" });
+    expect(await loadRunInspectorCredential(receipts.input)).toBe("unavailable");
+    const mcp = fixture({ failure: "get_run_mcp_manifest" });
+    expect(await loadRunInspectorMcpManifest(mcp.input)).toBe("unavailable");
   });
 });
 
