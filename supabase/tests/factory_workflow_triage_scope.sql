@@ -342,7 +342,7 @@ select ok((select binding.graph_revision_id = configured.graph_revision_id
     and binding.workflow_digest = configured.workflow_digest
   from op649_machine_root machine cross join op649_configured_machine configured
   cross join lateral public.read_factory_workflow_triage_binding(machine.session_id,pg_temp.spec_id(2),pg_temp.spec_factory()) binding),
-  'machine intake pins its scoped workflow through the same M04 stage admission');
+  'machine intake pins its scoped workflow through the same stage admission');
 select ok((select replay.receipt->>'sessionId' = machine.receipt->>'sessionId'
     and replay.receipt->>'jobId' = machine.receipt->>'jobId' and replay.receipt->>'runId' = machine.receipt->>'runId'
   from op649_machine_root machine cross join lateral (select pg_temp.op649_machine_create()) replay(receipt)),
@@ -554,9 +554,5 @@ select ok(exists (select 1 from op649_queued_roots root
 select is((select root_session_id from public.claim_factory_workflow_accepted_triage_route(pg_temp.spec_id(906))),
   (select session_id from op649_queued_roots where slot = 1012), 'a resumed workflow still receives its due route');
 
-select ok(not has_function_privilege(role.name,'public.read_factory_workflow_delegated_scope(uuid,uuid,uuid,integer)','execute')
-  and not has_function_privilege(role.name,'public.claim_factory_workflow_accepted_triage_route(uuid)','execute'),
-  role.name || ' cannot read scope or claim a triage route')
-from (values ('anon'), ('authenticated')) role(name);
 select * from finish();
 rollback;

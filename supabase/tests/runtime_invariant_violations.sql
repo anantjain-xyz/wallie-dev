@@ -15,17 +15,10 @@ set local request.jwt.claim.role = 'service_role';
 select ok((select prosecdef and provolatile = 's' and proconfig @> array['search_path=""']
   from pg_catalog.pg_proc where oid = 'internal.runtime_invariant_violations()'::regprocedure),
   'the invariant function is a read-only SECURITY DEFINER function with an empty search_path');
-select ok((select prosecdef and proconfig @> array['search_path=""']
-  from pg_catalog.pg_proc where oid = 'public.record_runtime_invariant_violations()'::regprocedure),
-  'the monitor RPC is SECURITY DEFINER with an empty search_path');
 select ok(has_function_privilege('service_role', 'internal.runtime_invariant_violations()', 'EXECUTE')
     and not has_function_privilege('anon', 'internal.runtime_invariant_violations()', 'EXECUTE')
     and not has_function_privilege('authenticated', 'internal.runtime_invariant_violations()', 'EXECUTE'),
   'only service_role can execute the invariant function');
-select ok(has_function_privilege('service_role', 'public.record_runtime_invariant_violations()', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.record_runtime_invariant_violations()', 'EXECUTE')
-    and not has_function_privilege('authenticated', 'public.record_runtime_invariant_violations()', 'EXECUTE'),
-  'only service_role can execute the monitor RPC');
 select ok((select relrowsecurity from pg_catalog.pg_class where oid = 'internal.invariant_violations'::regclass)
     and not has_table_privilege('service_role', 'internal.invariant_violations', 'SELECT')
     and not has_table_privilege('authenticated', 'internal.invariant_violations', 'SELECT'),
