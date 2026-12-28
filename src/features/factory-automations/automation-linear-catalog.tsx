@@ -99,6 +99,7 @@ type Mapping = {
   id: string;
   kind: "team" | "project";
   externalId: string;
+  savedName: string | null;
   tenant: string;
   generation: number;
 };
@@ -193,6 +194,7 @@ export function AutomationLinearCatalog({
             id: resource.id,
             kind: resource.kind,
             externalId: resource.externalId,
+            savedName: resource.label,
             tenant: installation.externalTenantId,
             generation: installation.generation,
           },
@@ -248,12 +250,15 @@ export function AutomationLinearCatalog({
             <SelectField
               className="max-w-md"
               label="Linear mapping"
-              options={mappings.map(({ id, kind }, index) => ({
-                value: id,
-                label: labels[id]
-                  ? `${labels[id]} · ${kind}`
-                  : `Mapped ${kind} ${index + 1} · Name unavailable`,
-              }))}
+              options={mappings.map(({ id, kind, savedName }, index) => {
+                const name = labels[id] ?? savedName;
+                return {
+                  value: id,
+                  label: name
+                    ? `${name} · ${kind}`
+                    : `Mapped ${kind} ${index + 1} · Name unavailable`,
+                };
+              })}
               value={scope.id}
               onValueChange={setSelection}
               wrap

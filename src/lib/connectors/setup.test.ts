@@ -12,6 +12,11 @@ const mock = vi.hoisted(() => ({
   admin: vi.fn(),
   github: vi.fn(),
   definition: vi.fn(),
+  slackChannel: vi.fn(),
+}));
+vi.mock("@/lib/connectors/slack/setup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/connectors/slack/setup")>()),
+  verifyMappedSlackChannel: mock.slackChannel,
 }));
 vi.mock("@/lib/factories/route-context", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/factories/route-context")>()),
@@ -151,6 +156,7 @@ function fixture(role = "owner", provider: "github" | "linear" = "linear") {
     configure_github_connector_request: 2,
     disable_github_connector_request: 3,
     disconnect_connector_installation: 8,
+    record_connector_resource_name: null,
     release_connector_resource: [{ resource_id: resourceId, released_at: "2026-12-13T09:00:00Z" }],
   };
   const requests: Array<{ name: string; query: URLSearchParams; body: unknown }> = [];
@@ -487,6 +493,64 @@ describe("factory connector setup", () => {
         p_enabled: true,
       },
     ]);
+  });
+
+  it("saves the name of a mapped Linear project or Slack channel, and its later name", async () => {
+    const { upstream, called, rpcData } = fixture();
+    const recorded = (name: string) => ({ ...scope, p_resource_id: resourceId, p_name: name });
+    const map = (kind: string, externalId: string) =>
+      setup({
+        action: "map",
+        installationId: connectorId,
+        expectedGeneration: 7,
+        expectedMappingRevision: 0,
+        resource: { kind, id: externalId },
+      });
+
+    upstream.mockResolvedValueOnce(Response.json({ data: { organization, project } }));
+    expect((await map("project", project.id)).status).toBe(200);
+    expect(called("record_connector_resource_name")).toEqual([recorded("Fixture project")]);
+
+    upstream.mockResolvedValueOnce(
+      Response.json({ data: { organization, project: { ...project, name: "Renamed project" } } }),
+    );
+    const lookup = await catalog(`provider=linear&kind=resource&resourceId=${resourceId}`);
+    expect(lookup.status).toBe(200);
+    expect(called("record_connector_resource_name").at(-1)).toEqual(recorded("Renamed project"));
+
+    rpcData.read_connector_installation_state = [
+      {
+        installation_id: connectorId,
+        generation: 7,
+        provider: "slack",
+        external_tenant_id: "T12345",
+        external_installation_id: "A12345",
+        status: "connected",
+      },
+    ];
+    mock.slackChannel.mockResolvedValue({ id: "C12345", name: "triage", isPrivate: true });
+    expect((await map("channel", "C12345")).status).toBe(200);
+    expect(called("record_connector_resource_name").at(-1)).toEqual(recorded("#triage"));
+  });
+
+  it("keeps a saved mapping and a finished lookup when the name could not be saved", async () => {
+    const { upstream, rpcData } = fixture();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    rpcData.record_connector_resource_name = Response.json({ code: "55P03" }, { status: 500 });
+    upstream.mockImplementation(async () => Response.json({ data: { organization, project } }));
+    const response = await setup({
+      action: "map",
+      installationId: connectorId,
+      expectedGeneration: 7,
+      expectedMappingRevision: 2,
+      resource: { kind: "project", id: project.id },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ resourceId, mappingRevision: 3 });
+    const lookup = await catalog(`provider=linear&kind=resource&resourceId=${resourceId}`);
+    expect(await lookup.json()).toMatchObject({
+      resources: [{ id: project.id, label: "Fixture project" }],
+    });
   });
 
   it("verifies GitHub’s exact selected repository and owner before publishing the numeric ID", async () => {

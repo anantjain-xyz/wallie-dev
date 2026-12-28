@@ -18237,6 +18237,16 @@ export type Database = {
         }
         Returns: Json
       }
+      record_connector_resource_name: {
+        Args: {
+          p_actor_user_id: string
+          p_factory_id: string
+          p_name: string
+          p_resource_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       record_factory_automation_occurrence: {
         Args: {
           p_automation_id: string

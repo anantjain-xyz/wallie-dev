@@ -230,11 +230,13 @@ export async function readConnectorCatalog(
         teamId: installation.teamId,
         channelId: resource.external_resource_id,
       });
+      const label = `#${channel.name}`;
+      await rememberResourceName(admin, scope, resource.id, label);
       return {
         provider: "slack",
         kind: "resource",
         tenant: { id: installation.teamId, label: installation.teamName },
-        resources: [{ id: channel.id, label: `#${channel.name}` }],
+        resources: [{ id: channel.id, label }],
         nextCursor: null,
       };
     }
@@ -261,6 +263,7 @@ export async function readConnectorCatalog(
         const mapped = await linear.resource(kind, resource.external_resource_id);
         if (mapped.resourceId !== resource.external_resource_id || mapped.tenantId !== tenantId)
           throw new ConnectorProviderUnavailable("linear");
+        if (mapped.label) await rememberResourceName(admin, scope, resource.id, mapped.label);
         return {
           provider: "linear",
           kind: "resource",
@@ -338,6 +341,20 @@ export async function readConnectorCatalog(
     })),
     nextCursor: data.length > connectorCatalogPageSize ? (repositories.at(-1)?.id ?? null) : null,
   };
+}
+
+/**
+ * Keeps the name a provider returned, so factory managers, who cannot look it
+ * up, see it too. The mapping works by ID, so a name that could not be saved
+ * does not fail the save or the lookup; the next lookup saves it.
+ */
+async function rememberResourceName(admin: Admin, scope: Scope, resourceId: string, name: string) {
+  const { error } = await admin.rpc("record_connector_resource_name", {
+    ...scope,
+    p_resource_id: resourceId,
+    p_name: name,
+  });
+  if (error) console.warn("[connector-setup] resource name not saved", { resourceId });
 }
 
 async function publishMapping(
@@ -547,7 +564,9 @@ export async function applyConnectorSetup(
       teamId: installation.external_tenant_id,
       channelId: id,
     });
-    return publishMapping(admin, scope, { ...mapping, externalId: channel.id });
+    const saved = await publishMapping(admin, scope, { ...mapping, externalId: channel.id });
+    await rememberResourceName(admin, scope, saved.resourceId, `#${channel.name}`);
+    return saved;
   }
   if ((kind === "team" || kind === "project") && installation.provider === "linear") {
     const secret = await linearCredential(admin, scope);
@@ -555,7 +574,9 @@ export async function applyConnectorSetup(
     if (verified.tenantId !== installation.external_tenant_id || verified.resourceId !== id) {
       throw new ConnectorSetupFailure(409, "Linear organization or resource changed.");
     }
-    return publishMapping(admin, scope, { ...mapping, externalId: id });
+    const saved = await publishMapping(admin, scope, { ...mapping, externalId: id });
+    if (verified.label) await rememberResourceName(admin, scope, saved.resourceId, verified.label);
+    return saved;
   }
   throw new ConnectorSetupFailure(422, "The resource type does not match this connector.");
 }

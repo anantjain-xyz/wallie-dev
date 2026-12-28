@@ -69,6 +69,16 @@ mapping history in their own factory. The installation state lookup returns
 `connected`, `credential_unavailable`, or `disconnected` and omits credential
 material.
 
+The last name Linear or Slack returned for a mapped resource is kept in
+`internal.connector_resource_names`. `record_connector_resource_name` saves it
+when an owner or admin maps the resource or opens its mapping, so a rename
+shows after the next such visit. The manager inventory returns it as the label,
+because factory managers cannot look up names at the provider. It is for
+display only. It is not in the member-readable mapping table because it can
+name a private Slack channel. A GitHub repository's label comes from its synced
+`github_repositories` row. A mapping saved before names were kept has none
+until an owner or admin opens it.
+
 ## Factory connectors
 
 Open **Factory → Connectors** (`/w/<slug>/connectors?factory=<id>`) for the

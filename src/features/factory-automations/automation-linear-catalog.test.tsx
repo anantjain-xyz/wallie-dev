@@ -142,3 +142,29 @@ it("retries scoped lookups and serializes selected provider IDs without dropping
   expect(urls).toContain(`${endpoint}/catalog?provider=linear&kind=team&resourceId=${mappingId}`);
   expect(urls).toContain(`${endpoint}/catalog?provider=linear&kind=project`);
 });
+
+it("names a mapping from its saved name when the provider lookup fails", async () => {
+  const [mapping] = inventory.resources;
+  const secondId = "66410000-0000-4000-8000-000000000107";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = new URL(String(input), "https://wallie.test");
+      if (url.pathname !== endpoint) return Response.json({}, { status: 502 });
+      return Response.json({
+        ...inventory,
+        resources: [
+          { ...mapping, label: "Engineering" },
+          { ...mapping, id: secondId, externalId: projectId, label: null },
+        ],
+      });
+    }),
+  );
+  fields(true);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("combobox", { name: "Linear mapping" }));
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Engineering · team",
+    "Mapped team 2 · Name unavailable",
+  ]);
+});

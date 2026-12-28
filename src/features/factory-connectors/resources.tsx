@@ -239,13 +239,10 @@ function ProviderResources({
   const resource = resources.find(({ id }) => id === selected) ?? resources[0];
   const status = resource?.connectionStatus ?? installation?.status;
   const canUseProvider = resource?.enabled === true && status === "connected";
+  // A lookup also saves the name, so a rename reaches the factory's managers.
   const verified = useConnectorCatalog(
     endpoint,
-    inventory.canConfigure &&
-      resource &&
-      !resource.label &&
-      status === "connected" &&
-      provider !== "github"
+    inventory.canConfigure && resource && status === "connected" && provider !== "github"
       ? new URLSearchParams({ provider, kind: "resource", resourceId: resource.id }).toString()
       : null,
   );
@@ -329,11 +326,18 @@ function ProviderResources({
               <p className="text-xs text-muted">
                 {inventory.canConfigure
                   ? "To identify or replace this mapping, find the resource by name below. The current mapping won’t change automatically."
-                  : "A workspace admin can find this resource by name in connector setup."}
+                  : provider === "github"
+                    ? "A workspace admin can find this resource by name in connector setup."
+                    : "Its name appears here after a workspace admin opens this mapping."}
               </p>
             ) : null}
             <ResourceIdDetails ids={[resource.externalId]} label="Provider resource ID" />
-            <CatalogStatus catalog={verified} label="mapped resource name" />
+            {resource.label && verified.loading ? null : (
+              <CatalogStatus
+                catalog={verified}
+                label={resource.label ? "current name" : "mapped resource name"}
+              />
+            )}
           </>
         ) : null}
         {status ? (
