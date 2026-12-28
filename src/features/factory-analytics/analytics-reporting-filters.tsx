@@ -11,7 +11,6 @@ import { SelectField } from "@/components/ui/select";
 import { analyticsEnvironmentControl } from "./analytics-filter-model";
 import {
   analyticsCoreFields,
-  analyticsEvidenceFields,
   analyticsFieldsHref,
   applyAnalyticsFields,
 } from "./analytics-navigation";
@@ -38,17 +37,16 @@ export function AnalyticsReportingFilters({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const core = analyticsCoreFields(factoryId, query);
-  const evidence = analyticsEvidenceFields(query.evidence);
   const environment = query.environment ?? "";
   const defaultCompare = query.comparison ? "previous" : "off";
   const fieldsHref = (changes: Parameters<typeof applyAnalyticsFields>[0]) =>
-    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, evidence, scorerFields));
+    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, scorerFields));
   const environmentControl = analyticsEnvironmentControl(environments ?? null, environment);
   const missingEnvironment = environmentControl.missing;
   // A rejected environment keeps the control, so the error has something to fix.
   const showEnvironment = environmentControl.visible || Boolean(errors.environment);
   const clearEnvironment = analyticsFieldsHref(action, {
-    ...applyAnalyticsFields({ environment: undefined }, core, evidence, scorerFields),
+    ...applyAnalyticsFields({ environment: undefined }, core, scorerFields),
     ...dates,
   });
   return (
