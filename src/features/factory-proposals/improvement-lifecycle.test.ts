@@ -328,10 +328,18 @@ describe("improvement lifecycle", () => {
     expect(improvementLifecycle(input({ adoption, outcomes: degraded })).verdict.action).toEqual({
       kind: "rollback",
     });
-    expect(
-      improvementLifecycle(input({ adoption, outcomes: degraded, workspaceOperator: false }))
-        .verdict.action,
-    ).toBeUndefined();
+  });
+
+  it.each([
+    [{ workspaceOperator: false }, "A workspace owner or admin can review rollback."],
+    [{ factoryActive: false }, "Rollback is unavailable for an archived factory."],
+    [{}, /is no longer current/],
+  ])("says why a degraded release can't be rolled back (%o)", (viewer, detail) => {
+    // The server reports a restore as ineligible in all of these cases.
+    const degraded = outcomes({ status: "degraded", restore: { eligible: false, receipt: null } });
+    const { verdict } = improvementLifecycle(input({ adoption, outcomes: degraded, ...viewer }));
+    expect(verdict.action).toBeUndefined();
+    expect(verdict.detail).toMatch(detail);
   });
 
   it("separates measuring from inconclusive outcomes", () => {
