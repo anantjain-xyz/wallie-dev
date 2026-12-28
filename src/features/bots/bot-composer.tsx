@@ -20,7 +20,7 @@ import { BOT_MESSAGE_IMAGE_ACCEPT, BOT_MESSAGE_MAX_IMAGES } from "@/lib/bots/ima
 import { extractDroppedFiles, hasDraggedFiles } from "@/lib/files/dropped-files";
 import { cn } from "@/lib/utils";
 
-import { pastedImageFiles, type BotImageDraft } from "./bot-image-drafts";
+import { botImageFailureText, pastedImageFiles, type BotImageDraft } from "./bot-image-drafts";
 
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import { blankBotMessage } from "./bot-thread-state";
@@ -86,7 +86,7 @@ function imageStatusText(drafts: readonly BotImageDraft[]) {
   const parts = [
     uploading ? `Uploading ${uploading} ${uploading === 1 ? "image" : "images"}.` : "",
     ready ? `${ready} ${ready === 1 ? "image" : "images"} attached.` : "",
-    ...failed.map((draft) => `${draft.fileName} did not upload.`),
+    ...failed.map(botImageFailureText),
   ];
   return parts.filter(Boolean).join(" ");
 }

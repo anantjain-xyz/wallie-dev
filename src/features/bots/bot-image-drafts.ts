@@ -17,7 +17,7 @@ export type BotImageDraft = {
   status: "uploading" | "ready" | "error";
   /** The uploaded image, once ready. */
   image?: BotMessageImage;
-  /** Why it failed, in plain words. */
+  /** Why it failed and what to do about it, in plain words. */
   error?: string;
   /** Kept so Retry can upload it again. */
   file?: File;
@@ -83,15 +83,24 @@ export function botImagesSettled(drafts: readonly BotImageDraft[]) {
   return drafts.every((draft) => draft.status === "ready");
 }
 
+const RETRY_OR_REMOVE = "Retry or remove it to send.";
+
+/** What the composer says about an image that failed to upload. */
+export function botImageFailureText(draft: Pick<BotImageDraft, "error" | "fileName">) {
+  return `${draft.fileName} didn’t upload. ${draft.error ?? RETRY_OR_REMOVE}`;
+}
+
 async function readError(response: Response) {
-  const body: unknown = await response.json().catch(() => null);
-  const error =
-    body && typeof body === "object" && "error" in body && typeof body.error === "string"
-      ? body.error
-      : null;
-  if (response.status === 429) return "You’re attaching images quickly; wait a moment, then retry.";
-  if (response.status === 413) return "Images can be up to 4 MB each.";
-  return error && response.status < 500 ? error : "Couldn’t upload the image. Retry.";
+  if (response.status === 429) return "You’re attaching images quickly. Wait a moment, then retry.";
+  if (response.status === 413) return "Images can be up to 4 MB each. Remove it to send.";
+  const body = (await response.json().catch(() => null)) as {
+    code?: unknown;
+    error?: unknown;
+  } | null;
+  // The route refused the file itself, so another try would fail too.
+  return body?.code === "invalid_image" && typeof body.error === "string"
+    ? `${body.error} Remove it to send.`
+    : RETRY_OR_REMOVE;
 }
 
 /** The member's own image routes, for `BotChatView`'s `imageUploads`. */
@@ -110,7 +119,7 @@ export function botImageUploadsFor(botId: string): BotImageUploads {
         const body = (await response.json()) as { image: BotMessageImage };
         return { ok: true, image: body.image };
       } catch {
-        return { ok: false, error: "Couldn’t upload the image. Check your connection and retry." };
+        return { ok: false, error: "Check your connection, then retry." };
       }
     },
     remove(imageId) {
