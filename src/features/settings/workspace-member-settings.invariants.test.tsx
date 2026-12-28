@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type {
   SettingsInitialData,
-  SettingsSetupData,
+  SettingsPageData,
   SettingsWorkspaceProfile,
   WorkspaceInvitationsSnapshot,
 } from "@/features/settings/data";
@@ -20,12 +20,12 @@ vi.mock("@/features/settings/islands/workspace-islands", () => ({
   WorkspaceProfileIsland: () => <p>Profile data</p>,
 }));
 
-const READS = ["setup", "invitations", "profile"] as const;
+const READS = ["members", "invitations", "profile"] as const;
 type Read = (typeof READS)[number];
 const SECTIONS: Record<Read, { data: string; error: string }> = {
   invitations: { data: "Invitations data", error: "Could not load invitations." },
   profile: { data: "Profile data", error: "Could not load your profile." },
-  setup: { data: "Members data", error: "Could not load active members." },
+  members: { data: "Members data", error: "Could not load active members." },
 };
 
 async function renderReads(reads: Record<Read, Promise<unknown>>, canManage: boolean) {
@@ -40,7 +40,7 @@ async function renderReads(reads: Record<Read, Promise<unknown>>, canManage: boo
           } as SettingsInitialData
         }
         invitations={reads.invitations as Promise<WorkspaceInvitationsSnapshot>}
-        setup={reads.setup as Promise<SettingsSetupData>}
+        members={reads.members as Promise<SettingsPageData["workspaceMembers"]>}
       />
       <WorkspacePersonalProfile profile={reads.profile as Promise<SettingsWorkspaceProfile>} />
     </>,
@@ -65,11 +65,7 @@ describe("workspace members, invitations and profile", () => {
               READS.map((read) => {
                 const result = scheduler
                   .schedule(Promise.resolve(), read)
-                  .then(() =>
-                    failed.includes(read)
-                      ? Promise.reject(new Error(read))
-                      : { workspaceMembers: [] },
-                  );
+                  .then(() => (failed.includes(read) ? Promise.reject(new Error(read)) : []));
                 void result.catch(() => undefined);
                 return [read, result];
               }),

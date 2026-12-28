@@ -101,9 +101,7 @@ export function applySavedPipelineToData(
       ...currentData.setupHealth,
       defaultPipeline: {
         configured: pipeline.stages.length > 0,
-        pipelineId: pipeline.id,
         stageCount: pipeline.stages.length,
-        status: pipeline.stages.length > 0 ? "ready" : "missing",
       },
     },
   };

@@ -53,8 +53,6 @@ function withLinearKey(data: Data, configured: boolean) {
   const copy = structuredClone(data);
   copy.setupHealth.linearKey = {
     configured,
-    status: configured ? "present" : "missing",
-    updatedAt: configured ? "2026-05-16T18:00:00.000Z" : null,
   };
   return copy;
 }

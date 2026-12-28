@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 
 import type {
   SettingsInitialData,
-  SettingsSetupData,
+  SettingsPageData,
   SettingsWorkspaceProfile,
   WorkspaceInvitationsSnapshot,
 } from "@/features/settings/data";
@@ -43,11 +43,11 @@ function WorkspaceSettingsLoading({ label }: { label: string }) {
 export function WorkspaceMemberSettings({
   initialData,
   invitations,
-  setup,
+  members,
 }: {
   initialData: SettingsInitialData;
   invitations: Promise<WorkspaceInvitationsSnapshot>;
-  setup: Promise<SettingsSetupData>;
+  members: Promise<SettingsPageData["workspaceMembers"]>;
 }) {
   const { canManage, currentMember, workspace } = initialData;
   return (
@@ -57,9 +57,9 @@ export function WorkspaceMemberSettings({
           <h3 className={settingsSubheadingClass}>Active members</h3>
           <Suspense fallback={<WorkspaceSettingsLoading label="active members" />}>
             <WorkspaceSettingsRead
-              data={setup}
+              data={members}
               error={<WorkspaceSettingsLoadError label="active members" />}
-              render={({ workspaceMembers }) => (
+              render={(workspaceMembers) => (
                 <WorkspaceMembersIsland
                   canManage={canManage}
                   currentMemberId={currentMember.id}

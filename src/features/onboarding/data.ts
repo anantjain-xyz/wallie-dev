@@ -244,7 +244,6 @@ function claudeCodeConnectionStatus(row: { updated_at: string } | null, checkedA
     return {
       checkedAt,
       connected: false,
-      status: "missing" as const,
       updatedAt: null,
     };
   }
@@ -252,7 +251,6 @@ function claudeCodeConnectionStatus(row: { updated_at: string } | null, checkedA
   return {
     checkedAt,
     connected: true,
-    status: "connected" as const,
     updatedAt: row.updated_at,
   };
 }
@@ -267,7 +265,6 @@ function openCodeConnectionStatus(
       checkedAt,
       connected: false,
       providers,
-      status: "missing" as const,
       updatedAt: null,
     };
   }
@@ -276,7 +273,6 @@ function openCodeConnectionStatus(
     checkedAt,
     connected: true,
     providers,
-    status: "connected" as const,
     updatedAt: row.updated_at,
   };
 }
@@ -683,7 +679,6 @@ function deriveLinearRouting(row: LinearRoutingRow | null): LinearRoutingConfig 
 function deriveSetupHealth(
   snapshot: OnboardingSnapshot,
   selectedGithubRepositoryId: string | null,
-  canManage: boolean,
 ): OnboardingSetupHealth {
   const repositoryHealth = buildRepositorySetupHealth(snapshot.github, selectedGithubRepositoryId);
   const primaryRepositoryId = repositoryHealth.primaryRepositoryProfile.repositoryId;
@@ -695,13 +690,11 @@ function deriveSetupHealth(
     snapshot.agentConfigRows.map((row) => ({ key: row.key, value: row.value_json })),
   );
   const configuredKeys = savedAgentConfigKeys(snapshot.agentConfigRows);
-  const secretKeys = [...new Set(snapshot.secretRows.map((row) => row.key))].sort();
   const linearSecret = snapshot.secretRows.find((row) => row.key === "LINEAR_API_KEY") ?? null;
   return {
     agentConfig: {
       configured: configuredKeys.length > 0,
       configuredKeys,
-      status: configuredKeys.length > 0 ? "present" : "missing",
       values: agentConfig,
     },
     claudeCodeConnection: claudeCodeConnectionStatus(
@@ -723,27 +716,16 @@ function deriveSetupHealth(
     ),
     defaultPipeline: {
       configured: Boolean(pipeline && pipeline.stages.length > 0),
-      pipelineId: pipeline?.id ?? null,
       stageCount: pipeline?.stages.length ?? 0,
-      status: pipeline && pipeline.stages.length > 0 ? "ready" : "missing",
     },
     githubInstallation: {
       connected: Boolean(snapshot.github.installation && !snapshot.github.installation.suspended),
-      installationId: snapshot.github.installation?.installationId ?? null,
-      status: snapshot.github.installation ? "present" : "missing",
-      suspended: snapshot.github.installation?.suspended ?? null,
       targetName: snapshot.github.installation?.targetName ?? null,
-      updatedAt: snapshot.github.installation?.updatedAt ?? null,
     },
     latestSandboxCapabilityCheck: mapSandboxCapabilityCheck(latestSandboxRow),
     sandboxConnection: deriveActiveSandboxConnectionHealth(snapshot.sandboxSettings),
     linearKey: {
       configured: Boolean(linearSecret),
-      status: linearSecret ? "present" : "missing",
-      updatedAt: linearSecret?.updated_at ?? null,
-    },
-    workspaceSecrets: {
-      configuredKeys: canManage ? secretKeys : [],
     },
     ...repositoryHealth,
   };
@@ -765,7 +747,7 @@ function mapWorkspaceOnboardingData(
   const onboarding = mapOnboardingRow(snapshot.onboardingRow);
   const canManage = currentMember.role === "owner" || currentMember.role === "admin";
   const workspaceSecrets = canManage ? snapshot.secretRows.map(mapSecretPreview) : [];
-  const setupHealth = deriveSetupHealth(snapshot, onboarding.selectedGithubRepositoryId, canManage);
+  const setupHealth = deriveSetupHealth(snapshot, onboarding.selectedGithubRepositoryId);
 
   return {
     agentConfig: setupHealth.agentConfig.values,
@@ -859,10 +841,8 @@ async function loadRepositorySelectionHealthDelta(
         configured: false,
         fullName: null,
         repositoryId: null,
-        status: "missing",
       },
       repositorySetup: {
-        configured: false,
         repositoryId: null,
         status: "placeholder",
       },
@@ -870,7 +850,6 @@ async function loadRepositorySelectionHealthDelta(
         configured: false,
         fullName: null,
         repositoryId: null,
-        status: "missing",
       },
     };
   }
@@ -919,10 +898,8 @@ async function loadRepositorySelectionHealthDelta(
       configured: primaryProfileMatches,
       fullName: primaryProfileMatches ? (repository?.full_name ?? null) : null,
       repositoryId: primaryProfileMatches ? selectedRepositoryId : null,
-      status: primaryProfileMatches ? "ready" : "missing",
     },
     repositorySetup: {
-      configured: repositorySetupStatus === "ready",
       repositoryId: repository ? selectedRepositoryId : null,
       status: repositorySetupStatus,
     },
@@ -930,7 +907,6 @@ async function loadRepositorySelectionHealthDelta(
       configured: Boolean(repository),
       fullName: repository?.full_name ?? null,
       repositoryId: repository?.id ?? null,
-      status: repository ? "ready" : "missing",
     },
   };
 }

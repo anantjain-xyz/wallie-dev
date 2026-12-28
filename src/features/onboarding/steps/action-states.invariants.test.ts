@@ -82,7 +82,7 @@ describe("linear step", () => {
                 linearSecret: secret ? workspaceSecret("LINEAR_API_KEY") : null,
                 onboarding: { ...outcome, status },
                 setupHealth: {
-                  linearKey: { configured, status: "missing", updatedAt: null },
+                  linearKey: { configured },
                 },
               });
               // Only this visit's test, or else a key the server holds, lets Continue through.

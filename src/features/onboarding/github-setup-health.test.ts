@@ -55,11 +55,7 @@ describe("applyGitHubSetupHealth", () => {
 
     expect(health.githubInstallation).toEqual({
       connected: false,
-      installationId: 42,
-      status: "present",
-      suspended: true,
       targetName: "acme",
-      updatedAt: "2026-05-16T18:00:00.000Z",
     });
     expect(health.selectedRepository).toMatchObject({ configured: true, repositoryId: "repo-1" });
     expect(health.sandboxConnection).toBe(data.setupHealth.sandboxConnection);

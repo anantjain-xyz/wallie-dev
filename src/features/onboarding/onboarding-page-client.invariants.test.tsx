@@ -278,7 +278,7 @@ describe("OnboardingPageClient", () => {
               onboarding: { currentStep, skippedSteps: skipped ? ["linear"] : [] },
             });
             if (keyReported) {
-              data.setupHealth.linearKey = { configured: true, status: "present", updatedAt: null };
+              data.setupHealth.linearKey = { configured: true };
             }
             renderSetup(data);
             const links = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
