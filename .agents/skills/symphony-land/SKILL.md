@@ -32,8 +32,14 @@ If the PR is already `MERGED` when entering this skill, skip the merge: record t
        0:*) break ;;       # all checks passed
        8:*) sleep 30 ;;    # checks still pending — keep waiting
        *"no checks reported"*)
-         # A fresh push has none yet; still none after 2 minutes means the repo has none.
-         if [ "$attempt" -gt 4 ]; then rc=0; break; fi
+         # A fresh push has none yet. After 2 minutes, accept none only if the base
+         # branch has none either; otherwise CI is late, so keep waiting.
+         if [ "$attempt" -gt 4 ]; then
+           base=$(gh pr view --json baseRefName -q .baseRefName)
+           runs=$(gh api "repos/{owner}/{repo}/commits/$base/check-runs" -q .total_count)
+           statuses=$(gh api "repos/{owner}/{repo}/commits/$base/status" -q .total_count)
+           if [ "$runs:$statuses" = "0:0" ]; then rc=0; break; fi
+         fi
          sleep 30 ;;
        *) echo "PR checks failed (exit $rc)" >&2; exit 1 ;;
      esac
