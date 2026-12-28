@@ -57,7 +57,7 @@ function sidebar(
   factory: FactorySelectionOption = mobile,
   sessions?: { id: string; slug: string },
 ) {
-  const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
+  const { drawer, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
     factories: [factory],
     pathname,
@@ -69,7 +69,7 @@ function sidebar(
       getLinkProps={({ href }) => ({ href })}
       items={items}
       pathname={pathname}
-      rail={rail}
+      rail={drawer}
       sessions={sessions}
       sidebarRef={() => {}}
       wideContent={false}

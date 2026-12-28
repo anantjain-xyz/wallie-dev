@@ -118,7 +118,7 @@ describe("workspace location", () => {
     fc.assert(
       fc.property(catalog, fc.boolean(), (factories, canManageDefinition) => {
         for (const route of routes) {
-          const { drawer, rail, sidebar, tabs } = getGroupedWorkspaceNavigation({
+          const { drawer, sidebar, tabs } = getGroupedWorkspaceNavigation({
             canManageDefinition,
             factories,
             pathname: workspaceLocationForRoute(route, slug).indexPath,
@@ -127,7 +127,7 @@ describe("workspace location", () => {
           });
           const destinations: string[] = sidebar.map(({ label }) => label);
           expect(new Set(destinations).size).toBe(destinations.length);
-          for (const [id, groups] of [...Object.entries(drawer), ...Object.entries(rail)]) {
+          for (const [id, groups] of Object.entries(drawer)) {
             const pages = groups.flatMap(({ items }) => items.map(({ label }) => label));
             expect(new Set(pages).size, id).toBe(pages.length);
             expect(

@@ -145,7 +145,7 @@ describe("WorkspaceDrawerNavigation", () => {
   });
 
   it("lists the same Factory pages as the desktop rail's Factory group", () => {
-    const { drawer, rail, sidebar } = getGroupedWorkspaceNavigation({
+    const { drawer, sidebar } = getGroupedWorkspaceNavigation({
       canManageDefinition: true,
       factories: [
         { id: "mobile", name: "Mobile", isDefault: false, status: "active", canManage: true },
@@ -154,7 +154,6 @@ describe("WorkspaceDrawerNavigation", () => {
       scope: { kind: "global" },
       workspaceSlug: "acme",
     });
-    expect(rail.factory).toBe(drawer.factory);
     render(
       <WorkspaceDrawerNavigation
         getLinkProps={({ href }) => ({ href })}
@@ -170,7 +169,9 @@ describe("WorkspaceDrawerNavigation", () => {
         link.textContent,
         link.getAttribute("href"),
       ]),
-    ).toEqual(rail.factory?.flatMap(({ items }) => items.map(({ href, label }) => [label, href])));
+    ).toEqual(
+      drawer.factory?.flatMap(({ items }) => items.map(({ href, label }) => [label, href])),
+    );
     expect(
       Array.from(views.querySelectorAll('[role="group"]'), (group) =>
         group.getAttribute("aria-labelledby"),
