@@ -230,7 +230,6 @@ describe("canonical onboarding snapshot", () => {
       codexCredentials: {
         account_email: "owner@example.com",
         access_token_expires_at: "2099-01-01T00:00:00.000Z",
-        auth_reconnect_reason: null,
         auth_reconnect_required: false,
         credential_type: "platform_api_key",
         updated_at: NOW,
@@ -315,7 +314,6 @@ describe("canonical onboarding snapshot", () => {
       codexCredentials: {
         account_email: "owner@example.com",
         access_token_expires_at: null,
-        auth_reconnect_reason: "Refresh token was rejected.",
         auth_reconnect_required: true,
         credential_type: "chatgpt_auth_json",
         updated_at: NOW,

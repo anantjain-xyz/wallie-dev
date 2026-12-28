@@ -76,9 +76,7 @@ export async function GET(request: NextRequest) {
       },
       { onConflict: "user_id" },
     )
-    .select(
-      "account_email, auth_cache_last_refresh, credential_generation, credential_type, credential_version, updated_at",
-    )
+    .select("account_email, credential_generation, credential_type, credential_version, updated_at")
     .single();
 
   if (error) {

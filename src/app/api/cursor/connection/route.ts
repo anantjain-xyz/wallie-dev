@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   const { data, error } = await admin
     .from("user_cursor_credentials")
     .select(
-      "account_email, api_key_expires_at, credential_generation, reconnect_required, reconnect_reason, updated_at",
+      "account_email, api_key_expires_at, credential_generation, reconnect_required, updated_at",
     )
     .eq("user_id", auth.userId)
     .maybeSingle();
@@ -127,7 +127,6 @@ function connectionStatus(
     account_email: string | null;
     api_key_expires_at: string;
     credential_generation: string;
-    reconnect_reason: string | null;
     reconnect_required: boolean;
     updated_at: string;
   } | null,

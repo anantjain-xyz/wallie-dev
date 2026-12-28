@@ -327,7 +327,6 @@ type OnboardingSnapshot = {
   codexCredentials: {
     account_email: string | null;
     access_token_expires_at: string | null;
-    auth_reconnect_reason: string | null;
     auth_reconnect_required: boolean;
     credential_type: string;
     updated_at: string;
@@ -336,7 +335,6 @@ type OnboardingSnapshot = {
   cursorCredentials: {
     account_email: string | null;
     api_key_expires_at: string;
-    reconnect_reason: string | null;
     reconnect_required: boolean;
     updated_at: string;
   } | null;
@@ -463,7 +461,7 @@ function createOnboardingSnapshot(
             admin
               .from("user_codex_credentials")
               .select(
-                "account_email, access_token_expires_at, auth_reconnect_reason, auth_reconnect_required, credential_type, updated_at",
+                "account_email, access_token_expires_at, auth_reconnect_required, credential_type, updated_at",
               )
               .eq("user_id", context.user.id)
               .maybeSingle(),
@@ -478,9 +476,7 @@ function createOnboardingSnapshot(
           timestampQueryResult(
             admin
               .from("user_cursor_credentials")
-              .select(
-                "account_email, api_key_expires_at, reconnect_reason, reconnect_required, updated_at",
-              )
+              .select("account_email, api_key_expires_at, reconnect_required, updated_at")
               .eq("user_id", context.user.id)
               .maybeSingle(),
           ),

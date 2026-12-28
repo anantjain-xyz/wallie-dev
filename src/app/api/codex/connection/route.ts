@@ -57,7 +57,7 @@ const requestSchema = z
   });
 
 const statusColumns =
-  "account_email, access_token_expires_at, auth_cache_last_refresh, auth_reconnect_reason, auth_reconnect_required, credential_generation, credential_type, credential_version, updated_at";
+  "account_email, access_token_expires_at, auth_reconnect_required, credential_generation, credential_type, credential_version, updated_at";
 
 export async function GET() {
   const supabase = await createSupabaseServerClient();
