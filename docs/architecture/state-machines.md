@@ -1315,19 +1315,20 @@ RPCs run READ COMMITTED; each one re-reads its guard after the lock.
 
 ### Bot
 
-**State lives in** `public.bots.status`, `is_default`, `create_request_id` + `create_request_digest`, `instructions_revision`, `briefs_enabled` + `briefs_revision`, `model` + `model_revision`, `last_message_sequence`, `last_read_sequence`. **Owners**: `ensure_my_bot`, `create_bot`, `rename_bot`, `set_bot_profile`, `set_bot_instructions`, `set_bot_model`, `set_bot_briefs`, `archive_bot`, `unarchive_bot`, `mark_bot_read`.
+**State lives in** `public.bots.status`, `is_default`, `create_request_id` + `create_request_digest`, `instructions_revision`, `briefs_enabled` + `briefs_revision`, `model` + `model_revision`, `last_message_sequence`, `last_read_sequence`. **Owners**: trigger `workspace_members_create_default_bot`, `ensure_my_bot`, `create_bot`, `rename_bot`, `set_bot_profile`, `set_bot_instructions`, `set_bot_model`, `set_bot_briefs`, `archive_bot`, `unarchive_bot`, `mark_bot_read`.
 
 **States**: `active` · `archived` (readable; takes no message, turn or card resolution).
 
-| From       | Event / function                                          | To                           | Guard                                                                                                                              |
-| ---------- | --------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| none       | `ensure_my_bot`                                           | `active` default             | Unique default per owner; a loser reads the winner's row                                                                           |
-| none       | `create_bot`                                              | `active`                     | At most 10 active and 50 total; unique lower-case name                                                                             |
-| `active`   | `archive_bot`                                             | `archived`                   | Not the default bot; cancels active turns                                                                                          |
-| `archived` | `unarchive_bot`                                           | `active`                     | Active capacity                                                                                                                    |
-| `active`   | `set_bot_instructions`, `set_bot_model`, `set_bot_briefs` | `active`, revision + 1       | `expected_revision` matches, otherwise `PT409`; an unchanged value succeeds without a new revision; briefs on the default bot only |
-| `active`   | `rename_bot`, `set_bot_profile`                           | `active`, new values         | Valid and, for a name, unique                                                                                                      |
-| any        | `mark_bot_read`                                           | `last_read_sequence` forward | Clamped to `last_message_sequence`                                                                                                 |
+| From       | Event / function                                            | To                           | Guard                                                                                                                              |
+| ---------- | ----------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| none       | member joins or comes back (trigger on `workspace_members`) | `active` default             | Active human member, workspace not being deleted, no default bot yet                                                               |
+| none       | `ensure_my_bot`                                             | `active` default             | Unique default per owner; a loser reads the winner's row                                                                           |
+| none       | `create_bot`                                                | `active`                     | At most 10 active and 50 total; unique lower-case name                                                                             |
+| `active`   | `archive_bot`                                               | `archived`                   | Not the default bot; cancels active turns                                                                                          |
+| `archived` | `unarchive_bot`                                             | `active`                     | Active capacity                                                                                                                    |
+| `active`   | `set_bot_instructions`, `set_bot_model`, `set_bot_briefs`   | `active`, revision + 1       | `expected_revision` matches, otherwise `PT409`; an unchanged value succeeds without a new revision; briefs on the default bot only |
+| `active`   | `rename_bot`, `set_bot_profile`                             | `active`, new values         | Valid and, for a name, unique                                                                                                      |
+| any        | `mark_bot_read`                                             | `last_read_sequence` forward | Clamped to `last_message_sequence`                                                                                                 |
 
 **Invariants**
 
@@ -2557,7 +2558,7 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 
 ### Workspace member
 
-**State lives in** `public.workspace_members.is_active`, `.role`. `absent` → `active` (workspace creation or accepted invitation) → `inactive` (`internal.remove_workspace_member`, never the owner) → `active` (new invitation). Factory access follows `is_active`; trigger `audit_workspace_member_factory_suspension` records the change. Removal locks the workspace's pipelines, then the member and its factories without waiting; on contention it releases everything and retries up to 20 times, 50 ms apart, before it waits like any other writer.
+**State lives in** `public.workspace_members.is_active`, `.role`. `absent` → `active` (workspace creation or accepted invitation) → `inactive` (`internal.remove_workspace_member`, never the owner) → `active` (new invitation). Factory access follows `is_active`; trigger `audit_workspace_member_factory_suspension` records the change. Becoming `active` creates the member's default bot if they have none (trigger `workspace_members_create_default_bot`). Removal locks the workspace's pipelines, then the member and its factories without waiting; on contention it releases everything and retries up to 20 times, 50 ms apart, before it waits like any other writer.
 
 ### Workspace deletion
 

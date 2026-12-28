@@ -31,6 +31,8 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
   (pg_temp.id(3), pg_temp.id(101), pg_temp.id(3), 'human', 'admin', true),
   (pg_temp.id(5), pg_temp.id(101), pg_temp.id(5), 'human', 'member', true),
   (pg_temp.id(4), pg_temp.id(102), pg_temp.id(4), 'human', 'owner', true);
+-- Joining gave each member a default bot; these replace them with known ids.
+delete from public.bots where workspace_id in (pg_temp.id(101), pg_temp.id(102));
 -- Bots: 201 member 1's default, 202 member 1's second bot, 203 member 2's
 -- default, 205 member 5's default, 204 member 4's default (W2).
 insert into public.bots(id, workspace_id, owner_member_id, name, is_default) values

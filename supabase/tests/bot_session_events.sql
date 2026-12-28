@@ -122,6 +122,8 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
   (pg_temp.id(5), pg_temp.id(101), pg_temp.id(5), 'human', 'member', true, 'Member Five'),
   (pg_temp.id(6), pg_temp.id(101), pg_temp.id(6), 'human', 'member', true, 'Member Six'),
   (pg_temp.id(7), pg_temp.id(102), pg_temp.id(7), 'human', 'owner', true, 'Owner Seven');
+-- Joining gave each member a default bot; these replace them with known ids.
+delete from public.bots where workspace_id in (pg_temp.id(101), pg_temp.id(102));
 insert into public.bots(id, workspace_id, owner_member_id, is_default, created_at)
 select pg_temp.id(700 + n), case when n = 7 then pg_temp.id(102) else pg_temp.id(101) end, pg_temp.id(n), true,
   now() - make_interval(mins => 10 - n)

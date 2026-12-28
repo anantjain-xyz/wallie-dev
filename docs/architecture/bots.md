@@ -31,9 +31,15 @@ name; `src/lib/wallie/` is the stage-running agent, not a bot.
   and admins get no extra access, and nothing in v1 shares a bot. A bot never
   exceeds its owner's access: when the member is deactivated, they can no
   longer read the bot and the worker stops running it.
-- At most one default bot per owner and workspace
-  (`bots_one_default_per_owner`). A member may add other bots; see
-  [Several bots](#several-bots).
+- Every active human member has one default bot per workspace, at most one
+  (`bots_one_default_per_owner`). The trigger
+  `workspace_members_create_default_bot` creates it in the transaction that
+  adds the member, or that brings back an inactive one who has none, so
+  session-event notices reach a member who has never opened the Wallie tab
+  (migration `bots_for_new_members`, which also gave existing members theirs).
+  A deactivated member keeps their bot and finds it again if they return. A
+  workspace being deleted takes no new bots; the membership change still goes
+  through. A member may add other bots; see [Several bots](#several-bots).
 - `name` is 1–80 trimmed characters with no control characters, `instructions_md`
   at most 20,000 characters, `status` is `active` or `archived`. `job` (at
   most 600 characters), `look` and `color` are the bot's profile; see
@@ -54,7 +60,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 
 | RPC                                                                                                                          | Caller          | Contract                                                                                                                                                                                                                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ensure_my_bot(p_workspace_id)` → `bots`                                                                                     | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                                                                                                                                                                                            |
+| `ensure_my_bot(p_workspace_id)` → `bots`                                                                                     | `authenticated` | Returns the caller's default bot whatever its status, creating it if missing. Requires active human membership (`42501`).                                                                                                                                                                                                                              |
 | `post_bot_message(p_bot_id, p_body_md, p_request_id, p_image_ids default '{}')` → `bot_messages`                             | `authenticated` | Owner only (`42501` otherwise). Appends a user message with up to four ready images, idempotent on the request id, body and image ids (`P0005` for different input). `P0006` for an image that is not usable; see [Images](#images). Refuses archived bots (`P0003`) and deleting workspaces.                                                          |
 | `claim_expired_bot_message_images(max_count)` → `(id, storage_path, delete_claimed_at)`                                      | `service_role`  | Leases unsent images that expired (or whose lease went stale) to the maintenance cleanup; see [Images](#images).                                                                                                                                                                                                                                       |
 | `claim_bot_turn()` → turn, attempt and lease ids                                                                             | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn, member turns before brief turns. No row when nothing is ready.                                                                                                                                                                                                                      |
@@ -2191,13 +2197,13 @@ when the session changes again.
 
 A member may keep other bots next to their default bot, each with its own
 name, instructions, conversation, turns, usage and read marker. The default
-bot is the one `ensure_my_bot` provisions; it stays "Wallie", stays the nav
+bot is the one created with the membership; it stays "Wallie", stays the nav
 label and URL, and is the only bot that gets session-event notices.
 
 - **Create.** `create_bot(p_workspace_id, p_name, p_instructions_md,
 p_request_id, p_job, p_look, p_color)` needs an active human member of a
   workspace that is not being deleted (`42501`, `P0010`). It makes sure the
-  default bot exists first, so a member's first bot is always "Wallie". The
+  default bot exists first, so no other bot can take the name "Wallie". The
   name and instructions are trimmed and checked like `set_bot_instructions`
   checks instructions (`22023`, with the problem in `DETAIL`); the optional
   job, look and colour follow [Profile](#profile) (null means the default).
@@ -2358,8 +2364,8 @@ code is in `src/features/bots/`; the page and the messages endpoint use the
 RLS client and the two authenticated RPCs only.
 
 - **Opening.** `/w/<slug>/wallie` calls `ensure_my_bot`, then reads the latest
-  page of messages and the bot's recent turns. Because opening provisions the
-  bot, the sidebar never prefetches the full page. Another bot opens at `/w/<slug>/wallie/<botId>`
+  page of messages and the bot's recent turns. Because that call creates a
+  missing bot, the sidebar never prefetches the full page. Another bot opens at `/w/<slug>/wallie/<botId>`
   (`BotPageContent` in `bot-page.server.tsx`): a malformed id, someone else's
   bot or a missing one is a 404 (RLS hides it, so the page cannot tell them
   apart), and so is the viewer's own bot in another workspace (the page reads
