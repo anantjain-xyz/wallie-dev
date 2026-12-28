@@ -628,7 +628,7 @@ export async function loadWorkflowGraphReferences(
     revisionIds.length
       ? admin
           .from("factory_agent_prompt_revisions")
-          .select("id, workspace_id")
+          .select("id, workspace_id, prompt_md")
           .eq("workspace_id", workspaceId)
           .eq("factory_id", factoryId)
           .in("id", revisionIds)
@@ -637,9 +637,10 @@ export async function loadWorkflowGraphReferences(
   ]);
   if (prompts.error) throw prompts.error;
   return {
-    agentPromptRevisions: (prompts.data ?? []).map(({ id, workspace_id }) => ({
+    agentPromptRevisions: (prompts.data ?? []).map(({ id, workspace_id, prompt_md }) => ({
       id,
       workspaceId: workspace_id,
+      promptMd: prompt_md,
     })),
     approvers,
   };
