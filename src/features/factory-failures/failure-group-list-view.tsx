@@ -16,6 +16,7 @@ import {
   failureGroupKind,
   failureGroupReasons,
   failureGroupTitle,
+  failureGroupTitleIsCode,
   FailureGroupStatus,
   isOpenFailureGroup,
   pluralize,
@@ -50,11 +51,6 @@ function taskText(cohort: FailureCohortSummary) {
   return cohort.task_class_slug
     ? `${titleFromSlug(cohort.task_class_slug)} tasks`
     : "task class not recorded";
-}
-
-/** Check keys read as code; scorer names and reviewed names read as prose. */
-function titleIsCode(cohort: FailureCohortSummary) {
-  return cohort.symptom_kind === "validation" && !cohort.review.label && !!cohort.symptom_label;
 }
 
 function hasPendingProposal(cohort: FailureCohortSummary, pending: PendingProposals | null) {
@@ -251,8 +247,8 @@ function WhatToDoNext({
         {overview.complete && inconclusive ? (
           <p className={failureFootClass}>
             {inconclusive === 1
-              ? "The other open group is inconclusive. There is nothing to decide until it has more evidence."
-              : `The other ${inconclusive} open groups are inconclusive. There is nothing to decide until they have more evidence.`}
+              ? `The ${overview.ready.length ? "other " : ""}open group is inconclusive. There is nothing to decide until it has more evidence.`
+              : `${overview.ready.length ? "The other" : "All"} ${inconclusive} open groups are inconclusive. There is nothing to decide until they have more evidence.`}
           </p>
         ) : null}
       </div>
@@ -291,7 +287,7 @@ function GroupRow({
     <tr className={failureRowClass}>
       <td className={failureEdgeCellClass}>
         <Link
-          className={cn(failureLinkClass, titleIsCode(cohort) && "font-mono")}
+          className={cn(failureLinkClass, failureGroupTitleIsCode(cohort) && "font-mono")}
           href={href}
           prefetch={false}
         >
@@ -388,7 +384,7 @@ function GroupPhoneRow({
           <span
             className={cn(
               "type-body line-clamp-2 min-w-0 flex-1 font-semibold text-foreground [overflow-wrap:anywhere]",
-              titleIsCode(cohort) && "font-mono",
+              failureGroupTitleIsCode(cohort) && "font-mono",
             )}
           >
             {title}

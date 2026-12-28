@@ -101,6 +101,24 @@ it("keeps the verdict to its headline and action on phones", () => {
   );
 });
 
+it("doesn't call the only open group another one when none is ready", () => {
+  const html = view({
+    overview: summarizeFailureGroupList(
+      {
+        cohorts: [
+          group(2, {
+            qualification: "inconclusive",
+            qualification_reasons: ["insufficient_support"],
+          }),
+        ],
+        next_cohort_id: null,
+      },
+      {},
+    ),
+  });
+  expect(html).toContain("The open group is inconclusive.");
+});
+
 it("shows the evidence context for closed groups on phones", () => {
   const html = view({
     disposition: "dismissed",

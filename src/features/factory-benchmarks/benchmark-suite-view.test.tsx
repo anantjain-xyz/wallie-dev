@@ -56,6 +56,21 @@ it("leaves the revision out when the comparison used the selected one", () => {
   );
 });
 
+it("counts only finished trials before a cancellation", () => {
+  const canceled: BenchmarkComparisonItem = {
+    ...finished,
+    scheduleState: "canceled",
+    counts: { ...finished.counts, eligible: 6, canceled: 4, terminal: 6 },
+  };
+  expect(
+    suiteVerdict({
+      ...base,
+      comparisons: { items: [canceled], complete: true },
+      revisionNumber: 2,
+    }).headline,
+  ).toBe("The latest comparison, saved 1 Oct 2026, was canceled after 2 of 6 trials.");
+});
+
 it("reports a failed history read before the revision's readiness", () => {
   const verdict = suiteVerdict({
     ...base,

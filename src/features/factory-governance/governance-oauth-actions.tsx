@@ -9,6 +9,7 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { GovernanceSelect } from "./governance-fields";
 import { GlassFill } from "@/components/ui/glass";
 import type { GovernanceOAuthData } from "@/features/factory-governance/governance-oauth-data";
+import { RequestDeadlineError } from "@/features/settings/access-request-deadline";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { confirmedResponse, useApiAction } from "@/features/settings/use-api-action";
@@ -42,7 +43,7 @@ const registrationErrors = {
 };
 
 const registrationUnconfirmed =
-  "Couldn’t confirm registration. Reload Settings and check OAuth clients before trying again.";
+  "Couldn’t confirm registration. Reload this page and check OAuth clients before trying again.";
 
 export function RegisterOAuthClient({
   options,
@@ -68,7 +69,10 @@ export function RegisterOAuthClient({
     errorText: registrationUnconfirmed,
     successText: "OAuth client registered.",
     onError: (_message, error) => {
-      if (error instanceof Error && error.message === registrationUnconfirmed) {
+      if (
+        error instanceof RequestDeadlineError ||
+        (error instanceof Error && error.message === registrationUnconfirmed)
+      ) {
         setUnconfirmed(true);
       }
     },
@@ -262,7 +266,7 @@ export function RevokeOAuthAccess({
   const registration = command.action === "revoke-client";
   const label = registration ? "Revoke registration" : "Disconnect app";
   const unconfirmed =
-    "Couldn’t confirm the change. Reload Settings and check this access before trying again.";
+    "Couldn’t confirm the change. Reload this page and check this access before trying again.";
   const action = useApiAction<{ revoked: true }>({
     call: () => post(workspaceId, command, unconfirmed),
     errorText: unconfirmed,

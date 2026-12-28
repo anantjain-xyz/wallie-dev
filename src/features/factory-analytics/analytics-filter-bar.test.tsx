@@ -30,8 +30,8 @@ const preset30 = {
   rangeLabel: "8 Oct to 6 Nov 2026, UTC",
 };
 
-function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> = {}) {
-  return render(
+function bar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> = {}) {
+  return (
     <AnalyticsFilterBar
       action={action}
       comparing
@@ -46,8 +46,12 @@ function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> 
       rangeLabel="1 to 7 Nov 2026, UTC"
       scorer={{ scorerRevision: "revision" }}
       {...overrides}
-    />,
+    />
   );
+}
+
+function renderBar(overrides: Parameters<typeof bar>[0] = {}) {
+  return render(bar(overrides));
 }
 
 afterEach(() => {
@@ -121,6 +125,27 @@ it("rejects a last day before the first day without navigating", () => {
   fireEvent.submit(screen.getByRole("form", { name: "Custom dates" }));
   expect(screen.getByRole("alert")).toHaveTextContent("Choose a first day on or before");
   expect(push).not.toHaveBeenCalled();
+});
+
+it("drops the custom dates error when the form is reopened or a new period loads", () => {
+  const { rerender } = renderBar();
+  const custom = screen.getByRole("button", { name: "Custom" });
+  const applyInvalidDates = () => {
+    fireEvent.change(screen.getByLabelText("First day"), { target: { value: "2026-10-09" } });
+    fireEvent.change(screen.getByLabelText("Last day"), { target: { value: "2026-10-01" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Custom dates" }));
+    expect(screen.getByRole("alert")).toBeVisible();
+  };
+  fireEvent.click(custom);
+  applyInvalidDates();
+  fireEvent.click(custom);
+  fireEvent.click(custom);
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  applyInvalidDates();
+  rerender(bar({ core: { ...core, from: "2026-10-25" } }));
+  expect(screen.getByLabelText("First day")).toHaveValue("2026-10-25");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("explains a saved environment with no deployments and a failed environment read", () => {

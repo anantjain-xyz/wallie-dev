@@ -94,6 +94,24 @@ describe("ColumnChart", () => {
     expect(container.querySelectorAll("rect.ui-viz-bar")).toHaveLength(2);
   });
 
+  it("keeps a small stacked segment visible beside a tall one", () => {
+    const { container } = render(
+      <ColumnChart
+        categories={["1 Jan"]}
+        series={[
+          { name: "Passed", values: [60] },
+          { name: "Failed", values: [1] },
+        ]}
+        stacked
+        title="Runs scored"
+      />,
+    );
+    const fills = [...container.querySelectorAll("rect.ui-viz-bar")].map((bar) =>
+      bar.getAttribute("fill"),
+    );
+    expect(new Set(fills).size).toBe(2);
+  });
+
   it("mutes the legend key of a 7th uncoloured series, as it mutes its bars", () => {
     const series = Array.from({ length: 7 }, (_, index) => ({
       name: `S${index + 1}`,
@@ -255,6 +273,23 @@ describe("ColumnChart", () => {
     );
     fireEvent.pointerLeave(figure, { pointerType: "mouse" });
     expect(figure.querySelector("div[aria-hidden=true].absolute")).toBeNull();
+  });
+
+  it("shows a tapped mark's tooltip again after a mouse closed it", () => {
+    const { container } = render(
+      <ColumnChart
+        categories={categories}
+        series={[{ name: "Runs", values: [1, 2, 3] }]}
+        title="Runs"
+      />,
+    );
+    const figure = container.querySelector("figure")!;
+    const mark = container.querySelector("[data-tip] rect")!;
+    fireEvent.pointerDown(mark, { pointerType: "touch" });
+    fireEvent.pointerLeave(figure, { pointerType: "mouse" });
+    expect(figure.querySelector("div[aria-hidden=true].absolute")).toBeNull();
+    fireEvent.pointerDown(mark, { pointerType: "touch" });
+    expect(figure.querySelector("div[aria-hidden=true].absolute")).toHaveTextContent("1 JanRuns1");
   });
 
   it("thins crowded axis labels on narrow phone plots and ends the last one at its column", () => {

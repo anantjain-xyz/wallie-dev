@@ -47,6 +47,30 @@ export function diagnosticTransition([key, index]: Path) {
   return key === "edges" && typeof index === "number" ? index : -1;
 }
 
+/**
+ * Moves diagnostics to their steps' and transitions' new positions after a
+ * removal, and drops those of what was removed.
+ */
+export function diagnosticsAfterRemoval<Diagnostic extends { path: Path }>(
+  diagnostics: Diagnostic[],
+  before: WorkflowGraphDraft,
+  after: WorkflowGraphDraft,
+) {
+  return diagnostics.flatMap((diagnostic) => {
+    const { path } = diagnostic;
+    const step = before.nodes[diagnosticStep(path, before)];
+    const transition = before.edges[diagnosticTransition(path)];
+    const item = step ?? transition;
+    if (!item) return [diagnostic];
+    const index = (step ? after.nodes : after.edges).findIndex(({ id }) => id === item.id);
+    if (index < 0) return [];
+    // Other paths name the step by ID, which a removal doesn't change.
+    return typeof path[1] === "number"
+      ? [{ ...diagnostic, path: [path[0], index, ...path.slice(2)] }]
+      : [diagnostic];
+  });
+}
+
 function sectionParts(graph: WorkflowGraphDraft) {
   const { maxNodeVisits, maxLoopTraversals, nodes: routeNodes } = graph.routePolicy ?? {};
   const { targets, ...delegationLimits } = graph.delegationPolicy ?? { targets: undefined };

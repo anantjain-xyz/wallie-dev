@@ -315,7 +315,7 @@ export function ContextRegistration({
           </ButtonLink>
         )}
       {(action.contextRecovery?.code === "registration_access_unavailable" ||
-        options.some(({ grant }) => !grant)) && (
+        options.some(({ grant }) => grant === null)) && (
         <ButtonLink className="ui-button" href={accessHref}>
           Review repository grants
         </ButtonLink>
@@ -339,7 +339,7 @@ export function ContextRegistration({
                 const { repository_full_name, grant_version, grant } = option;
                 const name = grant
                   ? `${grant.principalName} · Grant v${grant_version} · Expires ${grantExpiry.format(new Date(grant.expiresAt))}`
-                  : `Grant unavailable · v${grant_version}`;
+                  : `${grant === null ? "Grant unavailable" : "Couldn’t load grant details"} · v${grant_version}`;
                 return {
                   label: `${repository_full_name} · ${name}${grant?.published ? " · Used by release" : ""}`,
                   value: contextOptionValue(option),

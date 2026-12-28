@@ -394,6 +394,24 @@ describe("accessible overlay primitives", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("starts closed typeahead at the first option when nothing is selected", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    renderWithOverlays(
+      <Select onValueChange={onValueChange} value="">
+        <SelectTrigger accessibleLabel="Repository" />
+        <SelectContent>
+          <SelectItem value="alpha">Alpha</SelectItem>
+          <SelectItem value="another">Another</SelectItem>
+        </SelectContent>
+      </Select>,
+    );
+
+    screen.getByRole("combobox", { name: "Repository" }).focus();
+    await user.keyboard("a");
+    expect(onValueChange).toHaveBeenCalledWith("alpha");
+  });
+
   it("keeps SelectField option icons on the same row as their labels", async () => {
     const user = userEvent.setup();
 

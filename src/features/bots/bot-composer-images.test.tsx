@@ -160,13 +160,24 @@ describe("bot composer images", () => {
   it("offers Retry and Remove on a failed upload, and Send waits until it is settled", async () => {
     const upload = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, error: "Couldn’t upload the image. Retry." })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: "The selected image is empty. Remove it to send.",
+      })
       .mockResolvedValueOnce({ ok: true, image: uploaded("i2") });
     const { composer, fileInput, send } = renderComposer({ upload });
     fireEvent.change(composer, { target: { value: "Look" } });
     await act(async () => fireEvent.change(fileInput, { target: { files: [png()] } }));
     expect(document.querySelector("[data-bot-image='error']")).not.toBeNull();
     expect(send()).toBeDisabled();
+    expect(document.querySelector("[data-bot-image-status]")).toHaveTextContent(
+      "shot.png didn’t upload. The selected image is empty. Remove it to send.",
+    );
+    expect(
+      screen.getAllByText(
+        "shot.png didn’t upload. The selected image is empty. Remove it to send.",
+      ),
+    ).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Retry shot.png" })));
     expect(upload).toHaveBeenCalledTimes(2);
@@ -264,6 +275,15 @@ describe("bot composer images", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-2");
     expect(imageUploads.remove).toHaveBeenCalledWith("ib");
     vi.mocked(URL.createObjectURL).mockImplementation(() => "blob:preview");
+  });
+
+  it("removes an image whose upload ends after the thread closed", async () => {
+    const pending = deferred<{ ok: true; image: ReturnType<typeof uploaded> }>();
+    const { fileInput, imageUploads } = renderComposer({ upload: () => pending.promise });
+    fireEvent.change(fileInput, { target: { files: [png()] } });
+    cleanup();
+    await act(async () => pending.resolve({ ok: true, image: uploaded("late") }));
+    expect(imageUploads.remove).toHaveBeenCalledExactlyOnceWith("late");
   });
 
   async function renderWithFailedMessage(images: ReturnType<typeof uploaded>[]) {

@@ -69,6 +69,10 @@ describe("trial verdict", () => {
     expect(trialVerdict(detail("succeeded", [first, second])).headline).toBe(
       "The run completed and 2 scorers scored it.",
     );
+    const pending = score("scorer-c", "pending");
+    expect(trialVerdict(detail("succeeded", [first, pending])).headline).toBe(
+      "The run completed. 1 of the 2 scorers has a result.",
+    );
   });
 
   it("counts a run that did not finish as not passed without a score", () => {

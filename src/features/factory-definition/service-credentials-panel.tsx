@@ -95,6 +95,7 @@ export function ServiceCredentialsPanel({
 
   async function refreshStatus() {
     if (!unconfirmed) {
+      setError(null);
       reload();
       return;
     }

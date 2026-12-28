@@ -16,6 +16,7 @@ import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
 import { ControlTooltip } from "@/components/ui/tooltip";
 import {
   activeFactoryOptions,
+  factoryNameLabel,
   factorySwitchHref,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
@@ -26,8 +27,11 @@ import {
 } from "@/features/factories/header-factory-menu";
 import { cn } from "@/lib/utils";
 
-export function factoryOptionLabel(factory: FactorySelectionOption) {
-  return `${factory.name}${factory.status === "archived" ? " (archived)" : ""}`;
+export function factoryOptionLabel(
+  factory: FactorySelectionOption,
+  options: readonly FactorySelectionOption[],
+) {
+  return `${factoryNameLabel(factory, options)}${factory.status === "archived" ? " (archived)" : ""}`;
 }
 
 /** What a page tells its guarded factory picker to offer. */
@@ -91,7 +95,7 @@ export function FactorySelector({
         ? "Factory unavailable"
         : null;
   const label = selectedFactory
-    ? factoryOptionLabel(selectedFactory)
+    ? factoryOptionLabel(selectedFactory, factories)
     : (placeholder ?? "All factories");
   const manageHref =
     presentation === "header"
@@ -125,7 +129,7 @@ export function FactorySelector({
     };
     if (onSwitch) {
       const factory = factories.find((option) => option.id === value);
-      onSwitch(navigate, factory ? factoryOptionLabel(factory) : "All factories");
+      onSwitch(navigate, factory ? factoryOptionLabel(factory, factories) : "All factories");
     } else navigate();
   }
 
@@ -133,7 +137,10 @@ export function FactorySelector({
     <HeaderFactoryMenu
       choices={[
         ...(allowAll ? [{ value: "all", label: "All factories" }] : []),
-        ...factories.map((factory) => ({ value: factory.id, label: factoryOptionLabel(factory) })),
+        ...factories.map((factory) => ({
+          value: factory.id,
+          label: factoryOptionLabel(factory, factories),
+        })),
       ]}
       disabled={disabled}
       label={label}
@@ -248,7 +255,7 @@ export function FactorySelector({
             value={factory.id}
             wrap
           >
-            {factoryOptionLabel(factory)}
+            {factoryOptionLabel(factory, factories)}
           </SelectItem>
         ))}
       </SelectContent>

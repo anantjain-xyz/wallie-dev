@@ -35,6 +35,7 @@ import { botNoticeKindForError, type BotNoticeKind } from "@/lib/bots/message-pa
 import { BotCardView } from "./bot-card";
 import { BOT_COMPOSER_COUNTER_FROM, BotComposer } from "./bot-composer";
 import {
+  botImageFailureText,
   botImagesSettled,
   checkBotImageFiles,
   type BotImageDraft,
@@ -365,6 +366,8 @@ export function BotChatView({
         if (draft.image && draft.status === "ready")
           imageUploadsRef.current?.remove(draft.image.id);
       }
+      // An upload still running finds its image gone, and removes itself.
+      imageDraftsRef.current = [];
       for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
       previewUrlsRef.current.clear();
     },
@@ -418,10 +421,11 @@ export function BotChatView({
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder && !working;
   const length = codePointLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
+  const failedImage = imageDrafts.find((image) => image.status === "error");
   const imageHint = imageDrafts.some((image) => image.status === "uploading")
     ? "Send is available once the images finish uploading."
-    : imageDrafts.some((image) => image.status === "error")
-      ? `${imageDrafts.find((image) => image.status === "error")?.fileName ?? "An image"} didn’t upload. Retry or remove it to send.`
+    : failedImage
+      ? botImageFailureText(failedImage)
       : imageDrafts.length && !sendableBotMessage(draft)
         ? "Add a message to send with the images."
         : null;
@@ -677,8 +681,9 @@ export function BotChatView({
   function submit() {
     if (composerDisabled || dictationBusy) return;
     if (overLimit) {
+      const over = length - BOT_MESSAGE_MAX_CHARACTERS;
       setDraftError(
-        `Shorten your message by ${(length - BOT_MESSAGE_MAX_CHARACTERS).toLocaleString("en-US")} characters to send it.`,
+        `Shorten your message by ${over.toLocaleString("en-US")} character${over === 1 ? "" : "s"} to send it.`,
       );
       return;
     }

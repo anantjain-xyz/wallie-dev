@@ -250,15 +250,10 @@ export function Select({
       }, 500);
 
       const currentValue = mode === "highlight" ? highlightedValue : value;
-      const currentIndex = Math.max(
-        0,
-        enabledItems.findIndex((item) => item.value === currentValue),
-      );
-      const skipCurrent = nextBuffer.length === 1;
-      const rotated = [
-        ...enabledItems.slice(currentIndex + (skipCurrent ? 1 : 0)),
-        ...enabledItems.slice(0, currentIndex + (skipCurrent ? 1 : 0)),
-      ];
+      const currentIndex = enabledItems.findIndex((item) => item.value === currentValue);
+      // One character moves on from the current item; more characters may still match it.
+      const start = nextBuffer.length === 1 ? currentIndex + 1 : Math.max(0, currentIndex);
+      const rotated = [...enabledItems.slice(start), ...enabledItems.slice(0, start)];
       const match = rotated.find((item) => item.label.toLowerCase().startsWith(nextBuffer));
       if (!match) return;
       if (mode === "highlight") setHighlightedValue(match.value);

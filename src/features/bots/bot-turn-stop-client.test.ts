@@ -48,6 +48,7 @@ describe("stopBotTurnFromClient", () => {
     [429, null, "rate_limited"],
     [400, { code: "invalid_request" }, "invalid_request"],
     [502, "nope", "server"],
+    [200, null, "network"],
   ] as const)("reads a %i answer as %s", async (status, body, error) => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json(body, { status }));
     await expect(stopBotTurnFromClient(botId, turnId, fetcher)).resolves.toEqual({

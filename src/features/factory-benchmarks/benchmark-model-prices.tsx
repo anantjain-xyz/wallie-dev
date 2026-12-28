@@ -408,8 +408,8 @@ export function BenchmarkModelPrices({
       <Dialog
         onOpenChange={(open) => {
           if (open || action.isBusy) return;
-          // A reloaded price may be newer than the one this page shows.
-          if (stored?.kind === "loaded") router.refresh();
+          // The saved price may be newer than the one this page shows, even if it hasn't loaded.
+          if (stored) router.refresh();
           reloadToken.current += 1;
           setEditing(null);
           setMessage(null);

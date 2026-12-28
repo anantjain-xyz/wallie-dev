@@ -74,7 +74,7 @@ export function CreateFactoryDialog({
       </span>
       {loadFailed ? (
         <p className="type-secondary text-danger" role="alert">
-          Couldn’t open the factory form. Reload Settings and try again.
+          Couldn’t open the factory form. Reload this page and try again.
         </p>
       ) : null}
       {Content ? (

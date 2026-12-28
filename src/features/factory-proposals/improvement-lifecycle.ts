@@ -296,9 +296,11 @@ function outcomeVerdict(
           headline: `Approval rate fell from ${before} to ${after} after adoption.`,
           detail: canRollBack
             ? `Sessions under release #${adopted} did worse than under release #${baseline}, beyond what unresolved sessions could change.`
-            : outcomes.restore.eligible
-              ? "A workspace owner or admin can review rollback."
-              : `Release #${adopted} is no longer current. Review the current release before restoring a baseline.`,
+            : !input.factoryActive
+              ? "Rollback is unavailable for an archived factory."
+              : !input.workspaceOperator
+                ? "A workspace owner or admin can review rollback."
+                : `Release #${adopted} is no longer current. Review the current release before restoring a baseline.`,
           action: canRollBack ? { kind: "rollback" } : undefined,
         },
         caption: "Degradation observed",

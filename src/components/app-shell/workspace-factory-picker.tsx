@@ -13,15 +13,15 @@ import { FactorySelector, factoryOptionLabel } from "@/features/factories/factor
 export function workspaceFactoryScopeLabel(
   scope: WorkspaceScope,
   activeCount: number,
-  canChoose: boolean,
+  choices: readonly FactorySelectionOption[],
 ) {
   switch (scope.kind) {
     case "factory":
-      return factoryOptionLabel(scope.factory);
+      return factoryOptionLabel(scope.factory, choices);
     case "all":
       return activeCount ? "All factories" : "No factory access";
     case "pick":
-      return canChoose ? "Choose a factory" : "Factory unavailable";
+      return choices.length ? "Choose a factory" : "Factory unavailable";
     case "unavailable":
       return "Factory unavailable";
     default:
@@ -56,7 +56,7 @@ export function WorkspaceFactoryPicker({
     ((scope.kind === "factory" && scope.factory.status === "active") ||
       (scope.kind === "all" && visibleFactoryCount === 1)) &&
     !manageFactoriesHref;
-  const label = workspaceFactoryScopeLabel(scope, visibleFactoryCount, choices.length > 0);
+  const label = workspaceFactoryScopeLabel(scope, visibleFactoryCount, choices);
   const readOnlyIcon =
     picker === "locked" ? (
       <LockIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />

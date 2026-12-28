@@ -1,8 +1,14 @@
+import { notFound } from "next/navigation";
+
+import { isProductionDeploy } from "@/env/deploy";
+
 import { FIXTURE_BOTS } from "../fixture-bot-list";
 import { FixtureArchivedBots } from "../fixture-sidebar";
 
 /** Settings' Archived bots section: with archived bots, an Unarchive running and refused, none, loading, failed. */
 export default function ArchivedBotsFixturePage() {
+  if (isProductionDeploy()) notFound();
+
   const [first] = FIXTURE_BOTS.filter((bot) => bot.status === "archived");
   return (
     <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">

@@ -268,6 +268,34 @@ describe("useBotProfileEditor", () => {
     expect(announce).toHaveBeenCalledWith("Choose one of the colours shown.");
   });
 
+  it.each([
+    { field: "name", from: "Research", to: "Scout" },
+    { field: "job", from: "Old job", to: "New job" },
+  ] as const)(
+    "saves a $field changed back while its save is running",
+    async ({ field, from, to }) => {
+      let answer!: (response: Response) => void;
+      const stored = (value: string) => ok(profile({ [field]: value }));
+      fetchMock.mockImplementationOnce(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      );
+      fetchMock.mockResolvedValueOnce(stored(from));
+      const { result, changes } = setup({ ...BOT, [field]: from });
+      const { edit, commit } =
+        field === "name"
+          ? { edit: result.current.editName, commit: result.current.commitName }
+          : { edit: result.current.editJob, commit: result.current.commitJob };
+      act(() => edit(to));
+      act(() => void commit());
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      act(() => edit(from));
+      act(() => void commit());
+      await act(async () => answer(stored(to)));
+      await vi.waitFor(() => expect(changes).toEqual([{ [field]: to }, { [field]: from }]));
+      expect(result.current.state[field]).toBe(from);
+    },
+  );
+
   it("saves a name and job still being typed when the panel closes", async () => {
     fetchMock
       .mockResolvedValueOnce(ok({ bot: { id: BOT.id, name: "Scout" } }))

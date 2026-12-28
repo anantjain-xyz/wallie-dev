@@ -223,7 +223,9 @@ describe("bot unread subscription", () => {
     trigger(`workspace_members:UPDATE:id=eq.${memberId}`);
     await settle();
     expect(fetchUnread).toHaveBeenCalledTimes(2);
-    await settle(VERIFIED_SNAPSHOT_RECHECK_MS * 2);
+    await settle(VERIFIED_SNAPSHOT_RECHECK_MS);
+    // Past the burst delay.
+    await settle();
     expect(fetchUnread).toHaveBeenCalledTimes(3);
   });
 

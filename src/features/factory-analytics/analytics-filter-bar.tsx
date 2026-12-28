@@ -71,11 +71,14 @@ export function AnalyticsFilterBar({
   const [pending, startTransition] = useTransition();
   const [requested, setRequested] = useState<AnalyticsFilterChanges>({});
   const [customOpen, setCustomOpen] = useState(false);
-  const [rangeError, setRangeError] = useState<string | null>(null);
+  const [rejectedRange, setRejectedRange] = useState<{ key: string; error: string } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetLoaded, setSheetLoaded] = useState(false);
   const summaryButton = useRef<HTMLButtonElement>(null);
   const formId = useId();
+  // A new applied range (a preset, say) resets the date inputs to it, and drops their error.
+  const rangeKey = `${core.from ?? ""}/${core.to ?? ""}`;
+  const rangeError = rejectedRange?.key === rangeKey ? rejectedRange.error : null;
   const environment = core.environment ?? "";
   const environmentControl = analyticsEnvironmentControl(environments, environment);
   // Until a requested filter has loaded, `core` still holds the old ones, so the
@@ -184,7 +187,9 @@ export function AnalyticsFilterBar({
           ]}
           label="Period"
           onValueChange={(value) => {
-            if (value === "custom") setCustomOpen((open) => !open);
+            if (value !== "custom") return;
+            setRejectedRange(null);
+            setCustomOpen((open) => !open);
           }}
           // The applied period stays selected while the form is open; it changes
           // only when a range is applied.
@@ -198,8 +203,7 @@ export function AnalyticsFilterBar({
             aria-label="Custom dates"
             className="flex flex-wrap items-center gap-2"
             id={formId}
-            // A new applied range (a preset, say) resets the inputs to it.
-            key={`${core.from ?? ""}/${core.to ?? ""}`}
+            key={rangeKey}
             onSubmit={(event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
@@ -207,10 +211,10 @@ export function AnalyticsFilterBar({
               const last = form.get("last")?.toString() ?? "";
               const range = checkCustomRange(first, last);
               if (!range.ok) {
-                setRangeError(range.error);
+                setRejectedRange({ key: rangeKey, error: range.error });
                 return;
               }
-              setRangeError(null);
+              setRejectedRange(null);
               setCustomOpen(false);
               go({ from: first, to: shiftDay(last, 1) });
             }}

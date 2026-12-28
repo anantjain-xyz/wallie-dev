@@ -364,9 +364,11 @@ it("pins the newer revision once conflict recovery has loaded it", async () => {
   fireEvent.change(textarea, { target: { value: "My draft" } });
   fireEvent.click(screen.getByRole("button", { name: "Save prompt revision" }));
   fireEvent.click(await screen.findByRole("button", { name: "Load latest revision" }));
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Keep my edits and use revision 3 as the base" }),
-  );
+  const keep = await screen.findByRole("button", {
+    name: "Keep my edits and use revision 3 as the base",
+  });
+  expect(screen.getByText(/Your edits become revision 4 when you save/)).toBeVisible();
+  fireEvent.click(keep);
   // Dropping the edits leaves revision 3 as the saved text, so step 2 offers to pin it.
   fireEvent.change(textarea, { target: { value: "Another editor’s text" } });
 

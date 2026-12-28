@@ -178,7 +178,9 @@ async function ImprovementsPage({
                   href={proposalHref(verdict.proposal)}
                   prefetch={false}
                 >
-                  Open the latest proposal
+                  {verdict.proposal === page.proposals[0]
+                    ? "Open the latest proposal"
+                    : "Open the latest open proposal"}
                 </ButtonLink>
               ) : (
                 <ButtonLink

@@ -175,6 +175,17 @@ describe("artifact evidence links", () => {
     expect(html).not.toContain("preload");
   });
 
+  it("shows an image inside a link as that link's text", () => {
+    const html = renderMarkdownToHtml(
+      "[**![build](https://ci.example/badge.svg)**](https://ci.example/run/1)",
+    );
+
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('href="https://ci.example/run/1"');
+    expect(html).toContain("🖼 build");
+    expect(html).not.toContain("badge.svg");
+  });
+
   it("sanitizes resolved destinations and preserves source coordinates on the original label", () => {
     const html = renderMarkdownToHtml(
       "[Review report](wallie-evidence:checks/report)",

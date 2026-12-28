@@ -154,15 +154,20 @@ function ScorerVerdicts({
       </div>
     );
   const revisionSelect = data.revisionId ? (
-    <AnalyticsLinkSelect
-      label="Scorer"
-      options={data.revisions.map((revision) => ({
-        label: `${revision.scorer_name} · revision ${revision.scorer_revision_number}`,
-        value: revision.scorer_revision_id,
-        href: scorer.revisionHref(revision.scorer_revision_id),
-      }))}
-      value={data.revisionId}
-    />
+    <div className="space-y-1">
+      <AnalyticsLinkSelect
+        label="Scorer"
+        options={data.revisions.map((revision) => ({
+          label: `${revision.scorer_name} · revision ${revision.scorer_revision_number}`,
+          value: revision.scorer_revision_id,
+          href: scorer.revisionHref(revision.scorer_revision_id),
+        }))}
+        value={data.revisionId}
+      />
+      {data.olderRevisionsOmitted ? (
+        <p className="text-xs text-muted">Older scorer revisions aren’t listed.</p>
+      ) : null}
+    </div>
   ) : null;
   const trend = data.trend;
   if (!trend)
