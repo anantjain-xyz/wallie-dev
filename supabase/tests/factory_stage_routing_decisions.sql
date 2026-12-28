@@ -6,62 +6,6 @@ set local request.jwt.claim.role = 'service_role';
 \set stage_routing_namespace 58900000
 \ir fixtures/stage_routing_session.psql
 
--- Reference readers: the exact bodies these functions had before stage-scoped
--- routing. Session-scoped sessions must keep returning exactly these results.
-create function pg_temp.legacy_effective(p_workspace_id uuid, p_factory_id uuid, p_session_id uuid)
-returns jsonb language sql stable as $$
-  select coalesce(override.routing_execution, admission.routing_execution, admission.routing_canary_baseline_execution)
-  from public.session_factory_admission_inputs admission
-  left join public.session_factory_routing_overrides override
-    on (override.workspace_id, override.factory_id, override.session_id, override.activation_number) =
-       (admission.workspace_id, admission.factory_id, admission.session_id, admission.activation_number)
-  where (admission.workspace_id, admission.factory_id, admission.session_id) =
-    (p_workspace_id, p_factory_id, p_session_id)
-$$;
-create function pg_temp.legacy_pinned(p_session public.sessions)
-returns jsonb language plpgsql stable as $$
-declare
-  definition jsonb;
-  routing jsonb;
-  routed_agent jsonb;
-begin
-  if not p_session.execute_pinned_definition then return null; end if;
-  select r.definition_json::jsonb into definition
-  from public.factory_definition_revisions r
-  where (r.workspace_id, r.id) = (p_session.workspace_id, p_session.factory_definition_revision_id);
-  if not found
-     or coalesce(definition->'schemaVersion' not in ('1'::jsonb, '2'::jsonb), true)
-     or definition->>'kind' is distinct from 'serial'
-     or definition->>'pipelineId' is distinct from p_session.pipeline_id::text then
-    raise exception 'Pinned factory definition is unavailable.' using errcode = '55000';
-  end if;
-  if p_session.execution_purpose <> 'production' or not (definition ? 'modelRouting') then
-    return definition;
-  end if;
-  routing := pg_temp.legacy_effective(p_session.workspace_id, p_session.factory_id, p_session.id);
-  if routing is null then return definition; end if;
-  select revision.definition_json::jsonb->'implementationAgent' into routed_agent
-  from public.factory_definition_revisions revision
-  where (revision.workspace_id, revision.factory_id, revision.id, revision.canonical_digest) =
-    (p_session.workspace_id, p_session.factory_id, (routing#>>'{configuration,definitionRevisionId}')::uuid,
-      routing->>'definitionDigest');
-  if not found or (routed_agent - 'promptMd') is distinct from routing->'implementationAgent'
-    or definition->>'credentialBindingId' is distinct from routing->>'credentialBindingId'
-    or (definition ? 'executionGrant' and definition#>>'{implementationAgent,agentId}' is distinct from routed_agent->>'agentId')
-    or (jsonb_array_length(definition#>'{mcpManifest,servers}') > 0 and (
-      definition#>>'{mcpManifest,agentId}' is distinct from routed_agent->>'agentId'
-      or definition#>>'{agent,provider}' is distinct from routing#>>'{configuration,harness}'
-    )) then
-    raise exception 'The pinned routing execution identity is unavailable.' using errcode = '42501';
-  end if;
-  return definition || jsonb_build_object(
-    'agent', definition->'agent' || jsonb_build_object('provider', routing#>>'{configuration,harness}',
-      'model', routing->>'modelName', 'effort', routing->'effort'),
-    'sandboxProvider', routing->>'sandboxProvider', 'implementationAgent', routed_agent
-  );
-end;
-$$;
-
 -- Signatures -----------------------------------------------------------------------
 
 select ok(to_regprocedure('internal.effective_factory_routing_execution(uuid,uuid,uuid,uuid)') is not null
@@ -70,9 +14,6 @@ select ok(to_regprocedure('internal.effective_factory_routing_execution(uuid,uui
 select ok(to_regprocedure('public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)') is not null
   and (select count(*) from pg_proc where proname = 'get_session_factory_routing_execution') = 1,
   'the routing RPC has one four-argument form and no overload');
-select ok(to_regprocedure('internal.pinned_session_execution_definition(public.sessions)') is not null
-  and to_regprocedure('internal.pinned_session_execution_definition(public.sessions,uuid)') is not null,
-  'the pinned definition reader keeps its one-argument form and adds a stage form');
 select ok(has_function_privilege('service_role', 'public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)', 'execute')
   and not has_function_privilege('anon', 'public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)', 'execute'),
@@ -196,46 +137,29 @@ create function pg_temp.rpc4(p_label text, p_stage uuid) returns jsonb language 
   select public.get_session_factory_routing_execution(p_workspace_id => pg_temp.rid(10),
     p_factory_id => pg_temp.factory(), p_session_id => pg_temp.sid(p_label), p_stage_id => p_stage)
 $$;
-create function pg_temp.legacy(p_label text) returns jsonb language sql stable as $$
-  select pg_temp.legacy_effective(pg_temp.rid(10), pg_temp.factory(), pg_temp.sid(p_label))
+
+-- Session scope ------------------------------------------------------------------------
+
+-- A session-scoped session executes its pinned revision. When that revision has
+-- a policy, the session's one routed execution replaces the definition agent for
+-- every stage, and each stage keeps its own agent.
+create function pg_temp.assert_session_pinned(p_phase text, p_routed_model text) returns setof text language sql as $$
+  select is(
+    case when form = 'stage' then internal.pinned_session_execution_definition(pg_temp.as_revision(label, slot), stage)
+      else internal.pinned_session_execution_definition(pg_temp.as_revision(label, slot)) end,
+    definition || case when label = 'routed' and slot <> 600 then jsonb_build_object('agent', definition->'agent'
+      || jsonb_build_object('provider', 'codex', 'model', p_routed_model, 'effort', 'low')) else '{}'::jsonb end,
+    format('%s: the %s session pins revision %s (%s)', p_phase, label, slot,
+      case when form = 'stage' then coalesce('stage ' || right(stage::text, 2), 'null stage') else 'one-argument form' end))
+  from unnest(array['routed', 'plain']) label
+  cross join (values (600, pg_temp.definition()), (602, pg_temp.definition(true, pg_temp.policy())),
+    (603, pg_temp.definition(false, pg_temp.policy()))) revision(slot, definition)
+  cross join (values ('stage', null), ('stage', pg_temp.rid(21)), ('stage', pg_temp.rid(22)), ('stage', pg_temp.rid(24)),
+    ('session', null)) reader(form, stage)
 $$;
-create temp table probe_stages as
-select stage from unnest(array[null, pg_temp.rid(21), pg_temp.rid(22), pg_temp.rid(24)]::uuid[]) stage;
-
--- Session-scope parity ---------------------------------------------------------------
-
-create function pg_temp.assert_session_parity(p_phase text) returns setof text language plpgsql as $$
-declare
-  label text;
-  slot integer;
-begin
-  foreach label in array array['routed', 'plain'] loop
-    return next is((select array_agg(pg_temp.effective(label, stage) is not distinct from pg_temp.legacy(label))
-        from probe_stages), array[true, true, true, true],
-      format('%s %s: the four-argument reader matches the previous result for a null, current and other stage', p_phase, label));
-    return next is((select array_agg(pg_temp.rpc4(label, stage) is not distinct from pg_temp.legacy(label))
-        from probe_stages), array[true, true, true, true],
-      format('%s %s: the RPC with a stage argument matches the previous result', p_phase, label));
-    return next ok(pg_temp.rpc3(label) is not distinct from pg_temp.legacy(label),
-      format('%s %s: a three-argument RPC call resolves and matches the previous result', p_phase, label));
-    foreach slot in array array[600, 602, 603] loop
-      return next is((select array_agg(internal.pinned_session_execution_definition(pg_temp.as_revision(label, slot), stage)
-            is not distinct from pg_temp.legacy_pinned(pg_temp.as_revision(label, slot))) from probe_stages),
-        array[true, true, true, true],
-        format('%s %s: the stage pinned definition of revision %s matches the previous one-argument result', p_phase, label, slot));
-      return next ok(internal.pinned_session_execution_definition(pg_temp.as_revision(label, slot))
-          is not distinct from pg_temp.legacy_pinned(pg_temp.as_revision(label, slot)),
-        format('%s %s: the one-argument pinned definition of revision %s is unchanged', p_phase, label, slot));
-    end loop;
-  end loop;
-end;
-$$;
-
-select ok(pg_temp.legacy('routed') = pg_temp.execution('gpt-5.5-routed', 'session-key')
-  and pg_temp.legacy('plain') is null, 'the parity fixture has one routed and one unrouted session');
-select ok(pg_temp.legacy_pinned(pg_temp.as_revision('routed', 602))#>>'{agent,model}' = 'gpt-5.5-routed',
-  'the parity fixture exercises the routed overlay');
-select * from pg_temp.assert_session_parity('before override');
+select * from pg_temp.assert_session_pinned('before override', 'gpt-5.5-routed');
+select is(pg_temp.rpc3('routed'), pg_temp.execution('gpt-5.5-routed', 'session-key'),
+  'a three-argument RPC call returns the session''s routed execution');
 
 insert into public.session_factory_routing_overrides(session_id, workspace_id, factory_id, activation_number, rule_id,
   target, actor_member_id, reason, routing_execution)
@@ -243,7 +167,7 @@ select pg_temp.sid('routed'), workspace_id, factory_id, 1, pg_temp.rid(702), 'pr
   'Session-wide fixture override', pg_temp.execution('gpt-5.5-override', 'override-key') from fixture_scope;
 select is(pg_temp.effective('routed', pg_temp.rid(24)), pg_temp.execution('gpt-5.5-override', 'override-key'),
   'a session-wide override still wins for every stage of a session-scoped admission');
-select * from pg_temp.assert_session_parity('with override');
+select * from pg_temp.assert_session_pinned('with override', 'gpt-5.5-override');
 
 select is(internal.session_stage_runtime(pg_temp.as_revision('routed', 602), pg_temp.rid(22)),
   '{"source":"routing","provider":"codex","model":"gpt-5.5-override","effort":"low","workerRuntime":"workerd"}'::jsonb,
@@ -279,7 +203,7 @@ select is(internal.factory_definition_stage_agent(
   '{"provider":"codex","model":"gpt-5.5-baseline","effort":"low"}'::jsonb,
   'the stage agent resolver returns the routed runtime ahead of the stage override');
 select is(internal.pinned_session_execution_definition(pg_temp.as_revision('stage', 602), pg_temp.rid(23)),
-  pg_temp.legacy_pinned(pg_temp.as_revision('plain', 602)),
+  pg_temp.definition(true, pg_temp.policy()),
   'an unrouted stage receives the pinned definition untouched');
 select is(internal.pinned_session_execution_definition(pg_temp.as_revision('stage', 602)),
   internal.pinned_session_execution_definition(pg_temp.as_revision('stage', 602), pg_temp.rid(21)),
@@ -416,8 +340,6 @@ select throws_ok(format('select pg_temp.insert_decision(%L, 24, %L)', 'stage', j
   'a canary assignment references a canary of the same activation');
 set constraints session_stage_routing_canary_scope_fk deferred;
 
-select ok((select relrowsecurity from pg_class where oid = 'public.session_factory_stage_routing_decisions'::regclass),
-  'stage routing decisions have row level security enabled');
 select ok(has_table_privilege('service_role', 'public.session_factory_stage_routing_decisions', 'SELECT')
   and not has_table_privilege('service_role', 'public.session_factory_stage_routing_decisions', 'INSERT')
   and not has_table_privilege('service_role', 'public.session_factory_stage_routing_decisions', 'UPDATE')

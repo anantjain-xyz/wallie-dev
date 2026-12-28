@@ -100,23 +100,23 @@ select is((select public.assert_session_pr_sync_claim(id,claim_id) from first_op
   'current operation lease can be checked before remote work');
 select is((select public.assert_session_pr_sync_claim(id,gen_random_uuid()) from first_operation),false,
   'foreign claim token cannot authorize publication');
-select is(pg_temp.pr_failure_state($$update public.session_pr_operations set desired_sha=repeat('c',40)
-  where id=(select id from first_operation)$$),'23514','even privileged SQL cannot retarget an authorized operation');
-select is(pg_temp.pr_failure_state($$update public.session_pr_operations set fence_commit_body=fence_commit_body||'extra'
-  where id=(select id from first_operation)$$),'23514','operation Git fence body cannot change across retries');
-select is(pg_temp.pr_failure_state($$update public.session_pr_epochs set fence_branch='wallie/session-fences/'||id::text
-  where id=(select epoch_id from first_operation)$$),'23514','an existing PR epoch cannot switch fence namespaces');
+select throws_ok($$update public.session_pr_operations set desired_sha=repeat('c',40)
+  where id=(select id from first_operation)$$,'23514',null,'even privileged SQL cannot retarget an authorized operation');
+select throws_ok($$update public.session_pr_operations set fence_commit_body=fence_commit_body||'extra'
+  where id=(select id from first_operation)$$,'23514',null,'operation Git fence body cannot change across retries');
+select throws_ok($$update public.session_pr_epochs set fence_branch='wallie/session-fences/'||id::text
+  where id=(select epoch_id from first_operation)$$,'23514',null,'an existing PR epoch cannot switch fence namespaces');
 select is((select public.arm_session_pr_creation(epoch_id,id,claim_id) from first_operation),true,
   'first current operation can durably arm one ambiguous PR creation request');
 select is((select public.arm_session_pr_creation(epoch_id,id,claim_id) from first_operation),false,
   'repeated arming requires GET reconciliation instead of another POST');
 create temp table first_snapshot as select public.begin_session_pr_sync_observation(id,claim_id,101,
   pg_temp.pr_url(epoch_id,101)) as id from first_operation;
-select is(pg_temp.pr_failure_state($$select public.finish_session_pr_sync(id,claim_id,repeat('c',40),desired_fence_sha,
-  101,pg_temp.pr_url(epoch_id,101),'open',true,desired_sha,'2026-11-05T00:00:10Z',(select id from first_snapshot)) from first_operation$$),'23514',
+select throws_ok($$select public.finish_session_pr_sync(id,claim_id,repeat('c',40),desired_fence_sha,
+  101,pg_temp.pr_url(epoch_id,101),'open',true,desired_sha,'2026-11-05T00:00:10Z',(select id from first_snapshot)) from first_operation$$,'23514',null,
   'a receipt cannot acknowledge a different remote canonical head');
-select is(pg_temp.pr_failure_state($$select public.finish_session_pr_sync(id,claim_id,desired_sha,repeat('e',40),
-  101,pg_temp.pr_url(epoch_id,101),'open',true,desired_sha,'2026-11-05T00:00:10Z',(select id from first_snapshot)) from first_operation$$),'23514',
+select throws_ok($$select public.finish_session_pr_sync(id,claim_id,desired_sha,repeat('e',40),
+  101,pg_temp.pr_url(epoch_id,101),'open',true,desired_sha,'2026-11-05T00:00:10Z',(select id from first_snapshot)) from first_operation$$,'23514',null,
   'a receipt cannot acknowledge an unauthorized remote fence');
 select is((select status from public.session_pr_sync where session_id=(select session_id from canonical)),'pending',
   'rejected proof never surfaces false synchronization');
@@ -391,8 +391,8 @@ select is(public.authorize_session_pr_successor(
   (select user_id from public.workspace_members where id='c1b2c3d4-0001-4000-8000-000000000001'),
   (select session_id from canonical),gen_random_uuid(),(select id from successor_request)),null::uuid,
   'stale or foreign expected epoch cannot authorize a successor');
-select is(pg_temp.pr_failure_state($$select public.authorize_session_pr_successor(gen_random_uuid(),
-  (select session_id from canonical),(select epoch_id from first_operation),(select id from successor_request))$$),'42501',
+select throws_ok($$select public.authorize_session_pr_successor(gen_random_uuid(),
+  (select session_id from canonical),(select epoch_id from first_operation),(select id from successor_request))$$,'42501',null,
   'foreign user cannot authorize a successor for another tenant');
 select is(public.authorize_session_pr_successor(null,
   (select session_id from canonical),(select epoch_id from first_operation),(select id from successor_request)),null::uuid,
@@ -426,14 +426,14 @@ select is((select count(*) from public.session_pr_epochs where session_id=(selec
   'session has one open canonical epoch while preserving terminal history');
 select is((select count(*) from public.session_pull_requests where session_id=(select session_id from canonical)),2::bigint,
   'successor adds one explicit PR and retains the old closed PR association');
-select is(pg_temp.pr_failure_state($$select public.authorize_session_pr_successor(
+select throws_ok($$select public.authorize_session_pr_successor(
   (select user_id from public.workspace_members where id='c1b2c3d4-0001-4000-8000-000000000001'),
-  (select session_id from canonical),(select id from successor_epoch),gen_random_uuid())$$),'55000',
+  (select session_id from canonical),(select id from successor_epoch),gen_random_uuid())$$,'55000',null,
   'open successor epoch cannot be silently superseded');
 update public.workspace_members set is_active=false where id='c1b2c3d4-0001-4000-8000-000000000001';
-select is(pg_temp.pr_failure_state($$select public.authorize_session_pr_successor(
+select throws_ok($$select public.authorize_session_pr_successor(
   (select user_id from public.workspace_members where id='c1b2c3d4-0001-4000-8000-000000000001'),
-  (select session_id from canonical),(select epoch_id from first_operation),(select id from successor_request))$$),'42501',
+  (select session_id from canonical),(select epoch_id from first_operation),(select id from successor_request))$$,'42501',null,
   'retry receipt cannot revive successor authorization after human access is revoked');
 update public.workspace_members set is_active=true where id='c1b2c3d4-0001-4000-8000-000000000001';
 

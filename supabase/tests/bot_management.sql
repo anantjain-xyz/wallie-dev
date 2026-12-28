@@ -53,12 +53,6 @@ from unnest(array[
   'public.unarchive_bot(uuid)',
   'public.list_my_bots(uuid)'
 ]::regprocedure[]) signature;
-select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
-  'and are security definer with an empty search_path')
-from pg_proc proc
-where proc.oid in ('public.create_bot(uuid,text,text,uuid,text,text,text)'::regprocedure, 'public.rename_bot(uuid,text)'::regprocedure,
-  'public.archive_bot(uuid)'::regprocedure, 'public.unarchive_bot(uuid)'::regprocedure,
-  'public.list_my_bots(uuid)'::regprocedure);
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the new internal helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role

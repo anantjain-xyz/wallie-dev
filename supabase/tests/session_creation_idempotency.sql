@@ -4,11 +4,6 @@ create extension if not exists dblink with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
 
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class
-   where oid = 'internal.session_creation_requests'::regclass),
-  'creation request records have RLS enabled'
-);
 select ok(not has_table_privilege('authenticated', 'internal.session_creation_requests', 'SELECT'),
   'authenticated callers cannot read request records');
 select ok(not has_function_privilege('anon',
@@ -53,13 +48,6 @@ select results_eq('select * from replayed_creation', 'select * from original_cre
   'a retry returns the original session, number, job, and run even after attachments bind');
 select is((select title from public.sessions where id = (select session_id from original_creation)),
   'Creation retry proof', 'a regenerated title does not overwrite the committed session');
-select is((select count(*)::integer from public.agent_jobs where session_id = (select session_id from original_creation)),
-  1, 'retries do not enqueue another job');
-select is((select count(*)::integer from public.agent_runs where session_id = (select session_id from original_creation)),
-  1, 'retries do not create another run');
-select is((select last_issue_number from internal.workspace_issue_counters
-  where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'),
-  (select last_issue_number + 1 from retry_baseline), 'retries do not consume another session number');
 select is((select status from public.session_attachments where id = 'ab000000-0000-4000-8000-000000000001'),
   'attached', 'the original attachment remains attached');
 

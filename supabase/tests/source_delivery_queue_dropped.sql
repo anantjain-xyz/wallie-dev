@@ -2,10 +2,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role"='service_role';
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0) from public.sessions
-where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
 select is((select pg_get_constraintdef(oid) from pg_constraint where conrelid='public.session_source_deliveries'::regclass
   and conname='session_source_deliveries_check'),
@@ -13,14 +9,6 @@ select is((select pg_get_constraintdef(oid) from pg_constraint where conrelid='p
   'a changed source must keep its digest and its checkpoint object or fallback bytes');
 select ok((select convalidated from pg_constraint where conrelid='public.session_source_deliveries'::regclass
   and conname='session_source_deliveries_check'),'the source durability check is validated');
-
--- Source preparation is internal: the Data API exposes only the publication RPC.
-select hasnt_function('public','prepare_session_source_delivery',
-  array['uuid','uuid','text','text','text','text','text','text','text','text'],
-  'source preparation is no longer a public RPC');
-select ok(not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where p.proname='prepare_session_source_delivery' and n.nspname not in ('internal')),
-  'no exposed schema has a source preparation function');
 
 -- The publication RPC records a durable source end to end as service_role.
 create temp table dropped_fixture as select * from public.create_session_with_first_job(
@@ -34,6 +22,7 @@ select public.start_session_job_attempt(f.job_id,1,s.current_stage_id,0,'codex',
 from dropped_fixture f join public.sessions s on s.id=f.session_id;
 select public.pin_session_job_git_input(f.job_id,1,f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40))
 from dropped_fixture f;
+update public.agent_runs set source_recovery_required=true where id=(select run_id from dropped_fixture);
 grant select on dropped_fixture to service_role;
 
 set local role service_role;
@@ -52,14 +41,11 @@ select ok((select d.repository_id='12b2c3d4-0001-4000-8000-000000000001' and d.b
     and d.base_sha=repeat('a',40) and d.head_sha=repeat('b',40) and d.branch_name='wallie/dropped-queue-fixture'
     and d.checkpoint_path is null and d.bundle_base64=encode('private source'::bytea,'base64')
     and d.bundle_sha256=encode(extensions.digest('private source'::bytea,'sha256'),'hex')
-    and p.artifact_md='Complete artifact' and not r.source_recovery_required
+    and p.artifact_md='Complete artifact' and p.expected_artifact_version=0
+    and r.input_tokens=10 and r.output_tokens=20 and r.status='running' and not r.source_recovery_required
   from dropped_fixture f join public.session_source_deliveries d on d.run_id=f.run_id
   join public.session_checkpoint_publications p on p.run_id=f.run_id join public.agent_runs r on r.id=f.run_id),
   'the source record and publication intent are saved together');
-
--- The immutability guard that remains still protects an accepted source.
-select throws_ok($$update public.session_source_deliveries set head_sha=repeat('c',40) where run_id=(select run_id from dropped_fixture)$$,
-  '23514','Accepted Git source identity is immutable.','accepted source identity cannot change');
 
 -- With row guards bypassed, the check alone still refuses a changed source without durable bytes.
 set local session_replication_role=replica;

@@ -3,11 +3,6 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role='service_role';
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 create temp table lifecycle_pipeline as with inserted as (
   insert into public.pipelines(workspace_id,name)
   values('b1b2c3d4-0001-4000-8000-000000000001','Checkpoint lifecycle proof') returning id
@@ -18,55 +13,7 @@ from lifecycle_pipeline p cross join (values
   (1,'carry-plan','Plan'),(2,'carry-skipped','Skipped'),(3,'carry-build','Build'),(4,'carry-verify','Verify')
 ) stage(position,slug,name);
 
--- Rejecting an unexpected successful mutation must not contaminate later cases.
-create function pg_temp.lifecycle_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Mutation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
-create function pg_temp.lifecycle_start(target_job uuid,attempt integer default 1,observed_sha text default null,bind_input boolean default true)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected_input public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()), status='running',attempt_count=attempt where id=target_job;
-  started:=public.start_session_job_attempt(target_job,attempt,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','project','wallie/lifecycle-'||target_job::text||'-'||attempt::text);
-  select * into selected_input from public.session_job_git_inputs where job_id=target_job;
-  if bind_input then
-    perform public.pin_session_job_git_input(target_job,attempt,started,
-      '12b2c3d4-0001-4000-8000-000000000001',coalesce(selected_input.base_branch,'main'),
-      coalesce(observed_sha,selected_input.input_sha,repeat('a',40)));
-  end if;
-  return started;
-end;
-$$;
-
-create function pg_temp.lifecycle_publish(target_job uuid,target_run uuid,output_sha text,artifact_md text default 'Reviewed source')
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected_input public.session_job_git_inputs; claim uuid; retained text;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  select * into strict selected_input from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected_input.repository_id,
-    selected_input.base_branch,selected_input.input_sha,output_sha,'',
-    case when selected_input.input_sha<>output_sha then encode(extensions.digest('lifecycle source'::bytea,'sha256'),'hex') else '' end,
-    case when selected_input.input_sha<>output_sha then encode('lifecycle source'::bytea,'base64') else '' end,
-    owner.current_artifact_version,artifact_md) then raise exception 'Lifecycle source preparation failed'; end if;
-  claim:=public.claim_session_checkpoint_publication(target_run);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
-  if claim is null or not public.adopt_session_checkpoint_publication(target_run,claim,retained,
-    case when retained is not null then output_sha end) then raise exception 'Lifecycle adoption failed'; end if;
-  return (select current_artifact_id from public.sessions where id=owner.id);
-end;
-$$;
+\ir fixtures/checkpoint_attempt.psql
 
 create function pg_temp.lifecycle_fixture(label text,output_sha text default repeat('b',40))
 returns table(session_id uuid,job_id uuid,run_id uuid,stage_id uuid,artifact_id uuid)
@@ -108,8 +55,8 @@ select is((select h.checkpoint_run_id from public.session_git_heads h join carry
   (select run_id from carry_review),'accepted checkpoint advances the authoritative session cursor');
 select is((select count(*) from carry_review f cross join lateral pg_temp.lifecycle_approve(f.session_id,f.stage_id,f.artifact_id,2) result),
   0::bigint,'stale approval version cannot create a successor');
-select is(pg_temp.lifecycle_failure_state($$select * from carry_review f cross join lateral
-  pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id,2) result$$),'55000',
+select throws_ok($$select * from carry_review f cross join lateral
+  pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id,2) result$$,'55000',null,
   'stale rejection version cannot enqueue a revision');
 select is((select count(*) from public.agent_jobs where session_id=(select session_id from carry_review)),1::bigint,
   'invalid decisions leave only the completed producing job');
@@ -137,17 +84,17 @@ select is((select count(*) from carry_review f cross join lateral pg_temp.lifecy
 select is((select count(*) from public.agent_jobs where session_id=(select session_id from carry_review)
   and status in ('queued','started','running')),1::bigint,'approval leaves one active successor');
 
-select is(pg_temp.lifecycle_failure_state($$update public.session_job_git_inputs set input_sha=repeat('c',40)
-  where job_id=(select job_id from carry_next)$$),'23514','queued preselection cannot be rewritten before binding');
-select is(pg_temp.lifecycle_failure_state($$update public.session_job_git_inputs set input_ref='refs/heads/other'
-  where job_id=(select job_id from carry_next)$$),'23514','queued preselection cannot switch its retained ref');
-select is(pg_temp.lifecycle_failure_state($$update public.session_job_git_inputs set source_checkpoint_run_id=null
-  where job_id=(select job_id from carry_next)$$),'23514','queued preselection cannot discard reviewed checkpoint provenance');
+select throws_ok($$update public.session_job_git_inputs set input_sha=repeat('c',40)
+  where job_id=(select job_id from carry_next)$$,'23514',null,'queued preselection cannot be rewritten before binding');
+select throws_ok($$update public.session_job_git_inputs set input_ref='refs/heads/other'
+  where job_id=(select job_id from carry_next)$$,'23514',null,'queued preselection cannot switch its retained ref');
+select throws_ok($$update public.session_job_git_inputs set source_checkpoint_run_id=null
+  where job_id=(select job_id from carry_next)$$,'23514',null,'queued preselection cannot discard reviewed checkpoint provenance');
 
 create temp table carry_started as select pg_temp.lifecycle_start((select job_id from carry_next),1,null,false) as run_id;
-select is(pg_temp.lifecycle_failure_state($$select internal.prepare_session_source_delivery((select run_id from carry_started),
-  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('b',40),'','','')$$),
-  '23514','a started worker cannot preserve output until its preselected input is bound to an owned execution');
+select throws_ok($$select internal.prepare_session_source_delivery((select run_id from carry_started),
+  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('b',40),'','','')$$,
+  '23514',null,'a started worker cannot preserve output until its preselected input is bound to an owned execution');
 select is((select count(*) from public.pin_session_job_git_input((select job_id from carry_next),1,
   (select run_id from carry_started),'12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))),1::bigint,
   'first exact owned pin binds the queued selection');
@@ -156,11 +103,11 @@ select ok((select i.pinned_run_id=s.run_id and i.pinned_attempt_count=1 and r.at
   from carry_started s join public.agent_runs r on r.id=s.run_id
   join public.session_job_git_inputs i on i.job_id=r.agent_job_id),
   'first owned attempt binds the preselected input only after its run identity is established');
-select is(pg_temp.lifecycle_failure_state($$select public.pin_session_job_git_input((select job_id from carry_next),1,
-  (select run_id from carry_started),'12b2c3d4-0002-4000-8000-000000000002','main',repeat('b',40))$$),'23514',
+select throws_ok($$select public.pin_session_job_git_input((select job_id from carry_next),1,
+  (select run_id from carry_started),'12b2c3d4-0002-4000-8000-000000000002','main',repeat('b',40))$$,'23514',null,
   'selected checkpoint cannot move to another same-workspace repository at first execution');
-select is(pg_temp.lifecycle_failure_state($$update public.session_job_git_inputs
-  set pinned_run_id=null,pinned_attempt_count=null where job_id=(select job_id from carry_next)$$),'23514',
+select throws_ok($$update public.session_job_git_inputs
+  set pinned_run_id=null,pinned_attempt_count=null where job_id=(select job_id from carry_next)$$,'23514',null,
   'first binding cannot later be cleared or reassigned');
 
 create temp table text_output as select pg_temp.lifecycle_publish((select job_id from carry_next),
@@ -191,8 +138,8 @@ select is(internal.prepare_session_source_delivery((select run_id from revision_
   true,'failed attempt can retain a private candidate without accepting it');
 select is(public.fail_session_job_attempt((select job_id from revised),1,'Agent failed before artifact publication',true,3,
   (select run_id from revision_started)),'queued','automatic retry keeps the same durable generation');
-select is(pg_temp.lifecycle_failure_state($$select pg_temp.lifecycle_start((select job_id from revised),2,repeat('c',40))$$),
-  '23514','retry refuses a sandbox observed at partial failed output instead of relabeling its fixed input');
+select throws_ok($$select pg_temp.lifecycle_start((select job_id from revised),2,repeat('c',40))$$,
+  '23514',null,'retry refuses a sandbox observed at partial failed output instead of relabeling its fixed input');
 create temp table retried as select pg_temp.lifecycle_start((select job_id from revised),2,repeat('b',40)) as run_id;
 select ok((select i.input_sha=repeat('b',40) and i.input_ref=original.output_ref
   and i.source_checkpoint_run_id=reviewed_text.run_id and i.pinned_run_id=first_attempt.run_id and i.pinned_attempt_count=1
@@ -228,8 +175,8 @@ select is((select cardinality(job_ids) from public.cancel_session_job_attempts((
 select is((select count(*) from pg_temp.lifecycle_approve((select session_id from carry_review),
   (select current_stage_id from revised),(select artifact_id from revised_text),2)),0::bigint,
   'stale approval after successor cancellation cannot create another generation');
-select is(pg_temp.lifecycle_failure_state($$select * from pg_temp.lifecycle_reject((select session_id from carry_review),
-  (select current_stage_id from revised),(select artifact_id from revised_text),2)$$),'55000',
+select throws_ok($$select * from pg_temp.lifecycle_reject((select session_id from carry_review),
+  (select current_stage_id from revised),(select artifact_id from revised_text),2)$$,'55000',null,
   'stale rejection after successor cancellation cannot enqueue');
 select is((select count(*) from public.agent_jobs where session_id=(select session_id from carry_review)
   and status in('queued','started','running')),0::bigint,'cancellation leaves no replacement work from stale decisions');
@@ -296,8 +243,8 @@ end;
 $$;
 create trigger lifecycle_selection_failure before insert on public.session_job_git_inputs
 for each row execute function pg_temp.fail_lifecycle_selection();
-select is(pg_temp.lifecycle_failure_state($$select * from rollback_review f cross join lateral
-  pg_temp.lifecycle_approve(f.session_id,f.stage_id,f.artifact_id) result$$),'P0001',
+select throws_ok($$select * from rollback_review f cross join lateral
+  pg_temp.lifecycle_approve(f.session_id,f.stage_id,f.artifact_id) result$$,'P0001',null,
   'selection failure aborts approval instead of publishing an unpinned successor');
 drop trigger lifecycle_selection_failure on public.session_job_git_inputs;
 
@@ -311,8 +258,8 @@ set local session_replication_role = origin;
 insert into public.agent_runs(workspace_id,session_id,agent_job_id,stage_id,stage_slug,stage_name,model_provider,model_name,run_type,status)
 select 'b1b2c3d4-0001-4000-8000-000000000001',f.session_id,f.job_id,stage.id,stage.slug,stage.name,'codex','gpt-5.5','project','queued'
 from conflicting_review f join public.pipeline_stages stage on stage.id=f.stage_id;
-select is(pg_temp.lifecycle_failure_state($$select * from conflicting_review f cross join lateral
-  pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id) result$$),'23514',
+select throws_ok($$select * from conflicting_review f cross join lateral
+  pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id) result$$,'23514',null,
   'rejection cannot adopt a queued generation whose immutable code input differs from the reviewed checkpoint');
 
 create temp table root_text_review as select * from pg_temp.lifecycle_fixture('Initial text-only stage',repeat('a',40));
@@ -334,11 +281,11 @@ select pg_temp.lifecycle_publish((select job_id from cursor_revision),(select ru
 -- Its identity must still agree with the authoritative accepted code cursor.
 update public.sessions set current_artifact_id=(select artifact_id from cursor_review),current_artifact_version=1
 where id=(select session_id from cursor_review);
-select is(pg_temp.lifecycle_failure_state($$select * from cursor_review f cross join lateral
-  pg_temp.lifecycle_approve(f.session_id,f.stage_id,f.artifact_id) decision$$),'55000',
+select throws_ok($$select * from cursor_review f cross join lateral
+  pg_temp.lifecycle_approve(f.session_id,f.stage_id,f.artifact_id) decision$$,'55000',null,
   'approval cannot use an older valid artifact whose checkpoint is not the current session head');
-select is(pg_temp.lifecycle_failure_state($$select * from cursor_review f cross join lateral
-  pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id) decision$$),'55000',
+select throws_ok($$select * from cursor_review f cross join lateral
+  pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id) decision$$,'55000',null,
   'rejection cannot rewind code by accepting a stale artifact identity after a newer checkpoint');
 select is((select checkpoint_run_id from public.session_git_heads where session_id=(select session_id from cursor_review)),
   (select run_id from cursor_started),'rejected stale decisions preserve the newer accepted cursor');
@@ -350,18 +297,18 @@ create temp table foreign_target as select * from public.create_session_with_fir
   '12b2c3d4-0001-4000-8000-000000000001',(select id from lifecycle_pipeline));
 insert into public.workspaces(id,name,slug) values(
   '49710000-0000-4000-8000-000000000010','Foreign checkpoint metadata','foreign-checkpoint-metadata');
-select is(pg_temp.lifecycle_failure_state($$insert into public.session_job_git_inputs(job_id,workspace_id,session_id,
+select throws_ok($$insert into public.session_job_git_inputs(job_id,workspace_id,session_id,
   repository_id,repository_full_name,base_branch,initial_base_sha,input_sha,input_ref,source_checkpoint_run_id)
   select target.job_id,'49710000-0000-4000-8000-000000000010',target.session_id,c.repository_id,c.repository_full_name,
     'main',c.initial_base_sha,c.output_sha,c.output_ref,c.run_id
-  from foreign_target target cross join foreign_source source join public.session_git_checkpoints c on c.run_id=source.run_id$$),
-  '23514','privileged checkpoint selection cannot cross workspace boundaries');
-select is(pg_temp.lifecycle_failure_state($$insert into public.session_job_git_inputs(job_id,workspace_id,session_id,
+  from foreign_target target cross join foreign_source source join public.session_git_checkpoints c on c.run_id=source.run_id$$,
+  '23514',null,'privileged checkpoint selection cannot cross workspace boundaries');
+select throws_ok($$insert into public.session_job_git_inputs(job_id,workspace_id,session_id,
   repository_id,repository_full_name,base_branch,initial_base_sha,input_sha,input_ref,source_checkpoint_run_id)
   select target.job_id,'b1b2c3d4-0001-4000-8000-000000000001',target.session_id,c.repository_id,c.repository_full_name,
     'main',c.initial_base_sha,c.output_sha,c.output_ref,c.run_id
-  from foreign_target target cross join foreign_source source join public.session_git_checkpoints c on c.run_id=source.run_id$$),
-  '23514','privileged cross-session checkpoint injection cannot select another session output');
+  from foreign_target target cross join foreign_source source join public.session_git_checkpoints c on c.run_id=source.run_id$$,
+  '23514',null,'privileged cross-session checkpoint injection cannot select another session output');
 create temp table foreign_target_started as select pg_temp.lifecycle_start((select job_id from foreign_target)) as run_id;
 select is((select count(*) from public.pin_session_job_git_input((select job_id from foreign_target),1,
   (select run_id from foreign_source),'12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))),0::bigint,
@@ -376,13 +323,13 @@ select is(public.publish_session_job_attempt((select job_id from unknown_review)
   'Historical artifact without code proof'),true,'fixture preserves historical unknown provenance');
 select is((select count(*) from public.session_git_heads where session_id=(select session_id from unknown_review)),0::bigint,
   'bare historical publication does not fabricate a code cursor');
-select is(pg_temp.lifecycle_failure_state($$select * from public.sessions s cross join lateral
+select throws_ok($$select * from public.sessions s cross join lateral
   pg_temp.lifecycle_approve(s.id,s.current_stage_id,s.current_artifact_id,s.current_artifact_version) result
-  where s.id=(select session_id from unknown_review)$$),'55000',
+  where s.id=(select session_id from unknown_review)$$,'55000',null,
   'known-root approval fails closed when the reviewed artifact has no checkpoint');
-select is(pg_temp.lifecycle_failure_state($$select * from public.sessions s cross join lateral
+select throws_ok($$select * from public.sessions s cross join lateral
   pg_temp.lifecycle_reject(s.id,s.current_stage_id,s.current_artifact_id,s.current_artifact_version) result
-  where s.id=(select session_id from unknown_review)$$),'55000',
+  where s.id=(select session_id from unknown_review)$$,'55000',null,
   'known-root rejection never substitutes initial root or an unrelated latest checkpoint for unknown reviewed code');
 select is((select count(*) from public.agent_jobs where session_id=(select session_id from unknown_review)),1::bigint,
   'unknown reviewed provenance enqueues no successor');

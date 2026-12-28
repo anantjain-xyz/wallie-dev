@@ -89,22 +89,7 @@ insert into public.workspace_secrets(workspace_id, key, encrypted_value) values
   (pg_temp.id(102), 'OPENROUTER_API_KEY', 'cipher-w2-openrouter');
 
 -- Each member provisions a bot and posts; claims are kept here.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role;
-create function pg_temp.post_and_claim(n integer, ws integer, label text) returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message((public.ensure_my_bot(pg_temp.id(ws))).id, 'Hello', gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(3, 101, 'member');
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(4, 102, 'foreign');
@@ -202,7 +187,6 @@ select is((select array_agg(item->>'slug' order by item->>'slug') from begun, js
 select is((select array_agg(item->>'slug' order by item->>'slug') from begun, jsonb_array_elements(context->'factories') item
     where label = 'owner'), array['default', 'payments'],
   'a workspace owner sees every factory');
-select pg_temp.as_service();
 set local role service_role;
 select is(public.begin_bot_turn(turn_id, attempt_id, gen_random_uuid()), null,
   'begin_bot_turn returns null for a stale lease') from claims where label = 'member';
@@ -211,7 +195,6 @@ select is(public.begin_bot_turn(turn_id, gen_random_uuid(), lease_id), null,
 reset role;
 insert into public.workspace_secrets(workspace_id, key, encrypted_value)
 values (pg_temp.id(101), 'OPENROUTER_API_KEY', 'cipher-w1-openrouter');
-select pg_temp.as_service();
 set local role service_role;
 select is(public.begin_bot_turn(turn_id, attempt_id, lease_id)->>'encrypted_openrouter_api_key', 'cipher-w1-openrouter',
   'a key added later is returned on the next begin') from claims where label = 'member';
@@ -220,7 +203,6 @@ reset role;
 -- ===========================================================================
 -- Owner-scoped reads
 -- ===========================================================================
-select pg_temp.as_service();
 set local role service_role;
 select is(pg_temp.numbers(pg_temp.list('member')), array[4, 1, 7, 6, 5],
   'a member lists active sessions in their factories, newest first; archived, payments and W2 sessions are hidden');
@@ -292,7 +274,6 @@ reset role;
 -- ===========================================================================
 -- Lease fencing
 -- ===========================================================================
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.list_bot_owner_sessions(%L, %L, %L)$$, turn_id, attempt_id, gen_random_uuid()),
   'PT409', 'Bot turn lease is no longer held.', 'a stale lease cannot list') from claims where label = 'member';
@@ -309,7 +290,6 @@ reset role;
 update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second',
   deadline_at = clock_timestamp() + interval '1 minute'
 where id = (select turn_id from claims where label = 'foreign');
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.get_bot_owner_session(%L, %L, %L, 1)$$, turn_id, attempt_id, lease_id),
   'PT409', 'Bot turn lease is no longer held.', 'an expired lease cannot read') from claims where label = 'foreign';
@@ -320,7 +300,6 @@ reset role;
 -- ===========================================================================
 update public.workspace_members set is_active = false where id = pg_temp.id(5);
 update public.bots set status = 'archived' where id = (select bot_id from claims where label = 'archived');
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.list_bot_owner_sessions(%L, %L, %L)$$, turn_id, attempt_id, lease_id),
   '42501', 'The bot''s owner no longer has access.', 'an inactive owner''s bot cannot read')
@@ -335,7 +314,6 @@ select ok((select status = 'canceled' and error_code = 'authorization_revoked' f
     where id = (select turn_id from claims where label = 'revoked')),
   'begin cancels the revoked turn');
 update public.workspaces set deletion_requested_at = now() where id = pg_temp.id(101);
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.list_bot_owner_sessions(%L, %L, %L)$$, turn_id, attempt_id, lease_id),
   '42501', 'The bot''s owner no longer has access.', 'a deleting workspace cannot be read')

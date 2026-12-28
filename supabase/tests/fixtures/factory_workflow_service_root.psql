@@ -1,0 +1,23 @@
+-- A machine token on the root grant, and roots created with it. Include after the seed of factory_workflow_branch.psql.
+select public.issue_factory_machine_token(workspace_id, factory_id, pg_temp.op651_id(1), id, version,
+  pg_temp.op651_id(36), repeat('a', 64), 'Delegated grant fixture', '{sessions:create}') from op651_grant;
+create function pg_temp.op651_create_service_root(p_slot integer, p_title text) returns jsonb language plpgsql as $$
+declare
+  scope record;
+  permit record;
+  request_id uuid := gen_random_uuid();
+  receipt jsonb;
+begin
+  select workspace_id, factory_id into strict scope from op651_scope;
+  select * into strict permit from public.admit_factory_command(scope.workspace_id, scope.factory_id, 'machine_token',
+    pg_temp.op651_id(36), repeat('a', 64), 'sessions:create', request_id, repeat('b', 64), 'api');
+  if permit.status <> 'admitted' then raise exception 'Service route fixture admission failed: %', permit.status; end if;
+  receipt := public.execute_factory_session_mutation(scope.workspace_id, scope.factory_id, 'machine_token',
+    pg_temp.op651_id(36), repeat('a', 64), request_id, repeat('b', 64), 'api', permit.admission_id, permit.lease_id,
+    'create', pg_temp.op651_id(p_slot), jsonb_build_object('title', p_title, 'prompt', 'Choose a configured route.',
+      'agentId', (select agent_id from public.factory_agent_prompt_revisions where id = pg_temp.op651_id(91)),
+      'repositoryId', pg_temp.op651_id(34), 'draftSpecification', false));
+  perform public.release_factory_command_admission(permit.admission_id, permit.lease_id);
+  return receipt;
+end;
+$$;
