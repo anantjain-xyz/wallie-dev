@@ -41,15 +41,7 @@ select public.claim_session_checkpoint_publication(r.id) from public.agent_runs 
 commit;
 begin;
 
-create function pg_temp.wait_checkpoint_lock(target_application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
-  while not exists(select 1 from pg_catalog.pg_stat_activity where application_name=target_application and wait_event_type='Lock') loop
-    if clock_timestamp()>deadline then raise exception 'Expected checkpoint lock not reached by %',target_application; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('checkpoint_owner',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('checkpoint_contender',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -67,7 +59,7 @@ select extensions.dblink_send_query('checkpoint_contender',$q$
   select public.adopt_session_checkpoint_publication(run_id,claim_id,retained_ref,repeat('b',40))
   from public.session_checkpoint_publications where run_id='aef49600-0000-4000-8000-000000000201'
 $q$);
-select pg_temp.wait_checkpoint_lock('checkpoint_contender');
+select pg_temp.wait_for_lock('checkpoint_contender');
 select extensions.dblink_exec('checkpoint_owner','commit');
 select is((select adopted from extensions.dblink_get_result('checkpoint_contender') as result(adopted boolean)),false,
   'adoption rechecks committed cancellation after its lock wait');
@@ -91,7 +83,7 @@ select extensions.dblink_send_query('checkpoint_contender',$q$
   select * from public.cancel_session_job_attempts('aef49600-0000-4000-8000-000000000002',
     'b1b2c3d4-0001-4000-8000-000000000001','Stale cancel','aef49600-0000-4000-8000-000000000202')
 $q$);
-select pg_temp.wait_checkpoint_lock('checkpoint_contender');
+select pg_temp.wait_for_lock('checkpoint_contender');
 select extensions.dblink_exec('checkpoint_owner','commit');
 select is((select cardinality(run_ids) from extensions.dblink_get_result('checkpoint_contender') as canceled(job_ids uuid[],run_ids uuid[])),0,
   'expected-run cancellation rechecks the successful execution after waiting for adoption');
@@ -120,7 +112,7 @@ select extensions.dblink_send_query('checkpoint_contender',$q$
   select public.adopt_session_checkpoint_publication(run_id,claim_id,retained_ref,repeat('b',40))
   from public.session_checkpoint_publications where run_id='aef49600-0000-4000-8000-000000000203'
 $q$);
-select pg_temp.wait_checkpoint_lock('checkpoint_contender');
+select pg_temp.wait_for_lock('checkpoint_contender');
 select extensions.dblink_exec('checkpoint_owner','commit');
 select is((select adopted from extensions.dblink_get_result('checkpoint_contender') as result(adopted boolean)),false,
   'old generation cannot adopt after a concurrent replacement commits');
@@ -148,7 +140,7 @@ select extensions.dblink_send_query('checkpoint_contender',$q$
   select public.fail_stalled_session_job_attempt('aef49600-0000-4000-8000-000000000104',1,'Stale stall observation',true,3,
     'aef49600-0000-4000-8000-000000000204')
 $q$);
-select pg_temp.wait_checkpoint_lock('checkpoint_contender');
+select pg_temp.wait_for_lock('checkpoint_contender');
 select extensions.dblink_exec('checkpoint_owner','commit');
 select is((select outcome from extensions.dblink_get_result('checkpoint_contender') as result(outcome text)),'stale',
   'stall failure rechecks the intent committed while it waited and preserves the original execution');
@@ -173,7 +165,7 @@ select extensions.dblink_send_query('checkpoint_contender',$q$
     encode(extensions.digest('concurrent checkpoint'::bytea,'sha256'),'hex'),encode('concurrent checkpoint'::bytea,'base64'),
     0,'Complete concurrent artifact',null,4321,765)
 $q$);
-select pg_temp.wait_checkpoint_lock('checkpoint_contender');
+select pg_temp.wait_for_lock('checkpoint_contender');
 select is((select cardinality(run_ids) from extensions.dblink('checkpoint_owner',$q$
   select * from public.cancel_session_job_attempts('aef49600-0000-4000-8000-000000000006',
     'b1b2c3d4-0001-4000-8000-000000000001','Cancel before preparation','aef49600-0000-4000-8000-000000000206')

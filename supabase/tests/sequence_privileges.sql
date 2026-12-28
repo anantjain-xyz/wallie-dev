@@ -1,7 +1,5 @@
 -- Clients draw values from these sequences through column defaults (UPDATE
 -- allows nextval) but cannot read or set their state beyond that.
--- 20261220183300_revoke_production_only_grants removed the extra rights
--- production had.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

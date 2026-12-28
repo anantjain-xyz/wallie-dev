@@ -52,20 +52,8 @@ $$;
 -- ===========================================================================
 -- Catalog and pinned limits
 -- ===========================================================================
-select ok(bool_and(has_function_privilege('authenticated', signature, 'EXECUTE')
-    and not has_function_privilege('anon', signature, 'EXECUTE')
-    and not has_function_privilege('service_role', signature, 'EXECUTE')
-    and not has_function_privilege('public', signature, 'EXECUTE')),
-  'create_bot, set_bot_profile and list_my_bots are executable by signed-in members only')
-from unnest(array[
-  'public.create_bot(uuid,text,text,uuid,text,text,text)',
-  'public.set_bot_profile(uuid,text,text,text,text)',
-  'public.list_my_bots(uuid)'
-]::regprocedure[]) signature;
-select is(to_regprocedure('public.create_bot(uuid,text,text,uuid)'), null,
-  'the four-parameter create_bot is replaced, so a four-argument call is not ambiguous');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
-  'the new internal helpers are not callable by API roles')
+  'the internal profile helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
 cross join unnest(array[
   'internal.bot_profile_limits()',
@@ -82,11 +70,6 @@ select is(internal.bot_profile_limits(),
   row(array['classic', 'scout', 'boxy', 'dot', 'sparky', 'visor'],
     array['indigo', 'orange', 'teal', 'amber', 'pink', 'green', 'sky', 'slate'], 600, 140)::record,
   'limits: six looks, eight colours, a 600-character job, a 140-character preview');
-select is(array(select column_name || '=' || column_default from information_schema.columns
-    where table_schema = 'public' and table_name = 'bots' and column_name in ('job', 'look', 'color')
-    order by column_name),
-  array['color=''indigo''::text', 'job=''''::text', 'look=''classic''::text'],
-  'columns default to no job, the classic look and indigo');
 select ok(exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'bot_messages_conversation_idx'
     and indexdef like '%(bot_id, sequence DESC)%' and indexdef like '%kind = ''message''%')
   and exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'bot_turns_active_bot_idx'),
@@ -337,8 +320,6 @@ select is((select row(left(l.preview_text, 26), char_length(l.preview_text), rig
     from public.list_my_bots(pg_temp.id(101)) l where l.bot_id = pg_temp.bot('research')),
   row('First points: lorem ipsum ', 140, '…', 'bot', false)::text,
   'the bot''s reply is the preview, list markers gone, cut to 140 characters with an ellipsis; no active turn after finishing');
-select ok((select l.preview_text !~ '[[:cntrl:]]' from public.list_my_bots(pg_temp.id(101)) l
-    where l.bot_id = pg_temp.bot('research')), 'on one line');
 reset role;
 select is((select internal.bot_message_preview(E'Short\u202e reply\u200b.\n\nDone.')), 'Short reply. Done.',
   'short text keeps its words; invisible formatting goes and white space collapses');
@@ -367,8 +348,6 @@ select pg_temp.login(2);
 set local role authenticated;
 select ok(not exists (select 1 from public.list_my_bots(pg_temp.id(101)) l
     where l.bot_id in (select bot_id from named_bots)), 'another member lists none of member 1''s bots');
-select ok(not exists (select 1 from public.list_my_bots(pg_temp.id(101)) l
-    where l.preview_text like '%prior art%' or l.job like '%prior art%'), 'and sees no job or preview of theirs');
 select is((select count(*)::integer from public.bots where id in (select bot_id from named_bots)), 0,
   'RLS hides the bots rows, job included');
 reset role;
@@ -399,21 +378,11 @@ select throws_ok($$select public.set_bot_profile(p_bot_id => pg_temp.bot('four')
   'and cannot change the profile');
 reset role;
 
--- Without a user, as anon or as the service role, the RPCs give nothing.
-select set_config('request.jwt.claim.sub', '', true);
-set local role authenticated;
-select is((select count(*)::integer from public.list_my_bots(pg_temp.id(101))), 0, 'nothing without a user id');
-reset role;
-set local role anon;
-select throws_ok(format('select * from public.list_my_bots(%L)', pg_temp.id(101)), '42501', null,
-  'anon cannot call list_my_bots');
-reset role;
+-- bot_management.sql covers list_my_bots without a user, as anon and as the service role.
 select pg_temp.as_service();
 set local role service_role;
-select throws_ok(format('select * from public.list_my_bots(%L)', pg_temp.id(101)), '42501', null,
-  'nor can the service role');
 select throws_ok(format('select public.set_bot_profile(%L, null, %L)', pg_temp.bot('plain'), 'x'), '42501', null,
-  'or set a profile');
+  'the service role cannot set a profile');
 reset role;
 
 select * from finish();

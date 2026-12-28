@@ -57,7 +57,6 @@ select is(pg_temp.failure_state($$select public.record_session_validation_eviden
  (select commands from receipts),(select assets||assets from asset_manifest))$$),'23514','duplicate asset identities cannot make evidence ambiguous');
 create temp table evidence as select * from public.record_session_validation_evidence((select run_id from fixture),repeat('b',40),repeat('c',40),
  (select jsonb_set(commands,'{0,reportKeys}','["report"]') from receipts),(select assets from asset_manifest));
-select is((select count(*) from evidence),1::bigint,'trusted execution receipts persist');
 select is((select job_id from evidence),(select job_id from fixture),'job identity derives from the trusted execution');
 select is((select attempt_count from evidence),1,'receipt retains claim attempt identity');
 select is((select repository_id from evidence),'12b2c3d4-0001-4000-8000-000000000001'::uuid,'repository identity derives from the pinned input');

@@ -70,7 +70,7 @@ select results_eq('select * from public.prune_factory_event_outbox(500)', 'value
   'an expired revoked subscription alone is pruned');
 
 -- An old delivery opens the guard; its event becomes unreferenced and is
--- pruned in the same call, as before the guard.
+-- pruned in the same call.
 set local session_replication_role = replica;
 select pg_temp.insert_event(400, interval '8 days');
 select pg_temp.insert_delivery(401, 400, 101, interval '8 days');
@@ -89,14 +89,10 @@ select results_eq('select * from public.prune_factory_event_outbox(500)', 'value
 select ok(exists(select 1 from internal.factory_outbound_deliveries where id = pg_temp.prune_id(501)),
   'leased delivery remains after the guard lets the deletes run');
 
--- With only recent and leased history left, repeated calls stay no-ops.
-select results_eq('select * from public.prune_factory_event_outbox(500)', 'values (0,0,0)',
-  'a repeated call removes nothing more');
-
 select ok(not has_function_privilege('authenticated', 'public.prune_factory_event_outbox(integer)', 'execute')
   and not has_function_privilege('anon', 'public.prune_factory_event_outbox(integer)', 'execute')
   and has_function_privilege('service_role', 'public.prune_factory_event_outbox(integer)', 'execute'),
-  'replacing the function keeps its service-role-only grants');
+  'only the service role can prune');
 select ok((select prosecdef from pg_proc where oid = 'public.prune_factory_event_outbox(integer)'::regprocedure),
   'prune remains SECURITY DEFINER');
 

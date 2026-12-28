@@ -1,5 +1,4 @@
 {
-  "approver_eligibility.sql": 0.1,
   "artifact_feedback_batches.sql": 1.6,
   "artifact_feedback_batches_concurrency.sql": 0.9,
   "artifact_review_idempotency.sql": 0.1,
@@ -191,7 +190,6 @@
   "linear_transition_concurrency.sql": 0.3,
   "linear_transition_receipts.sql": 0.3,
   "member_read_latency.sql": 2.6,
-  "opencode_credentials.sql": 0.1,
   "opencode_provider_credentials.sql": 0.1,
   "ordered_run_events.sql": 0.2,
   "personal_credential_ciphertext_privileges.sql": 0.1,

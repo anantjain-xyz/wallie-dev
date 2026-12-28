@@ -46,15 +46,7 @@ $$;
 commit;
 begin;
 
-create function pg_temp.wait_cleanup_lock(target_application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
-  while not exists(select 1 from pg_catalog.pg_stat_activity where application_name=target_application and wait_event_type='Lock') loop
-    if clock_timestamp()>deadline then raise exception 'Expected cleanup lock not reached by %',target_application; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('cleanup_owner',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('cleanup_contender',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -72,7 +64,7 @@ $q$) as result(accepted bigint)),1::bigint,'consumer transaction binds the raw S
 select extensions.dblink_send_query('cleanup_contender',$q$
   select public.claim_session_checkpoint_cleanup('aef49900-0000-4000-8000-000000000201')
 $q$);
-select pg_temp.wait_cleanup_lock('cleanup_contender');
+select pg_temp.wait_for_lock('cleanup_contender');
 select extensions.dblink_exec('cleanup_owner','commit');
 select is((select claim_id from extensions.dblink_get_result('cleanup_contender') as result(claim_id uuid)),null::uuid,
   'GC rechecks the reference committed while its advisory lock was waiting');
@@ -97,7 +89,7 @@ select extensions.dblink_send_query('cleanup_contender',$q$
   select count(*) from public.pin_session_job_git_input('aef49900-0000-4000-8000-000000000104',1,
     'aef49900-0000-4000-8000-000000000204','12b2c3d4-0001-4000-8000-000000000001','main',repeat('c',40))
 $q$);
-select pg_temp.wait_cleanup_lock('cleanup_contender');
+select pg_temp.wait_for_lock('cleanup_contender');
 select extensions.dblink_exec('cleanup_owner','commit');
 select is((select count(*) from extensions.dblink_get_result('cleanup_contender',false) as result(accepted bigint)),0::bigint,
   'consumer waiting behind GC cannot bind the retired raw SHA');

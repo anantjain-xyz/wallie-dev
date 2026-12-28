@@ -149,14 +149,10 @@ end;
 $$;
 
 -- Phase 1: every non-race truth-table row, on dedicated pipelines.
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000401','Delivery readiness gate'),
-  '50500000-0000-4000-8000-000000000401','gate pipeline created');
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000501','Delivery readiness ungated'),
-  '50500000-0000-4000-8000-000000000501','ungated pipeline created');
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000101','Delivery readiness optional'),
-  '50500000-0000-4000-8000-000000000101','optional-gate pipeline created');
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000201','Delivery readiness analysis'),
-  '50500000-0000-4000-8000-000000000201','analysis pipeline created');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000401','Delivery readiness gate');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000501','Delivery readiness ungated');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000101','Delivery readiness optional');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000201','Delivery readiness analysis');
 
 -- Generic pipeline compatibility: with no configured delivery policy, final
 -- approval proceeds without any readiness decision.
@@ -328,8 +324,7 @@ commit;
 -- Phase 2: commit the race fixture so independent connections can lock it.
 begin;
 set local request.jwt.claim.role='service_role';
-select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000301','Delivery readiness race'),
-  '50500000-0000-4000-8000-000000000301','race pipeline created');
+select pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000301','Delivery readiness race');
 select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','50500000-0000-4000-8000-000000000301',
   'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',
   'requiredChecks',jsonb_build_array('CI'),'minimumApprovals',1,'requireCodeOwnerReview',false,

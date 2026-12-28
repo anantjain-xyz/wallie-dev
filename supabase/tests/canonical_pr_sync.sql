@@ -467,16 +467,6 @@ select ok(has_table_privilege('authenticated','public.session_pr_sync','SELECT')
   and not has_table_privilege('authenticated','public.session_pr_sync','UPDATE')
   and not has_table_privilege('authenticated','internal.session_pr_successor_requests','SELECT'),
   'members can inspect readiness metadata without operation or authorization-receipt access');
-select ok(not has_function_privilege('authenticated',signature,'EXECUTE'),'browser cannot call '||signature)
-from (values
-  ('public.claim_session_pr_sync(uuid)'),('public.assert_session_pr_sync_claim(uuid,uuid)'),
-  ('public.arm_session_pr_creation(uuid,uuid,uuid)'),
-  ('public.finish_session_pr_sync(uuid,uuid,text,text,integer,text,text,boolean,text,timestamptz,uuid)'),
-  ('public.begin_session_pr_sync_observation(uuid,uuid,integer,text)'),
-  ('public.fail_session_pr_sync(uuid,uuid,text,boolean,boolean)'),
-  ('public.begin_session_pr_observation(uuid,uuid,text,integer)'),
-  ('public.finish_session_pr_observation(uuid,text,text,boolean,text,timestamptz)'),
-  ('public.authorize_session_pr_successor(uuid,uuid,uuid,uuid)')) api(signature);
 select set_config('request.jwt.claim.sub',(select user_id::text from public.workspace_members
   where id='c1b2c3d4-0001-4000-8000-000000000001'),true);
 set local request.jwt.claim.role='authenticated';

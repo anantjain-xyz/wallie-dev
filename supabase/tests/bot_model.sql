@@ -122,7 +122,6 @@ select throws_ok(format($$select public.set_bot_model(pg_temp.bot_of(1), %L, 2)$
   format('%s is refused', model))
 from unnest(array['acme/no-tool-choice', 'acme/chat-only', 'acme/retired', 'acme/unknown',
   'openrouter/acme/tools-large', 'acme', '']) model;
--- An unusable model is refused whatever revision it names.
 select throws_ok($$select public.set_bot_model(pg_temp.bot_of(1), 'acme/chat-only', 0)$$, '22023', null,
   'a model that cannot call tools is refused before the revision is compared');
 select is((select row(model, model_revision)::text from public.bots where id = pg_temp.bot_of(1)),
