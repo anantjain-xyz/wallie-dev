@@ -8,6 +8,7 @@ import {
 } from "@/features/sessions/create";
 import type { WallieSessionRepository } from "@/features/wallie/types";
 import { errorCode } from "@/lib/error-code";
+import { getErrorMessage } from "@/lib/error-message";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
 import { loadActiveFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import {
@@ -66,21 +67,6 @@ type SessionCreationCommandResult =
   | { ok: false; failure: SessionCreationFailure };
 
 const repositoryPreflightSelect = "id, full_name, html_url, default_branch, is_archived";
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
-  }
-  return fallback;
-}
 
 function creationFailure(
   kind: SessionCreationFailureKind,

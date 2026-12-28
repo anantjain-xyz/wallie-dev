@@ -23,7 +23,7 @@ function runnerFor(provider: AgentProvider, secret = providerSecret): AgentRunne
   switch (provider) {
     case "codex":
       return new CodexRunner({
-        loadCredential: async () => ({ type: "platform_api_key", expiresAt: null, secret }),
+        loadCredential: async () => ({ type: "platform_api_key", secret }),
       });
     case "claude-code":
       return new ClaudeCodeRunner({ loadCredential: async () => ({ secret }) });
@@ -258,27 +258,18 @@ describe("runner credential boundary", () => {
     },
   );
 
-  type CredentialSource = {
-    credential: { readonly secret: string };
-    loadCredential: () => Promise<{ secret: string }>;
-  };
+  type LoadKey = () => Promise<{ secret: string }>;
   const cursorAccount = {
     expiresAt: "2026-12-31T00:00:00.000Z",
     generation: "generation",
     userId: "user",
   };
-  it.each<[AgentProvider, (source: CredentialSource) => AgentRunner]>([
-    ["claude-code", (source) => new ClaudeCodeRunner(source)],
+  it.each<[AgentProvider, (loadCredential: LoadKey) => AgentRunner]>([
+    ["claude-code", (loadCredential) => new ClaudeCodeRunner({ loadCredential })],
     [
       "cursor",
-      ({ credential, loadCredential }) =>
+      (loadCredential) =>
         new CursorRunner({
-          credential: {
-            ...cursorAccount,
-            get secret() {
-              return credential.secret;
-            },
-          },
           loadCredential: async () => ({ ...cursorAccount, ...(await loadCredential()) }),
         }),
     ],
@@ -299,19 +290,10 @@ describe("runner credential boundary", () => {
         if (!activeMember) throw new Error("Session creator is no longer active");
         return { secret: "fresh-key" };
       });
-      const readOriginalSecret = vi.fn(() => "stale-key");
-      const runner = createRunner({
-        credential: {
-          get secret() {
-            return readOriginalSecret();
-          },
-        },
-        loadCredential,
-      });
+      const runner = createRunner(loadCredential);
       const run = Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
       await promptStarted.promise;
       expect(loadCredential).not.toHaveBeenCalled();
-      expect(readOriginalSecret).not.toHaveBeenCalled();
       expect(runnerCalls(sandbox)).toHaveLength(0);
 
       activeMember = false;
@@ -320,7 +302,6 @@ describe("runner credential boundary", () => {
       await rejected;
 
       expect(loadCredential).toHaveBeenCalledOnce();
-      expect(readOriginalSecret).not.toHaveBeenCalled();
       expect(runnerCalls(sandbox)).toHaveLength(0);
       expect([...sandbox.files.values()].map((file) => file.data.toString())).toEqual(["p"]);
     },

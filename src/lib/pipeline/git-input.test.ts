@@ -5,9 +5,9 @@ import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
+import { checkoutSandboxCheckpoint } from "@/lib/sandbox/checkout";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 
-import { checkoutPinnedGitInput } from "./git-input";
 import { readSourceBase } from "./source-checkpoint";
 
 const retainedRef = "refs/heads/wallie/checkpoints/reviewed-stage";
@@ -76,7 +76,11 @@ it("fetches an absent pinned commit instead of executing the moving default bran
       mode: 0o755,
     });
 
-    await checkoutPinnedGitInput({ sandbox: retry, branch: "wallie/retry", sha: pinnedSha });
+    await checkoutSandboxCheckpoint({
+      sandbox: retry,
+      branch: "wallie/retry",
+      checkpoint: { sha: pinnedSha },
+    });
 
     expect(await readSourceBase(retry)).toBe(pinnedSha);
     expect(await retry.readFile(`${retry.repoPath}/pinned.txt`)).toBe("fixed input");
@@ -96,11 +100,10 @@ it("restores reviewed code for a fresh sandbox from its exact retained ref", asy
     expect(() => git(sandbox.repoPath, "cat-file", "-e", `${reviewedSha}^{commit}`)).toThrow();
     expect(git(remote, "rev-parse", retainedRef)).toBe(reviewedSha);
 
-    await checkoutPinnedGitInput({
+    await checkoutSandboxCheckpoint({
       sandbox,
       branch: "wallie/revision/attempt-2",
-      sha: reviewedSha,
-      ref: retainedRef,
+      checkpoint: { sha: reviewedSha, ref: retainedRef },
     });
 
     expect(await readSourceBase(sandbox)).toBe(reviewedSha);
@@ -129,11 +132,10 @@ it.each(["changed", "missing"])(
       else git(remote, "update-ref", "-d", retainedRef);
 
       await expect(
-        checkoutPinnedGitInput({
+        checkoutSandboxCheckpoint({
           sandbox,
           branch: "wallie/revision/attempt-2",
-          sha: reviewedSha,
-          ref: retainedRef,
+          checkpoint: { sha: reviewedSha, ref: retainedRef },
         }),
       ).rejects.toMatchObject({
         name: "SandboxCheckpointRecoveryError",
@@ -157,7 +159,11 @@ it("fails closed when the pinned input is unavailable", async () => {
   try {
     const original = await readSourceBase(sandbox);
     await expect(
-      checkoutPinnedGitInput({ sandbox, branch: "wallie/retry", sha: "f".repeat(40) }),
+      checkoutSandboxCheckpoint({
+        sandbox,
+        branch: "wallie/retry",
+        checkpoint: { sha: "f".repeat(40) },
+      }),
     ).rejects.toMatchObject({
       name: "SandboxCheckpointRecoveryError",
       code: "checkpoint_unavailable",
@@ -165,7 +171,11 @@ it("fails closed when the pinned input is unavailable", async () => {
     });
     expect(await readSourceBase(sandbox)).toBe(original);
     await expect(
-      checkoutPinnedGitInput({ sandbox, branch: "wallie/retry", sha: "main; echo unsafe" }),
+      checkoutSandboxCheckpoint({
+        sandbox,
+        branch: "wallie/retry",
+        checkpoint: { sha: "main; echo unsafe" },
+      }),
     ).rejects.toThrow("The pinned Git checkpoint or attempt branch is invalid.");
   } finally {
     await sandbox.stop();
@@ -180,11 +190,10 @@ it("honors cancellation without changing the checkout or local work", async () =
   controller.abort(new Error("Attempt expired"));
   try {
     await expect(
-      checkoutPinnedGitInput({
+      checkoutSandboxCheckpoint({
         sandbox,
         branch: "wallie/retry",
-        sha: "a".repeat(40),
-        ref: retainedRef,
+        checkpoint: { sha: "a".repeat(40), ref: retainedRef },
         signal: controller.signal,
       }),
     ).rejects.toThrow("Attempt expired");

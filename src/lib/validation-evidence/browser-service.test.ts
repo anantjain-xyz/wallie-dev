@@ -60,7 +60,7 @@ function fixtures(overrides?: {
       data: isAuthorization && !authorizationFails ? (overrides?.current ?? true) : null,
       error: authorizationFails
         ? { code: "57014" }
-        : name === "record_session_browser_screenshot_verification" && overrides?.settlementFails
+        : name === "record_session_browser_media_verification" && overrides?.settlementFails
           ? { code: "PT409" }
           : null,
     });
@@ -143,9 +143,9 @@ describe("exact screenshot retention", () => {
     expect(stored.path).toBe(`${workspaceId}/${runId}/browser/${assetId}.png`);
     expect(rpc).toHaveBeenNthCalledWith(
       2,
-      "record_session_browser_screenshot_verification",
+      "record_session_browser_media_verification",
       expect.objectContaining({
-        p_approval_scope_id: scope,
+        p_screenshot_approval_scope_id: scope,
         p_transfers: [{ assetId, operationId }],
         p_records: expect.arrayContaining([
           expect.objectContaining({ kind: "video", status: "unavailable" }),
@@ -244,7 +244,7 @@ describe("exact screenshot retention", () => {
     await recordBrowserVerification(input);
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
       "authorize_session_browser_screenshot",
-      "record_session_browser_screenshot_verification",
+      "record_session_browser_media_verification",
       "record_session_browser_verification",
     ]);
     expect(rpc).toHaveBeenLastCalledWith(
@@ -290,7 +290,7 @@ describe("exact video retention", () => {
     ).rejects.toMatchObject({ code: "validation_failed" });
     expect(upload).toHaveBeenCalledOnce();
     expect(rpc).toHaveBeenLastCalledWith(
-      "record_session_browser_screenshot_verification",
+      "record_session_browser_media_verification",
       expect.objectContaining({
         p_run_id: runId,
         p_attempt_count: identity.attemptCount,

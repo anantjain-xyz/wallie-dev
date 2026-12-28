@@ -15,7 +15,8 @@ import {
   stopSandboxById,
 } from "@/lib/sandbox";
 import { checkoutSandboxCheckpoint } from "@/lib/sandbox/checkout";
-import { observeUntilAbort, runBoundedSandboxProviderOperation } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
+import { runBoundedSandboxProviderOperation } from "@/lib/sandbox/lifecycle";
 import type {
   CreateUtilitySandboxInput,
   SandboxConnection,

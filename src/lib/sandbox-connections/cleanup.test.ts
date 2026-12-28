@@ -129,18 +129,15 @@ describe("Vercel connection cleanup execution ownership", () => {
 
   it("preserves retained source owned by another workspace in the shared project", async () => {
     await expect(
-      stopVercelWorkspaceOwnedSandboxes({
-        admin: buildAdmin({
+      cleanup(
+        buildAdmin({
           runs: [
             run({ status: "error" }),
             run({ workspace_id: "workspace-2", status: "error", source_recovery_required: true }),
           ],
           jobs: [],
-        }) as never,
-        connection,
-        workspaceId: "workspace-1",
-        requireAllOwned: true,
-      }),
+        }),
+      ),
     ).rejects.toBeInstanceOf(SandboxConnectionActiveWorkError);
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
@@ -244,7 +241,9 @@ describe("Vercel connection cleanup execution ownership", () => {
   it.each(["queued", "started", "running"])(
     "preserves %s run references regardless of attempt metadata",
     async (status) => {
-      await cleanup(buildAdmin({ runs: [run({ status, attempt_count: null })], jobs: [] }));
+      await expect(
+        cleanup(buildAdmin({ runs: [run({ status, attempt_count: null })], jobs: [] })),
+      ).rejects.toBeInstanceOf(SandboxConnectionActiveWorkError);
       expect(mocked.stopSandboxById).not.toHaveBeenCalled();
     },
   );
@@ -252,35 +251,36 @@ describe("Vercel connection cleanup execution ownership", () => {
   it.each(["running", "success"])(
     "honors another workspace's %s reference to a shared project sandbox",
     async (status) => {
-      await cleanup(
-        buildAdmin({
-          runs: [run({ status: "error" }), run({ workspace_id: "workspace-2", status })],
-        }),
-      );
+      await expect(
+        cleanup(
+          buildAdmin({
+            runs: [run({ status: "error" }), run({ workspace_id: "workspace-2", status })],
+          }),
+        ),
+      ).rejects.toBeInstanceOf(SandboxConnectionActiveWorkError);
       expect(mocked.stopSandboxById).not.toHaveBeenCalled();
     },
   );
 
-  it("skips another workspace's heartbeat-protected sandbox without blocking credential changes", async () => {
+  it("refuses while another workspace's worker still delivers from a shared sandbox", async () => {
     mocked.listRunningSandboxes.mockResolvedValueOnce([
       { id: "orphan", status: "running", createdAt: 0 },
       { id: "sandbox-1", status: "running", createdAt: 0 },
     ]);
-    await cleanup(
-      buildAdmin({
-        runs: [
-          run({ sandbox_id: "orphan", status: "error" }),
-          run({ status: "error" }),
-          run({ workspace_id: "workspace-2" }),
-        ],
-        jobs: [{ id: "job-1", attempt_count: 2, status: "success" }],
-        heartbeats: [{ active_job_ids: ["job-1"], last_heartbeat_at: new Date().toISOString() }],
-      }),
-    );
-    expect(mocked.stopSandboxById).toHaveBeenCalledExactlyOnceWith("orphan", {
-      connection,
-      throwOnError: true,
-    });
+    await expect(
+      cleanup(
+        buildAdmin({
+          runs: [
+            run({ sandbox_id: "orphan", status: "error" }),
+            run({ status: "error" }),
+            run({ workspace_id: "workspace-2" }),
+          ],
+          jobs: [{ id: "job-1", attempt_count: 2, status: "success" }],
+          heartbeats: [{ active_job_ids: ["job-1"], last_heartbeat_at: new Date().toISOString() }],
+        }),
+      ),
+    ).rejects.toBeInstanceOf(SandboxConnectionActiveWorkError);
+    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
   it("does not stop sandboxes owned only by another workspace or unknown to Wallie", async () => {
@@ -302,20 +302,22 @@ describe("Vercel connection cleanup execution ownership", () => {
   });
 
   it("protects a shared sandbox used by a fresh capability check in another workspace", async () => {
-    await cleanup(
-      buildAdmin({
-        runs: [run({ status: "error" })],
-        checks: [
-          {
-            ...project,
-            workspace_id: "workspace-2",
-            sandbox_id: "sandbox-1",
-            status: "running",
-            checked_at: new Date().toISOString(),
-          },
-        ],
-      }),
-    );
+    await expect(
+      cleanup(
+        buildAdmin({
+          runs: [run({ status: "error" })],
+          checks: [
+            {
+              ...project,
+              workspace_id: "workspace-2",
+              sandbox_id: "sandbox-1",
+              status: "running",
+              checked_at: new Date().toISOString(),
+            },
+          ],
+        }),
+      ),
+    ).rejects.toBeInstanceOf(SandboxConnectionActiveWorkError);
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 

@@ -53,7 +53,7 @@ function claudeMcpFixture({ bridgeReady = true } = {}) {
   const run = async (records: unknown[], events: AgentEvent[] = []) => {
     const output = [...records, completion].map((record) => JSON.stringify(record)).join("\n");
     sandbox.scriptExec("wallie-credential", [{ stream: "stdout", data: output }]);
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
+    const runner = new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential });
     for await (const event of runner.start({
       sandbox,
       sessionId: "mcp-fixture",
@@ -77,7 +77,7 @@ async function runClaudeToolRecords(records: unknown[]): Promise<AgentEvent[]> {
     { stream: "stdout", data: stream.slice(midpoint) },
   ]);
   const events = await Array.fromAsync(
-    new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+    new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
       sessionId: "tool-capture",
       sandbox,
       prompt: "Inspect the fixture files",
@@ -87,15 +87,17 @@ async function runClaudeToolRecords(records: unknown[]): Promise<AgentEvent[]> {
 }
 
 describe("ClaudeCodeRunner", () => {
-  it.each([{}, { credential: { secret: "" } }])(
-    "rejects missing eager and lazy credentials (%j)",
-    (options) => {
-      expect(() => new ClaudeCodeRunner(options)).toThrow(/Anthropic API key/);
-    },
-  );
+  it("rejects an empty key before launch", async () => {
+    const sandbox = new FakeSandbox();
+    const runner = new ClaudeCodeRunner({ loadCredential: async () => ({ secret: "" }) });
+    await expect(
+      Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" })),
+    ).rejects.toThrow(/Anthropic API key/);
+    expect(runnerCalls(sandbox)).toHaveLength(0);
+  });
 
   it("throws when started without a sandbox", async () => {
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
+    const runner = new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential });
     const iter = runner.start({ sessionId: "s", prompt: "p" });
     await expect(
       (async () => {
@@ -120,7 +122,7 @@ describe("ClaudeCodeRunner", () => {
     ]);
 
     const runner = new ClaudeCodeRunner({
-      credential: anthropicCredential,
+      loadCredential: async () => anthropicCredential,
       effort: "max",
     });
     const events = await Array.fromAsync(
@@ -261,7 +263,7 @@ describe("ClaudeCodeRunner", () => {
         { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
       ]);
       const events = await Array.fromAsync(
-        new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
           sandbox,
           sessionId: "final-output",
           prompt: "p",
@@ -295,7 +297,7 @@ describe("ClaudeCodeRunner", () => {
       },
     ]);
     const events = await Array.fromAsync(
-      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
         sandbox,
         sessionId: "missing-final",
         prompt: "p",
@@ -325,7 +327,7 @@ describe("ClaudeCodeRunner", () => {
       },
     ]);
     const events = await Array.fromAsync(
-      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
         sandbox,
         sessionId: "partial-output",
         prompt: "p",
@@ -363,7 +365,7 @@ describe("ClaudeCodeRunner", () => {
       },
     ]);
     const events = await Array.fromAsync(
-      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
         sandbox,
         sessionId: "late-error",
         prompt: "p",
@@ -421,7 +423,7 @@ describe("ClaudeCodeRunner", () => {
       { exitCode: 2 },
     );
 
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
+    const runner = new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential });
     const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
     expect(events[0]).toEqual({ type: "progress", text: "done" });
@@ -606,12 +608,10 @@ describe("parseStreamJsonLine", () => {
     ]);
   });
 
-  it.each(["system", "message_start", "message_stop", "content_block_stop"])(
-    "ignores routine %s framing",
-    (type) => {
-      expect(parseStreamJsonLine(JSON.stringify({ type }))).toEqual([]);
-    },
-  );
+  it("ignores system events", () => {
+    const event = { type: "system", subtype: "init", session_id: "s" };
+    expect(parseStreamJsonLine(JSON.stringify(event))).toEqual([]);
+  });
 
   it("parses measured usage and provider-reported cost", () => {
     expect(
@@ -778,12 +778,6 @@ describe("parseStreamJsonLine", () => {
     ]);
   });
 
-  it("parses a content_block_delta", () => {
-    expect(
-      parseStreamJsonLine(`{"type":"content_block_delta","delta":{"text":"partial"}}`),
-    ).toEqual([{ type: "progress", text: "partial" }]);
-  });
-
   it("falls back to raw text for non-JSON", () => {
     expect(parseStreamJsonLine("plain output")).toEqual([
       { type: "progress", text: "plain output" },
@@ -815,7 +809,7 @@ describe("parseStreamJsonLine", () => {
 });
 
 describe("Claude Code tool capture", () => {
-  it("pairs parallel results by call ID and deduplicates partial and authoritative frames", async () => {
+  it("pairs parallel results by call ID and deduplicates repeated frames", async () => {
     const calls = [
       { type: "tool_use", id: "read-1", name: "Read", input: { file_path: "README.md" } },
       { type: "tool_use", id: "test-1", name: "Bash", input: { command: "pnpm test" } },
@@ -840,39 +834,10 @@ describe("Claude Code tool capture", () => {
     };
     const events = await runClaudeToolRecords([
       {
-        type: "stream_event",
-        event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-      },
-      {
-        type: "stream_event",
-        event: {
-          type: "content_block_delta",
-          index: 0,
-          delta: { type: "text_delta", text: "Inspecting" },
-        },
-      },
-      {
         type: "assistant",
         message: { id: "message-1", content: [{ type: "text", text: "Inspecting" }] },
       },
-      {
-        type: "stream_event",
-        event: {
-          type: "content_block_start",
-          index: 1,
-          content_block: { type: "tool_use", id: "read-1", name: "Read", input: {} },
-        },
-      },
-      {
-        type: "stream_event",
-        event: {
-          type: "content_block_delta",
-          index: 1,
-          delta: { type: "input_json_delta", partial_json: '{"file_path":"README.md"}' },
-        },
-      },
       { type: "assistant", message: { id: "message-1", content: calls } },
-      { type: "stream_event", event: { type: "content_block_stop", index: 1 } },
       { type: "assistant", message: { id: "message-1", content: calls } },
       results,
       results,
@@ -965,32 +930,6 @@ describe("Claude Code tool capture", () => {
     ]);
   });
 
-  it("marks partial tool input without a completed assistant block rather than inventing arguments", async () => {
-    const events = await runClaudeToolRecords([
-      {
-        type: "stream_event",
-        event: {
-          type: "content_block_start",
-          index: 0,
-          content_block: { type: "tool_use", id: "partial", name: "Read", input: {} },
-        },
-      },
-      {
-        type: "stream_event",
-        event: {
-          type: "content_block_delta",
-          index: 0,
-          delta: { type: "input_json_delta", partial_json: '{"file_path":"unfinished' },
-        },
-      },
-      { type: "result", subtype: "success", result: "done" },
-    ]);
-    expect(events).toEqual([
-      { type: "capture_gap", reason: "unsupported_event", callId: "partial" },
-      { type: "completion", taskComplete: true, summary: "done", finalOutput: "done" },
-    ]);
-  });
-
   it("marks omitted result media before the paired result and retains only text", async () => {
     const events = await runClaudeToolRecords([
       {
@@ -1062,7 +1001,7 @@ describe("Claude Code terminal outcomes", () => {
       },
     ]);
     const events = await Array.fromAsync(
-      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
         sandbox,
         sessionId: "s",
         prompt: "p",
@@ -1093,7 +1032,7 @@ describe("Claude Code terminal outcomes", () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("bash", [{ stream: "stdout", data: "Partial text" }], { exitCode });
     const events = await Array.fromAsync(
-      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
         sandbox,
         sessionId: "s",
         prompt: "p",
@@ -1116,7 +1055,7 @@ describe("Claude Code terminal outcomes", () => {
       { exitCode: 2 },
     );
     const events = await Array.fromAsync(
-      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      new ClaudeCodeRunner({ loadCredential: async () => anthropicCredential }).start({
         sandbox,
         sessionId: "s",
         prompt: "p",

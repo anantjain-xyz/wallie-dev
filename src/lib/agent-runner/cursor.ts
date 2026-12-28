@@ -7,10 +7,12 @@ import { isAuthFailure } from "./auth-failure";
 import { isRecord } from "./is-record";
 import { McpAdapterError } from "./mcp-runtime";
 import type { AgentEvent, AgentRunner, AgentRunnerStartInput } from "./types";
-import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
+import { redactRunSensitiveText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
+import { readStdoutLines } from "./stdout-lines";
 import { ToolEventTracker } from "./tool-event-tracker";
+import { compactToolValue, redactToolJson } from "./tool-value";
 import { DEFAULT_CURSOR_MODEL } from "./types";
 
 export const cursorEmptyMcpCheck = `
@@ -41,10 +43,8 @@ try {
 }`;
 
 export interface CursorRunnerOptions {
-  /** Pre-resolved credentials; session callers use loadCredential. */
-  credential?: CursorCredential;
   /** Session credentials are loaded after remote setup, immediately before launch. */
-  loadCredential?: () => Promise<CursorCredential | { scope: "factory"; secret: string }>;
+  loadCredential: () => Promise<CursorCredential | { scope: "factory"; secret: string }>;
   model?: string;
   onAuthenticationFailure?: (reason: string, credential: CursorCredential) => Promise<void>;
 }
@@ -52,11 +52,7 @@ export interface CursorRunnerOptions {
 export class CursorRunner implements AgentRunner {
   readonly provider = "cursor";
 
-  constructor(private readonly options: CursorRunnerOptions) {
-    if (!options.loadCredential && !options.credential?.secret) {
-      throw new Error("CursorRunner requires a Cursor API key.");
-    }
-  }
+  constructor(private readonly options: CursorRunnerOptions) {}
 
   start(input: AgentRunnerStartInput): AsyncIterable<AgentEvent> {
     return withRunnerCredentials(input, (safety, material) =>
@@ -99,10 +95,8 @@ export class CursorRunner implements AgentRunner {
     ].join("\n");
 
     input.signal?.throwIfAborted();
-    const credential = this.options.loadCredential
-      ? await this.options.loadCredential()
-      : this.options.credential;
-    if (!credential?.secret) throw new Error("CursorRunner requires a Cursor API key.");
+    const credential = await this.options.loadCredential();
+    if (!credential.secret) throw new Error("CursorRunner requires a Cursor API key.");
     safety.addSecret(credential.secret);
     input.signal?.throwIfAborted();
 
@@ -123,23 +117,12 @@ export class CursorRunner implements AgentRunner {
         });
 
     const secrets = [credential.secret, ...(input.secrets ?? [])];
-    let stdout = "";
     let stderr = "";
     let completion: Extract<AgentEvent, { type: "completion" }> | undefined;
     let hadError = false;
     const tools = new ToolEventTracker();
     function* eventsForLine(line: string): Iterable<AgentEvent> {
-      const parsed = parseCursorStreamJsonLine(line, secrets);
-      const tracked = parsed.flatMap((event): AgentEvent[] => {
-        if (event.type === "tool_use") return tools.start(event);
-        if (event.type === "tool_result") return tools.finish(event);
-        return [event];
-      });
-      const repeatedResult =
-        parsed.some((event) => event.type === "tool_result") &&
-        !tracked.some((event) => event.type === "tool_result");
-      for (const event of tracked) {
-        if (repeatedResult && event.type === "capture_gap") continue;
+      for (const event of tools.track(parseCursorStreamJsonLine(line, secrets))) {
         if (event.type === "completion") {
           completion = event;
           continue;
@@ -154,21 +137,10 @@ export class CursorRunner implements AgentRunner {
         yield event;
       }
     }
-    for await (const log of proc.logs()) {
-      if (log.stream === "stderr") {
-        stderr += log.data;
-        continue;
-      }
-      stdout += log.data;
-      const lines = stdout.split("\n");
-      stdout = lines.pop() ?? "";
-      for (const line of lines) {
-        yield* eventsForLine(line);
-      }
-    }
-    if (stdout.trim()) {
-      yield* eventsForLine(stdout);
-    }
+    const lines = readStdoutLines(proc, (data) => {
+      stderr += data;
+    });
+    for await (const line of lines) yield* eventsForLine(line);
 
     yield* tools.gaps();
     const code = await proc.exitCode;
@@ -245,8 +217,6 @@ export function parseCursorStreamJsonLine(
 }
 
 const TOOL_CALL_KEY_SUFFIX = "ToolCall";
-const MAX_TOOL_INPUT_CHARS = 4096;
-const MAX_TOOL_TEXT_CHARS = 500;
 const PRIVATE_TOOL_FIELDS = new Set([
   "toolCallId",
   "tool_call_id",
@@ -266,15 +236,6 @@ const OPAQUE_TOOL_FIELDS = new Set([
   "base64",
   "base64Data",
 ]);
-const BULKY_TOOL_FIELDS = new Set([
-  "afterFullFileContent",
-  "content",
-  "diffString",
-  "directoryTreeRoot",
-  "fileText",
-  "parsingResult",
-]);
-
 // Native envelope: https://cursor.com/docs/cli/reference/output-format#tool-call-events
 function parseCursorToolCallEvents(
   value: Record<string, unknown>,
@@ -400,8 +361,6 @@ function parseFunctionArguments(value: unknown): unknown {
   return value;
 }
 
-type ToolCapture = { truncated: boolean };
-
 function serializeToolValue(
   value: unknown,
   secrets: Array<string | undefined>,
@@ -425,53 +384,13 @@ function serializeToolValue(
       retained = true;
     return nested;
   });
-  const json = redactRunToolText(redactSecrets(encoded ?? "null", secrets));
-  if (json.length > MAX_TOOL_INPUT_CHARS) capture.truncated = true;
+  const text = redactToolJson(encoded ?? "null", secrets, capture);
   return {
-    text:
-      json.length <= MAX_TOOL_INPUT_CHARS
-        ? json
-        : `${json.slice(0, MAX_TOOL_INPUT_CHARS - 15)}…[truncated]`,
+    text,
     truncated: capture.truncated,
     retained,
     omitted,
   };
-}
-
-function compactToolValue(
-  value: unknown,
-  secrets: Array<string | undefined>,
-  capture: ToolCapture,
-  omitBulkyFields: boolean,
-  depth = 0,
-): unknown {
-  if (typeof value === "string") {
-    return truncateToolText(redactRunToolText(redactSecrets(value, secrets)), capture);
-  }
-  if (Array.isArray(value)) {
-    if (depth > 4) return value;
-    if (value.length > 20) capture.truncated = true;
-    return value
-      .slice(0, 20)
-      .map((item) => compactToolValue(item, secrets, capture, omitBulkyFields, depth + 1));
-  }
-  if (!isRecord(value) || depth > 4) return value;
-
-  const compacted: Record<string, unknown> = {};
-  for (const [key, nested] of Object.entries(value)) {
-    if (omitBulkyFields && BULKY_TOOL_FIELDS.has(key)) {
-      capture.truncated = true;
-      continue;
-    }
-    compacted[key] = compactToolValue(nested, secrets, capture, omitBulkyFields, depth + 1);
-  }
-  return compacted;
-}
-
-function truncateToolText(value: string, capture: ToolCapture): string {
-  if (value.length <= MAX_TOOL_TEXT_CHARS) return value;
-  capture.truncated = true;
-  return `${value.slice(0, MAX_TOOL_TEXT_CHARS)}…`;
 }
 
 function extractText(value: unknown): string {

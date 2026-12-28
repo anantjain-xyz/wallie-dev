@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { shellJoin, shellQuote } from "./command";
 import type { DetachedSandboxCommand } from "./types";
@@ -38,7 +39,7 @@ export class FileBackedDetachedCommand implements DetachedSandboxCommand {
       }
       const exitCode = await this.readExitCode();
       if (exitCode !== null) return;
-      await waitForPoll(opts?.signal);
+      await delay(POLL_INTERVAL_MS, undefined, { signal: opts?.signal });
     }
   }
 
@@ -49,7 +50,8 @@ export class FileBackedDetachedCommand implements DetachedSandboxCommand {
   async wait(opts?: { signal?: AbortSignal }): Promise<DetachedSandboxCommand> {
     while (this.exitCode === null) {
       await this.readExitCode();
-      if (this.exitCode === null) await waitForPoll(opts?.signal);
+      if (this.exitCode === null)
+        await delay(POLL_INTERVAL_MS, undefined, { signal: opts?.signal });
     }
     return this;
   }
@@ -89,29 +91,4 @@ export function fileBackedCommandLauncher(input: { args: string[]; cmd: string }
 
 function fileCommandPath(commandId: string, kind: "exit" | "log"): string {
   return `${FILE_COMMAND_DIR}/${commandId}.${kind}`;
-}
-
-function waitForPoll(signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(abortError());
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      resolve();
-    }, POLL_INTERVAL_MS);
-    const onAbort = () => {
-      cleanup();
-      reject(abortError());
-    };
-    const cleanup = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-function abortError(): Error {
-  const error = new Error("The sandbox command log read was aborted.");
-  error.name = "AbortError";
-  return error;
 }

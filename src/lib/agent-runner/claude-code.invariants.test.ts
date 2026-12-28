@@ -22,7 +22,7 @@ async function runClaude(logs: SandboxLogEntry[], exitCode: number) {
   const sandbox = sandboxAt("/workspace");
   sandbox.scriptExec(isCli, logs, { exitCode });
   const outcome = await collectEvents(
-    new ClaudeCodeRunner({ credential: { secret: SECRET } }),
+    new ClaudeCodeRunner({ loadCredential: async () => ({ secret: SECRET }) }),
     sandbox,
   );
   expect(outcome.error).toBeUndefined();
@@ -146,7 +146,7 @@ describe("the Claude Code command line", () => {
   ) {
     const sandbox = sandboxAt("/workspace");
     await collectEvents(
-      new ClaudeCodeRunner({ credential: { secret: SECRET }, ...options }),
+      new ClaudeCodeRunner({ loadCredential: async () => ({ secret: SECRET }), ...options }),
       sandbox,
       input,
     );

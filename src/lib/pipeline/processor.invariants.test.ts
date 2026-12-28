@@ -11,7 +11,8 @@ import { Constants } from "@/lib/supabase/database.types";
 import { runClaimedJob } from "@/worker/loop";
 import { sweepStalledRuns } from "@/worker/stall-detector";
 
-import { handleApproval, processPipelineJob } from "./processor";
+import { handleApproval } from "./approval";
+import { processPipelineJob } from "./processor";
 import { InMemoryDatabase, PipelineWorld, type Row } from "./processor-world.fixtures";
 import { readEnvelopes } from "./prompt-envelopes.fixtures";
 
@@ -58,8 +59,9 @@ vi.mock("./auto-approve-plan", () => ({ maybeAutoApprovePlanStage: async () => u
 vi.mock("./canonical-pr-publisher", () => ({
   drainCanonicalPullRequests: async () => ({ failed: 0 }),
 }));
-vi.mock("./git-input", () => ({
-  checkoutPinnedGitInput: () => world().step("check out input"),
+vi.mock("@/lib/sandbox/checkout", async (original) => ({
+  ...(await original<typeof import("@/lib/sandbox/checkout")>()),
+  checkoutSandboxCheckpoint: () => world().step("check out input"),
 }));
 vi.mock("./source-checkpoint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./source-checkpoint")>()),

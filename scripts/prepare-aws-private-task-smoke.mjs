@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
+import { removeReadbackDefaults } from "./lib/ecs-task-definition.mjs";
+
 const components = ["web", "worker"];
 const check = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -559,43 +561,7 @@ export function verifyDefinition(plan, component, response) {
   const arn = `arn:aws:ecs:${plan.region}:${plan.account}:task-definition/${family(component)}:${actual.revision}`;
   equal(actual.taskDefinitionArn, arn, "task-definition ARN");
   equal(tagsObject(response.tags), tagValues(plan), "task-definition tags");
-  for (const key of [
-    "taskDefinitionArn",
-    "revision",
-    "status",
-    "requiresAttributes",
-    "compatibilities",
-    "registeredAt",
-    "registeredBy",
-  ])
-    delete actual[key];
-  // AWS adds these harmless defaults to otherwise identical definitions.
-  for (const key of ["volumes", "placementConstraints"])
-    if (isDeepStrictEqual(actual[key], [])) delete actual[key];
-  if (isDeepStrictEqual(actual.ephemeralStorage, { sizeInGiB: 20 })) delete actual.ephemeralStorage;
-  if (actual.enableFaultInjection === false) delete actual.enableFaultInjection;
-  for (const container of actual.containerDefinitions ?? []) {
-    for (const key of [
-      "environment",
-      "environmentFiles",
-      "secrets",
-      "mountPoints",
-      "volumesFrom",
-      "portMappings",
-      "systemControls",
-      "resourceRequirements",
-      "ulimits",
-      "dependsOn",
-    ])
-      if (isDeepStrictEqual(container[key], [])) delete container[key];
-    if (container.cpu === 0) delete container.cpu;
-    if (container.privileged === false) delete container.privileged;
-    if (container.versionConsistency === "enabled") delete container.versionConsistency;
-    if (isDeepStrictEqual(container.logConfiguration?.secretOptions, []))
-      delete container.logConfiguration.secretOptions;
-    if (isDeepStrictEqual(container.linuxParameters?.capabilities?.add, []))
-      delete container.linuxParameters.capabilities.add;
-  }
+  removeReadbackDefaults(actual);
   const { tags: _tags, ...definition } = expected;
   void _tags;
   equal(actual, definition, "complete task definition");

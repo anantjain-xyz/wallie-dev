@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { workflowNodeIdSchema } from "@/lib/factory-definitions/workflow-schema";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { executeFactoryWorkflowOccurrence } from "./execute";

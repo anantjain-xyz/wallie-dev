@@ -188,8 +188,8 @@ export async function cleanupSessionWorkReceipt(
     workspaceId: string;
     requireCleanup?: boolean;
   },
-  connectionCache: Map<string, SandboxConnection | null> = new Map(),
 ): Promise<CancelSessionWorkResult> {
+  const connectionCache = new Map<string, SandboxConnection | null>();
   const result: CancelSessionWorkResult = {
     canceledJobIds: input.receipt.job_ids,
     canceledRunIds: input.receipt.run_ids,

@@ -128,23 +128,25 @@ describe("all agent/sandbox combinations under workerd", () => {
           type: "platform_api_key",
           secret: "synthetic-codex-key",
           userId: "user",
-          expiresAt: null,
         },
       },
-      claudeCode: { credential: { secret: "synthetic-anthropic-key" } },
+      claudeCode: { loadCredential: async () => ({ secret: "synthetic-anthropic-key" }) },
       cursor: {
-        credential: {
+        loadCredential: async () => ({
           secret: "synthetic-cursor-key",
           userId: "user",
           generation: "generation",
           expiresAt: "2099-01-01T00:00:00Z",
-        },
+        }),
       },
       openCode: {
         model: "anthropic/test-model",
         providerCredentials: { anthropic: { secret: "synthetic-opencode-key" } },
       },
-      pi: { model: "anthropic/test-model", credential: { secret: "synthetic-pi-key" } },
+      pi: {
+        model: "anthropic/test-model",
+        loadCredential: async () => ({ secret: "synthetic-pi-key" }),
+      },
     });
     const events: AgentEvent[] = [];
     for await (const event of runner.start({

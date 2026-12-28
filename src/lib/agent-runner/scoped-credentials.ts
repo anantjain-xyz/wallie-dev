@@ -1,3 +1,4 @@
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import { shellQuote } from "@/lib/sandbox/command";
 import type { SandboxExecHandle, SandboxExecOptions, SandboxHandle } from "@/lib/sandbox/types";
 
@@ -186,16 +187,9 @@ export async function verifyScopedCredentialCleanup(
   operation: (signal: AbortSignal) => Promise<void>,
 ) {
   const signal = AbortSignal.timeout(cleanupTimeoutMs);
-  let abort: () => void = () => undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    abort = () => reject(new ScopedCredentialCleanupError());
-    signal.addEventListener("abort", abort, { once: true });
-  });
   try {
-    await Promise.race([operation(signal), deadline]);
+    await observeUntilAbort(signal, () => operation(signal));
   } catch {
     throw new ScopedCredentialCleanupError();
-  } finally {
-    signal.removeEventListener("abort", abort);
   }
 }

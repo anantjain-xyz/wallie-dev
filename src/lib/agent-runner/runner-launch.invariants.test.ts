@@ -33,7 +33,7 @@ async function launch(
   { codexType = "platform_api_key", late, model, repoPath }: Launch,
 ) {
   const credential = { secret: "agent-credential" };
-  const own = late ? { loadCredential: async () => credential } : { credential };
+  const own = { loadCredential: async () => credential };
   const cursor = {
     ...credential,
     expiresAt: "2027-01-01T00:00:00.000Z",
@@ -43,12 +43,7 @@ async function launch(
   const options: Record<AgentProvider, CreateAgentRunnerOptions> = {
     "claude-code": { claudeCode: { ...own, model } },
     codex: { codex: { ...codexCredentialOptions(codexCredential(codexType), late), model } },
-    cursor: {
-      cursor: {
-        ...(late ? { loadCredential: async () => cursor } : { credential: cursor }),
-        model,
-      },
-    },
+    cursor: { cursor: { loadCredential: async () => cursor, model } },
     opencode: {
       openCode: {
         ...(late ? { loadAuth: async () => ({ credential }) } : { credential }),

@@ -18,7 +18,7 @@ locals {
     var.enable_private_connectivity &&
     var.enable_self_hosted_supabase_connectivity
   )
-  postgres_session_logs_endpoint_condition = {
+  postgres_host_endpoint_condition = {
     ArnEquals = {
       "aws:PrincipalArn" = "arn:aws:iam::${var.aws_account_id}:role/wallie-staging-postgres"
     }

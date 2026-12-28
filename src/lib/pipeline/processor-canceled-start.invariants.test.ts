@@ -46,8 +46,9 @@ vi.mock("./auto-approve-plan", () => ({ maybeAutoApprovePlanStage: async () => u
 vi.mock("./canonical-pr-publisher", () => ({
   drainCanonicalPullRequests: async () => ({ failed: 0 }),
 }));
-vi.mock("./git-input", () => ({
-  checkoutPinnedGitInput: () => world().step("check out input"),
+vi.mock("@/lib/sandbox/checkout", async (original) => ({
+  ...(await original<typeof import("@/lib/sandbox/checkout")>()),
+  checkoutSandboxCheckpoint: () => world().step("check out input"),
 }));
 vi.mock("./source-checkpoint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./source-checkpoint")>()),

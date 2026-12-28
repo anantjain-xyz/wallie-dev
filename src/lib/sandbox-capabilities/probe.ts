@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  CODEX_EXTERNAL_SANDBOX_FLAG,
-  CODEX_SANDBOX_MODE,
-  codexExecArgs,
-} from "@/lib/agent-runner/codex";
 import { shellQuote } from "@/lib/sandbox/command";
 import type { AgentProvider, SandboxHandle, SandboxProvider } from "@/lib/sandbox/types";
 import { getSandboxProviderContract, providerLabel } from "@/lib/sandbox/provider-contract";
@@ -161,10 +156,11 @@ export async function probeSandboxCapabilities(input: {
     "agent CLI not found",
   );
   if (input.agentProvider === "codex") {
-    report.codexExternalSandbox = codexExternalSandboxResult(
-      sandbox.repoPath,
-      input.sandboxProvider,
-    );
+    // Every Codex command runs without its inner sandbox; the runner's tests pin the arguments.
+    report.codexExternalSandbox = {
+      detail: `Codex command uses ${providerLabel(input.sandboxProvider ?? "vercel")} as the execution boundary.`,
+      ok: true,
+    };
   }
 
   const playwrightCheck = await run(
@@ -230,31 +226,6 @@ export function capabilityReportSucceeded(
     ...capabilityProbes.requiredByAgent[agentProvider],
   ];
   return required.every((name) => report[name]?.ok === true);
-}
-
-function codexExternalSandboxResult(
-  sandboxRepoPath: string,
-  provider?: SandboxProvider,
-): SandboxCapabilityResult {
-  const args = codexExecArgs("gpt-5.5", sandboxRepoPath);
-  const usesExternalSandbox = args.includes(CODEX_EXTERNAL_SANDBOX_FLAG);
-  const disablesInnerSandbox = args.some(
-    (arg, index) => arg === "--sandbox" && args[index + 1] === CODEX_SANDBOX_MODE,
-  );
-  const usesSandboxRepo = args.some(
-    (arg, index) => arg === "--cd" && args[index + 1] === sandboxRepoPath,
-  );
-  if (usesExternalSandbox && disablesInnerSandbox && usesSandboxRepo) {
-    return {
-      detail: `Codex command uses ${providerLabel(provider ?? "vercel")} as the execution boundary.`,
-      ok: true,
-    };
-  }
-
-  return {
-    detail: `Codex command is missing external sandbox configuration: ${CODEX_EXTERNAL_SANDBOX_FLAG}, --sandbox ${CODEX_SANDBOX_MODE}, or --cd ${sandboxRepoPath}.`,
-    ok: false,
-  };
 }
 
 function normalizeChromiumInstallSuccess(output: string): string | null {

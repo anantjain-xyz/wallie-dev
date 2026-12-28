@@ -26,7 +26,11 @@ import {
   type ObservedReviewThreads,
 } from "@/lib/pipeline/automated-review";
 import {
-  type ClassifiedReviewReadyBlocker,
+  type BlockingReviewTarget,
+  type ReviewEvidenceDelivery,
+  reviewHoldOutcomeSchema,
+} from "@/lib/pipeline/review-delivery-contracts";
+import {
   prioritizeReviewReadyBlockers,
   reviewReadyBlockerIsEvaluated,
   type ReviewReadyEvaluation,
@@ -208,6 +212,18 @@ export type PrReadinessEvaluatorInput = {
   browserEvidence?: BrowserVerificationEvidence | null;
   blockingFeedbackCount: number;
 };
+
+function evaluateRequiredEvidence(input: PrReadinessEvaluatorInput) {
+  return evaluateValidationEvidence({
+    requiredKeys: input.requirements.requiredEvidence,
+    commitSha: input.checkpoint?.outputSha ?? "",
+    treeSha: input.evidence?.validationTreeSha ?? "",
+    records: input.evidence?.records ?? [],
+    accessibleAssetKeys: input.evidence?.accessibleAssetKeys ?? new Set<string>(),
+    visualProofs: input.evidence?.visualProofs ?? NO_RETAINED_VISUAL_PROOFS,
+    browserEvidence: input.browserEvidence,
+  });
+}
 
 const MAX_BLOCKERS = 64;
 
@@ -585,19 +601,7 @@ function evaluateCore(input: PrReadinessEvaluatorInput): EvaluationCore | null {
   let evidence: PrReadinessDimensionOutcome = "passed";
   if (input.requirements.requiredEvidence.length) {
     const evidenceBlockers: PrReadinessBlocker[] = [];
-    const records: ValidationEvidenceRecord[] = input.evidence
-      ? storedEvidenceRecordsSchema.parse(input.evidence.records)
-      : [];
-    const results = evaluateValidationEvidence({
-      requiredKeys: input.requirements.requiredEvidence,
-      commitSha: input.checkpoint?.outputSha ?? "",
-      treeSha: input.evidence?.validationTreeSha ?? "",
-      records,
-      accessibleAssetKeys: input.evidence?.accessibleAssetKeys ?? new Set<string>(),
-      visualProofs: input.evidence?.visualProofs ?? NO_RETAINED_VISUAL_PROOFS,
-      browserEvidence: input.browserEvidence,
-    });
-    for (const result of results) {
+    for (const result of evaluateRequiredEvidence(input)) {
       if (result.status !== "passed")
         evidenceBlockers.push({
           code: `evidence_${result.status}`,
@@ -644,13 +648,6 @@ type SessionPolicyRow = {
   requirements: DeliveryRequirements;
 };
 
-export type PrReadinessArtifactBlockingTarget = {
-  threadId: string;
-  artifactId: string;
-  artifactVersion: number;
-  stageSlug: string;
-};
-
 type LoadedPrReadinessInput = {
   policy: SessionPolicyRow;
   /** The active hold's window, for the automated-review quiet period. */
@@ -692,9 +689,7 @@ type LoadedPrReadinessInput = {
     required: boolean;
     size_bytes: number;
   }>;
-  accessibleAssetKeys: ReadonlySet<string>;
-  visualProofs: RetainedVisualProofs;
-  artifactBlockingTarget: PrReadinessArtifactBlockingTarget | null;
+  artifactBlockingTarget: BlockingReviewTarget | null;
   reviewHold: PrReviewHoldDetail | null;
   /** Whether the current stage is the final one. False unless the caller asked for it. */
   finalStage: boolean;
@@ -892,7 +887,7 @@ async function loadEvaluatorInput(
   // the currentness view. A missing repository row is unavailable, not neutral.
   const repositoryId = githubObservation?.repository_id ?? epochResult.data?.repository_id ?? null;
   const [
-    { evidenceRow, evidence, accessibleAssetKeys, visualProofs, evidenceAssets, browserEvidence },
+    { evidenceRow, evidence, evidenceAssets, browserEvidence },
     { repositoryResult, installationResult },
   ] = await Promise.all([
     readRetainedRunValidationEvidence({
@@ -970,8 +965,6 @@ async function loadEvaluatorInput(
     installation: installationRow,
     evidenceRow,
     evidenceAssets,
-    accessibleAssetKeys,
-    visualProofs,
     reviewHold: presentReviewHold(syncResult.data ?? null, session.current_artifact_id ?? null),
     artifactBlockingTarget: blockingResult.data?.[0]
       ? {
@@ -1085,119 +1078,10 @@ async function currentStageIsFinal(
   return stages.every((stage) => stage.position <= current.position);
 }
 
-export type PrReadinessCheckStatus =
-  | "passed"
-  | "pending"
-  | "failed"
-  | "missing"
-  | "stale"
-  | "unknown";
-
-export type PrReadinessCheckDetail = {
-  context: string;
-  appId: number | null;
-  sources: Array<"policy" | "ruleset" | "branch_protection">;
-  status: PrReadinessCheckStatus;
-};
-
-export type PrReadinessEvidenceAssetDetail = {
-  id: string;
-  key: string;
-  kind: "report" | "screenshot" | "preview" | "log";
-  required: boolean;
-  sizeBytes: number;
-  downloadUrl: string;
-};
-
-export type PrReadinessDetails = {
-  requirements: DeliveryRequirements;
-  policyRevisionId: string;
-  finalStage: boolean;
-  approvalGated: boolean;
-  evaluation: PrReadinessEvaluation;
-  observationStale: boolean;
-  pr: {
-    repositoryFullName: string | null;
-    repositoryUrl: string | null;
-    number: number | null;
-    url: string | null;
-    state: "open" | "closed" | "merged" | null;
-    draft: boolean | null;
-    headSha: string | null;
-    baseSha: string | null;
-    observedAt: string | null;
-  } | null;
-  checks: PrReadinessCheckDetail[];
-  review: {
-    decision: string | null;
-    currentHeadApprovals: number;
-    minimumApprovals: number;
-    codeOwnersRequired: boolean;
-    requireResolvedThreads: boolean;
-    unresolvedThreads: number;
-    mergeStateStatus: string | null;
-    protection: "verified" | "unknown";
-  } | null;
-  evidence: {
-    runId: string | null;
-    commitSha: string | null;
-    validationTreeSha: string | null;
-    createdAt: string | null;
-    required: Array<{
-      key: string;
-      status: "passed" | "missing" | "stale" | "failed" | "unavailable";
-    }>;
-    records: ValidationEvidenceRecord[];
-    assets: PrReadinessEvidenceAssetDetail[];
-  } | null;
-  artifactBlockingCount: number;
-  artifactBlockingTarget: PrReadinessArtifactBlockingTarget | null;
-  refresh: {
-    status: "current" | "pending" | "claimed" | "error" | null;
-    lastErrorCode: string | null;
-    updatedAt: string | null;
-    canRefresh: boolean;
-  };
-  sourceObservationId: string | null;
-  /** The review-ready hold on the current pending review gate, if one ran. */
-  reviewHold: PrReviewHoldDetail | null;
-};
-
-export type PrReviewHoldOutcome =
-  | "review_ready"
-  | "not_waiting"
-  | "timed_out"
-  | "fail_open"
-  | "canceled"
-  | "repair_started"
-  | "repair_skipped"
-  | "released_by_member";
-
-export type PrReviewHoldBlocker = ClassifiedReviewReadyBlocker & {
-  /** Recorded when review opened and no longer reported on the current head. */
-  resolved: boolean;
-};
-
-export type PrReviewHoldDetail = {
-  status: "held" | "released";
-  startedAt: string;
-  deadlineAt: string;
-  observedAt: string | null;
-  releasedAt: string | null;
-  outcome: PrReviewHoldOutcome | null;
-  blockers: PrReviewHoldBlocker[];
-};
-
-const REVIEW_HOLD_OUTCOMES: ReadonlySet<string> = new Set<PrReviewHoldOutcome>([
-  "review_ready",
-  "not_waiting",
-  "timed_out",
-  "fail_open",
-  "canceled",
-  "repair_started",
-  "repair_skipped",
-  "released_by_member",
-]);
+type EvidenceAssetKind = NonNullable<ReviewEvidenceDelivery["evidence"]>["assets"][number]["kind"];
+type PrReadinessCheckDetail = ReviewEvidenceDelivery["checks"][number];
+type PrReadinessCheckStatus = PrReadinessCheckDetail["status"];
+type PrReviewHoldDetail = NonNullable<ReviewEvidenceDelivery["reviewHold"]>;
 
 const storedHoldBlockersSchema = z
   .array(
@@ -1234,17 +1118,14 @@ export function presentReviewHold(
   if (!row?.review_hold_started_at || !row.review_hold_deadline_at) return null;
   if (!currentArtifactId || row.review_hold_artifact_id !== currentArtifactId) return null;
   const blockers = storedHoldBlockersSchema.safeParse(row.review_hold_blockers);
-  const outcome =
-    row.review_hold_outcome && REVIEW_HOLD_OUTCOMES.has(row.review_hold_outcome)
-      ? (row.review_hold_outcome as PrReviewHoldOutcome)
-      : null;
+  const outcome = reviewHoldOutcomeSchema.safeParse(row.review_hold_outcome);
   return {
     status: row.review_hold_released_at ? "released" : "held",
     startedAt: row.review_hold_started_at,
     deadlineAt: row.review_hold_deadline_at,
     observedAt: row.review_hold_observed_at,
     releasedAt: row.review_hold_released_at,
-    outcome,
+    outcome: outcome.success ? outcome.data : null,
     blockers: blockers.success
       ? blockers.data.map((blocker) => ({ ...blocker, resolved: false }))
       : [],
@@ -1376,7 +1257,7 @@ function summarizeChecks(
 export async function loadSessionPrReadinessDetails(
   admin: AdminClient,
   sessionId: string,
-): Promise<PrReadinessDetails | null> {
+): Promise<ReviewEvidenceDelivery | null> {
   const loaded = await loadEvaluatorInput(admin, sessionId, { finalStage: true });
   if (!loaded) return null;
   const evaluated = evaluatePrReadiness(loaded.input);
@@ -1433,26 +1314,17 @@ export async function loadSessionPrReadinessDetails(
     ? storedEvidenceRecordsSchema.safeParse(loaded.evidenceRow.records)
     : null;
   const records = parsedRecords?.success ? parsedRecords.data : [];
-  const requiredEvidence = evaluateValidationEvidence({
-    requiredKeys: requirements.requiredEvidence,
-    commitSha: loaded.input.checkpoint?.outputSha ?? "",
-    treeSha: loaded.evidenceRow?.validation_tree_sha ?? "",
-    records: loaded.input.evidence?.records ?? [],
-    accessibleAssetKeys: loaded.accessibleAssetKeys,
-    visualProofs: loaded.visualProofs,
-    browserEvidence: loaded.input.browserEvidence,
-  });
   const evidence = {
     runId: loaded.evidenceRow?.run_id ?? null,
     commitSha: loaded.evidenceRow?.commit_sha ?? null,
     validationTreeSha: loaded.evidenceRow?.validation_tree_sha ?? null,
     createdAt: loaded.evidenceRow?.created_at ?? null,
-    required: requiredEvidence,
+    required: evaluateRequiredEvidence(loaded.input),
     records,
     assets: loaded.evidenceAssets.map((asset) => ({
       id: asset.id,
       key: asset.evidence_key,
-      kind: asset.kind as PrReadinessEvidenceAssetDetail["kind"],
+      kind: asset.kind as EvidenceAssetKind,
       required: asset.required,
       sizeBytes: asset.size_bytes,
       downloadUrl: `/api/sessions/${sessionId}/validation-evidence/assets/${asset.id}`,
@@ -1472,7 +1344,7 @@ export async function loadSessionPrReadinessDetails(
     artifactBlockingCount: loaded.input.blockingFeedbackCount,
     artifactBlockingTarget: loaded.artifactBlockingTarget,
     refresh: {
-      status: (loaded.refreshQueue?.status ?? null) as PrReadinessDetails["refresh"]["status"],
+      status: (loaded.refreshQueue?.status ?? null) as ReviewEvidenceDelivery["refresh"]["status"],
       lastErrorCode: loaded.refreshQueue?.last_error_code ?? null,
       updatedAt: loaded.refreshQueue?.updated_at ?? null,
       canRefresh:
