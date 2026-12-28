@@ -1,7 +1,7 @@
 -- invariant-oracle: allow NoStrandedInProgress -- cancels queued jobs by a direct write to isolate later dispatch cases
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(104);
+select plan(105);
 set local request.jwt.claim.role = 'service_role';
 set local request.jwt.claim.sub = '55700200-0000-4000-8000-000000000001';
 
@@ -389,6 +389,12 @@ select throws_ok($$select public.resolve_factory_run_mcp_credentials(
 select ok((select (public.revoke_factory_mcp_secret_binding(workspace_id,factory_id,
   '55700200-0000-4000-8000-000000000001',id)).revoked_at is not null from bearer_binding),
   'bearer revocation records a decision without deleting the reference');
+select results_eq(
+  $$select event.detail from public.factory_audit_events event join bearer_binding binding
+      on event.detail->>'bindingId' = binding.id::text where event.action = 'mcp_secret_binding.revoked'$$,
+  $$select event.detail from public.factory_audit_events event join bearer_binding binding
+      on event.detail->>'bindingId' = binding.id::text where event.action = 'mcp_secret_binding.created'$$,
+  'bearer revocation audits the same grant, agent and tool revision as the reference it revokes');
 select throws_ok($$select * from pg_temp.admit_mcp('Revoked bearer MCP fixture')$$, '42501', null,
   'revoked bearer reference blocks new session admission');
 select throws_ok($$select pg_temp.start_mcp(session_id,job_id) from queued_run$$, '42501', null,

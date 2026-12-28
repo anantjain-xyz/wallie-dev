@@ -18,7 +18,11 @@ import {
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import { readPages } from "@/lib/supabase/read-pages";
-import { governancePolicy, loadGovernanceEvidence } from "./governance-evidence-data";
+import {
+  governancePolicy,
+  loadGovernanceEvidence,
+  nameRevokedBindings,
+} from "./governance-evidence-data";
 import { auditDetailSchema } from "./governance-audit-detail";
 
 const pageSize = 20;
@@ -194,7 +198,7 @@ export async function loadGovernance(
     currentPolicy,
     tools,
     authority,
-    audit,
+    auditPage,
   ] = await Promise.all([
     canApprove ? (afterPrincipal ? principalPage.gt("id", afterPrincipal) : principalPage) : null,
     canApprove ? (afterGrant ? grantPage.gt("id", afterGrant) : grantPage) : null,
@@ -283,6 +287,7 @@ export async function loadGovernance(
     if (response?.error) throw response.error;
   }
 
+  const audit = { ...auditPage, events: await nameRevokedBindings(scope, auditPage.events) };
   const selected = selectedCredential?.data?.[0] ?? null;
   const published = publishedCredential?.data?.[0] ?? null;
   const { entries: credentialRows, next: nextBinding } = resourcePage(

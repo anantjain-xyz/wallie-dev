@@ -3,7 +3,39 @@ import { notFound } from "next/navigation";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { UiPrimitivesShowcase } from "@/components/ui/ui-primitives-showcase";
 import { isProductionDeploy } from "@/env/deploy";
+import { GovernanceAudit } from "@/features/factory-governance/governance-audit";
 import { PrincipalDetails } from "@/features/factory-governance/governance-resources";
+
+const agentId = "00000000-0000-4000-8000-000000000003";
+
+/** A credential attached to an agent and later revoked, newest first. */
+function bindingEvents(factoryId: string, memberId: string) {
+  const detail = {
+    bindingId: "00000000-0000-4000-8000-000000000004",
+    servicePrincipalId: "aabc2336-e8ee-47d9-a502-579ce2a7b529",
+    factoryAgentId: agentId,
+    executionGrantId: "00000000-0000-4000-8000-000000000005",
+    agentProvider: "codex",
+    openCodeProviderId: null,
+  };
+  const event = { actor_member_id: memberId, factory_id: factoryId, subject_member_id: null };
+  return [
+    {
+      ...event,
+      id: "2",
+      action: "credential_binding.revoked",
+      created_at: "2026-11-10T09:30:00.000Z",
+      detail: { ...detail, version: 2 },
+    },
+    {
+      ...event,
+      id: "1",
+      action: "credential_binding.created",
+      created_at: "2026-11-08T14:05:00.000Z",
+      detail: { ...detail, version: 1 },
+    },
+  ];
+}
 
 export default async function UiPrimitivesPage({
   searchParams,
@@ -15,6 +47,17 @@ export default async function UiPrimitivesPage({
 
   if ((await searchParams).view === "governance") {
     const memberId = "00000000-0000-4000-8000-000000000001";
+    const memberOptions = [
+      { id: memberId, label: "Build operator", choiceLabel: "Build operator", active: true },
+    ];
+    const scope = {
+      workspaceSlug: "proof",
+      factory: {
+        id: "00000000-0000-4000-8000-000000000002",
+        name: "Default",
+        status: "active" as const,
+      },
+    };
     return (
       <main id="main-content">
         <PageContainer>
@@ -28,20 +71,8 @@ export default async function UiPrimitivesPage({
               Principal details
             </h2>
             <PrincipalDetails
-              scope={{
-                workspaceSlug: "proof",
-                factory: { id: "00000000-0000-4000-8000-000000000002", status: "active" },
-              }}
-              data={{
-                memberOptions: [
-                  {
-                    id: memberId,
-                    label: "Build operator",
-                    choiceLabel: "Build operator",
-                    active: true,
-                  },
-                ],
-              }}
+              scope={scope}
+              data={{ memberOptions }}
               principal={{
                 id: "aabc2336-e8ee-47d9-a502-579ce2a7b529",
                 name: "Build service",
@@ -51,6 +82,28 @@ export default async function UiPrimitivesPage({
               }}
             />
           </section>
+          <div className="mt-8">
+            <GovernanceAudit
+              scope={scope}
+              data={{
+                audit: { events: bindingEvents(scope.factory.id, memberId), nextCursor: null },
+                evidence: {
+                  agents: [{ id: agentId, name: "Builder" }],
+                  clients: [],
+                  dependencies: {},
+                  grants: [],
+                  mcpBindings: [],
+                  policies: [],
+                  principals: [],
+                  repositories: [],
+                  toolRevisions: [],
+                },
+                memberOptions,
+                principalList: { entries: [] },
+                repositoryOptions: [],
+              }}
+            />
+          </div>
         </PageContainer>
       </main>
     );
