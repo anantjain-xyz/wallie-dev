@@ -111,7 +111,8 @@ select throws_ok($$select public.start_bot_session(turn_id, gen_random_uuid(), l
   'PT409', 'Bot turn lease is no longer held.', 'a lost lease starts nothing');
 select throws_ok($$select public.start_bot_session(turn_id, attempt_id, lease_id, 2,
   internal.bot_step_uuid('wallie.bot-turn-message.v1', turn_id, 3), 'default', 'x') from claim$$,
-  '22023', null, 'a request id of another step is refused');
+  '22023', 'The message request id does not belong to this turn and step.',
+  'a request id of another step is refused');
 
 -- Refusals write nothing.
 create temp table quiet as select pg_temp.session_count() as sessions, pg_temp.own_rows() as rows;
