@@ -341,5 +341,23 @@ select ok((select jsonb_array_length(first.result->'items') = 1 and jsonb_array_
   from first cross join next), 'keyset pagination returns both distinct attempts contributing to the same PR once');
 
 reset role;
+
+-- Each origin's own admission is covered by its own test; this names the buckets.
+insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id, github_repository_id)
+select pg_temp.throughput_id(slot), pg_temp.throughput_id(2), pg_temp.throughput_factory_id(), slot, 'Origin ' || source,
+  pg_temp.throughput_id(10), pg_temp.throughput_id(11), pg_temp.throughput_id(21)
+from (values (81, 'automation'), (82, 'incident'), (83, 'linear'), (84, 'github'), (85, 'slack'), (86, 'bot')) origin(slot, source);
+insert into internal.factory_request_attribution(session_id, workspace_id, factory_id, source, creation_receipt_id)
+select session.id, session.workspace_id, session.factory_id, substr(session.title, 8), gen_random_uuid()
+from public.sessions session where session.workspace_id = pg_temp.throughput_id(2) and session.title like 'Origin %';
+select ok(bool_and(pg_temp.throughput_merge(session.id, 100 + session.number)), 'fixture: a PR of every other origin merges')
+from public.sessions session where session.workspace_id = pg_temp.throughput_id(2) and session.title like 'Origin %';
+select results_eq(
+  $$select bucket->>'key', bucket->>'label', (bucket->>'mergeCount')::integer
+    from jsonb_array_elements(pg_temp.throughput_summary('source')->'buckets') bucket order by bucket->>'key' collate "C"$$,
+  $$values ('api', 'API', 1), ('automation', 'Automation', 1), ('bot', 'Bot', 1), ('browser', 'Browser', 1),
+    ('github', 'GitHub label', 1), ('incident', 'Incident', 1), ('linear', 'Linear issue', 1), ('mcp', 'MCP', 1),
+    ('slack', 'Slack mention', 1), ('unknown', 'Unknown', 1)$$,
+  'throughput names every origin, and unknown only counts the session without a creation receipt');
 select * from finish();
 rollback;

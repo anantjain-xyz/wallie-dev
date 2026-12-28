@@ -155,21 +155,19 @@ describe("Pipeline dashboard data", () => {
   it("hides empty archived lanes while retaining one occupied by an active session", () => {
     const [active, emptyArchived, occupiedArchived] = normalizePipelineDashboardRpcPayload({
       lanes: [
-        lane(),
-        lane({ cards: [], id: VERIFY_STAGE_ID }),
+        { ...lane(), archived: false },
+        { ...lane({ cards: [], id: VERIFY_STAGE_ID }), archived: true },
         {
           ...lane({ cards: [], id: VERIFY_STAGE_ID, totalCount: 0 }),
           activeCount: 1,
+          archived: true,
           factoryName: "Payments",
         },
       ],
     }).lanes;
 
     expect(
-      filterArchivedPipelineDashboardLanes(
-        [active!, emptyArchived!, occupiedArchived!],
-        new Set([VERIFY_STAGE_ID]),
-      ),
+      filterArchivedPipelineDashboardLanes([active!, emptyArchived!, occupiedArchived!]),
     ).toEqual([active, occupiedArchived]);
     expect(occupiedArchived?.factoryName).toBe("Payments");
   });
@@ -204,18 +202,8 @@ describe("Pipeline dashboard data", () => {
       },
       select: () => anySessionQuery,
     };
-    const archivedStagesQuery = {
-      select: () => archivedStagesQuery,
-      eq: () => archivedStagesQuery,
-      not: () => Promise.resolve({ data: [], error: null }),
-    };
     const supabase = {
-      from: (table: string) =>
-        table === "sessions"
-          ? anySessionQuery
-          : table === "pipeline_stages"
-            ? archivedStagesQuery
-            : onboardingQuery,
+      from: (table: string) => (table === "sessions" ? anySessionQuery : onboardingQuery),
       rpc(this: unknown, _rpc: string, args: { target_factory_id: string }) {
         expect(this).toBe(supabase);
         expect(args.target_factory_id).toBe(factory.id);

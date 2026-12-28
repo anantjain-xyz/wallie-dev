@@ -841,6 +841,114 @@ describe("Runs in flight", () => {
     expect(within(counts).getByRole("link", { name: "1+ queued" })).toBeTruthy();
   });
 
+  it("names the quiet run's own stall limit when factories set different ones", () => {
+    const longer = active({
+      id: "d0000000-0000-4000-8000-000000000026",
+      sessionTitle: "Long build",
+      recovery: {
+        ...staleRecovery,
+        activity: { ...staleRecovery.activity, state: "recent", thresholdMs: 1_800_000 },
+      },
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [longer, quiet], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "1 running run has saved no activity for longer than the 15m stall limit.",
+      }),
+    ).toBeVisible();
+    expect(screen.getByText("Quiet for 20m, limit is 15m")).toBeVisible();
+    // No single limit describes every run in the section.
+    expect(screen.queryByText(/30m/)).toBeNull();
+  });
+
+  it("names no limit for a partly read list whose quiet runs have different ones", () => {
+    const longer = active({
+      id: "d0000000-0000-4000-8000-000000000027",
+      sessionTitle: "Long build",
+      recovery: {
+        ...staleRecovery,
+        activity: { ...staleRecovery.activity, thresholdMs: 1_800_000 },
+      },
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: {
+            kind: "ready",
+            runs: [longer, quiet],
+            truncated: { ...complete, running: true },
+          },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.queryByText(/limit is/i)).toBeNull();
+  });
+
+  it("names no limit when a started and a running run are quiet past different ones", () => {
+    const started = active({
+      id: "d0000000-0000-4000-8000-000000000029",
+      sessionTitle: "Started with a short limit",
+      status: "started",
+      recovery: {
+        ...staleRecovery,
+        activity: { ...staleRecovery.activity, thresholdMs: 60_000 },
+      },
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [quiet, started], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.getByText(/longer than the stall limit/i)).toBeTruthy();
+  });
+
+  it("names no shared limit while the limit of a running run is unknown", () => {
+    const unread = active({
+      id: "d0000000-0000-4000-8000-000000000028",
+      sessionTitle: "Unread definition",
+      recovery: {
+        ...staleRecovery,
+        activity: { ...staleRecovery.activity, state: "unknown", thresholdMs: null },
+      },
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy, unread], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.queryByText(/limit is/i)).toBeNull();
+  });
+
   it("says nothing is quiet, or that the summary failed, without inventing counts", () => {
     const view = renderRuns([run], {
       inFlight: { kind: "ready", runs: [busy], truncated: complete },

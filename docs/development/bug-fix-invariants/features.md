@@ -1112,7 +1112,7 @@ How to read this: [README](README.md).
 ### 47f0b398-1: Disconnect guidance pushes sandbox actions out of alignment
 
 - Fix: [`47f0b398`](https://github.com/anantjain-xyz/wallie-dev/commit/47f0b398d426f26e9ed4940abb3624f165db3c1e) ([#378](https://github.com/anantjain-xyz/wallie-dev/pull/378))
-- Invariant: The disconnect guidance of the connected default provider is rendered once, outside the row that holds the heading and the action buttons.
+- Invariant: While another provider is connected, the disconnect guidance of the saved default provider is rendered once, outside the row that holds the heading and the action buttons.
 - Root cause: layout-slot-misuse
 - Test: `src/features/settings/sandbox-provider-section.invariants.test.tsx`, “sandbox provider panel > puts the default provider's disconnect guidance beside the heading and actions row, never inside it”
   - With the bug back: `AssertionError: vercel connected, manage true, replacing false: the guidance shares a column with the actions: expected undefined to be defined`

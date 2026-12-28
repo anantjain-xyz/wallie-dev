@@ -774,6 +774,19 @@ describe("RunInspector", () => {
     expect(screen.getByText(/does not confirm that the worker stopped/)).toBeTruthy();
   });
 
+  it("reports a passed worker deadline when other recovery details are missing", () => {
+    show({
+      status: "running",
+      finishedAt: null,
+      recovery: {
+        ...recovery,
+        metadataAvailable: false,
+        worker: { ...recovery.worker, state: "deadline_expired" },
+      },
+    });
+    expect(screen.getByRole("heading", { name: "Worker deadline exceeded" })).toBeTruthy();
+  });
+
   it("keeps unrecorded attempt and artifact uncertainty explicit", () => {
     show({ attemptCount: null, recovery: null }, { kind: "unrecorded" });
     expect(screen.getByText("Build · Attempt 6")).toBeTruthy();

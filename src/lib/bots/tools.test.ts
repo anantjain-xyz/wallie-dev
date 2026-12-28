@@ -250,6 +250,53 @@ describe("runBotTool", () => {
     ]);
   });
 
+  // What the RPCs return for a stopped, failed, rerunning and rejected session.
+  it.each([
+    ["canceled", "rejected", "canceled"],
+    ["error", "failed", "failed"],
+    ["running", "in_progress", "in_progress"],
+    ["success", "rejected", "rejected"],
+    [null, "rejected", "rejected"],
+  ] as const)(
+    "reports a session at rejected whose latest run is %s as the web app does",
+    async (run_status, database_status, expected) => {
+      const session = { number: 5, phase_status: "rejected", status: database_status };
+      const listed = await run("list_sessions", { status: "rejected" }, () =>
+        Response.json({
+          sessions: [{ ...session, latest_run_status: run_status }],
+          has_more: false,
+        }),
+      );
+      expect(JSON.parse(result(listed.outcome).content)).toEqual({
+        sessions: [{ ...session, status: expected, latest_run_status: run_status }],
+        has_more: false,
+      });
+
+      const latest_run = run_status && { status: run_status };
+      const read = await run("get_session", { number: 5 }, () =>
+        Response.json({ ...session, latest_run }),
+      );
+      expect(JSON.parse(result(read.outcome).content)).toEqual({
+        ...session,
+        status: expected,
+        latest_run,
+      });
+
+      // list_runs returns the phase status and the runs, newest first.
+      const runs = run_status ? [{ status: run_status }, { status: "error" }] : [];
+      const reply = () =>
+        Response.json({ session: { number: 5, status: "rejected" }, runs, has_more: false });
+      const all = await run("list_runs", { number: 5 }, reply);
+      expect(JSON.parse(result(all.outcome).content).session).toEqual({
+        number: 5,
+        status: expected,
+      });
+      // One stage's newest run may not be the session's latest.
+      const stage = await run("list_runs", { number: 5, stage: "plan" }, reply);
+      expect(JSON.parse(result(stage.outcome).content).session.status).toBe("rejected");
+    },
+  );
+
   it("never logs long argument strings", async () => {
     const { outcome } = await run("list_sessions", { search: "s".repeat(200) }, () =>
       Response.json({ sessions: [], has_more: false }),

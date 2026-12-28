@@ -49,7 +49,10 @@ definition, not by the copy in the baseline.
   Recovery metadata distinguishes queue state, publication timing, and retained
   source. A recorded timeout identifies an interrupted execution. Capture
   interruption is tracked separately from execution outcome. Activity age
-  alone does not prove a worker has stopped.
+  alone does not prove a worker has stopped. A run is quiet once its activity
+  age reaches the stall limit the worker applies: the pinned definition's for a
+  session that executes one, otherwise the workspace's. If a run's limit cannot
+  be read, its activity state is unknown.
 - The catalog runs under workspace membership and row-level security. The
   recovery lookup uses the run IDs from that authorized page. Endpoints send
   private, non-cacheable responses.

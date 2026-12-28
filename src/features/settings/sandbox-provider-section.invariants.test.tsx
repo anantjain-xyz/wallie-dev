@@ -146,7 +146,13 @@ describe("sandbox provider panel", () => {
       for (const status of ["connected", "error"] as const) {
         for (const canManage of [true, false]) {
           for (const replacing of canManage ? [false, true] : [false]) {
-            const statuses = { daytona: status, e2b: status, vercel: status };
+            // The others are connected: without one to switch to there is no guidance.
+            const statuses: State["statuses"] = {
+              daytona: "connected",
+              e2b: "connected",
+              vercel: "connected",
+              [provider]: status,
+            };
             const { container, unmount } = mount({ active: provider, statuses }, canManage);
             await select(container, provider);
             if (replacing) {

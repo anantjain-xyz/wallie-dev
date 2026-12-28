@@ -379,8 +379,11 @@ export function verificationCheck(
   };
 }
 
-/** The Sandbox step of a fresh workspace: nothing connected, or only E2B while Vercel stays the default. */
-export function sandboxStepData(connected: "e2b" | null = null): WorkspaceOnboardingData {
+/** The Sandbox step of a fresh workspace: nothing connected, or only E2B, with either as the default. */
+export function sandboxStepData(
+  connected: "e2b" | null = null,
+  activeProvider: "e2b" | "vercel" = "vercel",
+): WorkspaceOnboardingData {
   const data = verificationData();
   data.onboarding = {
     ...data.onboarding,
@@ -389,6 +392,7 @@ export function sandboxStepData(connected: "e2b" | null = null): WorkspaceOnboar
   };
   data.sandboxSettings = {
     ...data.sandboxSettings,
+    activeProvider,
     connections: {
       daytona: null,
       e2b:

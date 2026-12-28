@@ -1,4 +1,7 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+
+import { BENCHMARK_INFERENCE_PROVIDERS } from "@/lib/factory-benchmarks/inference-providers";
 
 import {
   isStageScopedRouting,
@@ -130,6 +133,83 @@ describe("model routing policy contract", () => {
         rules: [{ ...withoutOptionalCeilings, onUnavailable: undefined }],
       }).success,
     ).toBe(false);
+  });
+
+  it.each([
+    "openai/gpt-4.1-2025-04-14",
+    "openrouter/deepseek/deepseek-chat-v3.1",
+    "openrouter/google/gemini-3.5-flash",
+    // A saved key outside the benchmark provider registry still parses.
+    "anthropic/claude-opus-4-1",
+  ])("accepts the canonical model key %s everywhere a policy names one", (modelKey) => {
+    const target = { ...configuration, modelKey, harness: "opencode" };
+    // A rule and its fallback need different execution configurations.
+    const fallback = { ...target, workerRuntime: "node" };
+    const written = {
+      ...policy,
+      rules: [
+        {
+          ...repairRule,
+          configuration: target,
+          onUnavailable: { kind: "fallback", configuration: fallback },
+        },
+      ],
+      onUnmatched: { kind: "fallback", configuration: target, constraints },
+    };
+
+    expect(modelRoutingPolicySchema.parse(written)).toEqual(written);
+  });
+
+  it.each(Object.values(BENCHMARK_INFERENCE_PROVIDERS))(
+    "accepts every model key the benchmark registry accepts for $providerId",
+    ({ providerId, modelIdPattern }) => {
+      const key = fc
+        .stringMatching(modelIdPattern, { size: "medium" })
+        .map((model) => `${providerId}/${model}`)
+        .filter((modelKey) => modelKey.length <= 200);
+      fc.assert(
+        fc.property(key, (modelKey) => {
+          const result = modelRoutingConfigurationSchema.safeParse({ ...configuration, modelKey });
+          expect(result.success).toBe(true);
+        }),
+      );
+    },
+  );
+
+  it("accepts a model ID that contains a slash only when the benchmark registry does", () => {
+    const segment = fc.string({
+      unit: fc.constantFrom("a", "7", ".", "-", "_", "~", ":", "A", "/"),
+      minLength: 1,
+      maxLength: 4,
+    });
+    const providerId = fc.constantFrom(...Object.keys(BENCHMARK_INFERENCE_PROVIDERS), "deepseek");
+    fc.assert(
+      fc.property(providerId, segment, segment, (provider, vendor, model) => {
+        const upstream = `${vendor}/${model}`;
+        const registered = Object.values(BENCHMARK_INFERENCE_PROVIDERS).some(
+          (entry) => entry.providerId === provider && entry.modelIdPattern.test(upstream),
+        );
+        const modelKey = `${provider}/${upstream}`;
+        const result = modelRoutingConfigurationSchema.safeParse({ ...configuration, modelKey });
+        expect(result.success).toBe(registered);
+      }),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it.each([
+    "openrouter/deepseek/deepseek-chat-v3.1:free",
+    "openrouter/~deepseek/deepseek-flash-latest",
+    "openrouter/deepseek/deepseek-chat/extra",
+    "openrouter/Deepseek/deepseek-chat-v3.1",
+    "openai/deepseek/deepseek-chat-v3.1",
+    "deepseek/deepseek/deepseek-chat-v3.1",
+    `openrouter/deepseek/${"a".repeat(200)}`,
+    "gpt-4.1-2025-04-14",
+  ])("rejects %s, which no benchmark candidate can have", (modelKey) => {
+    const result = modelRoutingConfigurationSchema.safeParse({ ...configuration, modelKey });
+
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([["modelKey"]]);
   });
 
   it.each([

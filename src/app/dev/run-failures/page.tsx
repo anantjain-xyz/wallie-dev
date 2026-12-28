@@ -5,6 +5,7 @@ import { isProductionDeploy } from "@/env/deploy";
 import { buildWallieSessionData } from "@/features/wallie/data";
 import { InspectorPreview } from "./inspector-preview";
 import { RunFailuresPreview } from "./preview-client";
+import { RunsListPreview } from "./runs-list-preview";
 
 const now = "2026-11-08T14:00:00.000Z";
 const workspace = { id: "failure-proof-workspace", name: "Wallie", slug: "proof" };
@@ -137,6 +138,8 @@ export default async function RunFailuresPage({
     >
       {view === "inspector" || view === "canary-baseline" ? (
         <InspectorPreview canaryBaseline={view === "canary-baseline"} />
+      ) : view === "runs" ? (
+        <RunsListPreview />
       ) : (
         <RunFailuresPreview
           runs={data.runs}

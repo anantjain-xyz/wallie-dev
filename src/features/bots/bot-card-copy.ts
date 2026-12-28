@@ -266,6 +266,10 @@ export function botCardFailureCopy(
       return "A clarification question is waiting for an answer first.";
     case "workflow_starting":
       return "The workflow is still starting. Try again in a moment.";
+    case "workflow_paused":
+      return "The workflow is paused. Once a factory manager resumes it, open the session to try again.";
+    case "workflow_canceled":
+      return "The workflow was canceled, so no more stages can run. Start a new session to continue.";
     case "scope_revision":
       return "The session’s scope changed, so this version can’t be approved.";
     case "retained_content_erased":

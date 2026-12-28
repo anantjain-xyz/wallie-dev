@@ -36,6 +36,8 @@ export type PipelineDashboardCard = {
 
 export type PipelineDashboardLane = {
   activeCount?: number;
+  /** No new session reaches this stage; the board shows it only while a session is in it. */
+  archived?: boolean;
   cards: PipelineDashboardCard[];
   cursor: string | null;
   description: string;

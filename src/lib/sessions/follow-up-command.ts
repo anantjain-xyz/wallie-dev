@@ -112,6 +112,7 @@ export async function followUpSessionCommand(input: {
     return {
       error: error.message,
       errorCode: error.code,
+      errorDetail: error.details,
       success: false,
     };
   }

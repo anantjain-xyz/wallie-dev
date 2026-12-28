@@ -31,6 +31,8 @@ import {
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
+import { buildVerifyChecklist } from "@/features/onboarding/runtime-readiness";
+import { setupCheckStatus, setupCheckWaitingOn } from "@/features/onboarding/setup-check-status";
 import {
   WORKSPACE_ONBOARDING_STEPS,
   type WorkspaceOnboardingMutationRequest,
@@ -362,5 +364,50 @@ describe("saving onboarding progress", () => {
       ),
       { numRuns: 80 },
     );
+  });
+});
+
+describe("finishing setup", () => {
+  it("keeps the optional steps that were skipped, so Settings still accepts a skipped Linear, however often setup is finished", async () => {
+    const resolved = WORKSPACE_ONBOARDING_STEPS.filter((id) => id !== "verify");
+    const isSkipped = (skipped: readonly string[]) => (id: string) => skipped.includes(id);
+    for (const skipped of [[], ["linear"], ["runtime"], ["linear", "runtime"]]) {
+      reset();
+      tables.workspace_onboarding = [
+        onboardingRow({
+          completed_steps: resolved.filter((id) => !isSkipped(skipped)(id)),
+          current_step: "verify",
+          selected_github_repository_id: "repo-a",
+          skipped_steps: skipped,
+          status: "in_progress",
+        }),
+      ];
+
+      for (const attempt of ["first", "again"]) {
+        const version = String(tables.workspace_onboarding[0]!.updated_at);
+        const result = await completeWorkspaceOnboarding(workspace.id, version);
+        expect(result.ok, `${attempt}, skipped ${skipped.join()}`).toBe(true);
+        expect(tables.workspace_onboarding[0]).toMatchObject({
+          completed_steps: WORKSPACE_ONBOARDING_STEPS.filter((id) => !isSkipped(skipped)(id)),
+          skipped_steps: skipped,
+          status: "completed",
+        });
+      }
+
+      const data = await load();
+      const checklist = buildVerifyChecklist({
+        agentConfig: data.agentConfig,
+        health: data.setupHealth,
+        mode: "settings",
+        onboarding: data.onboarding,
+      });
+      const item = (id: string) => checklist.find((check) => check.id === id)!;
+      const status = setupCheckStatus(item("linear"), data, []);
+      expect(data.setupHealth.linearKey.configured).toBe(false);
+      expect(status).toBe(skipped.includes("linear") ? "skipped" : "needs-action");
+      expect(setupCheckWaitingOn({ ...item("sandbox"), passed: false }, checklist)).toEqual(
+        skipped.includes("linear") ? [] : ["linear"],
+      );
+    }
   });
 });

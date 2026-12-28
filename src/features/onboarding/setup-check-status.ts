@@ -79,12 +79,19 @@ export function setupCheckWaitingOn(
     .map((other) => other.id);
 }
 
-/** A passed check that is optional and was left out: Linear without a key, skipped agent settings. */
+/**
+ * A passed check that is optional and was left out: Linear without a key, or agent settings that
+ * were skipped and never saved since.
+ */
 function isSkipped(item: VerifyChecklistItem, context: SetupCheckStatusContext) {
   if (item.id === "linear") return !linearConnected(context.setupHealth);
   if (item.id === "runtime") {
     const { completedSteps, skippedSteps } = context.onboarding;
-    return skippedSteps.includes("runtime") && !completedSteps.includes("runtime");
+    return (
+      !context.setupHealth.agentConfig.configured &&
+      skippedSteps.includes("runtime") &&
+      !completedSteps.includes("runtime")
+    );
   }
   return false;
 }
