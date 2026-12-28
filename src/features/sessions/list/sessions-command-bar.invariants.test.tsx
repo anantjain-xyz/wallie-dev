@@ -261,7 +261,22 @@ describe("sessions command bar search", () => {
           }
         },
       ),
-      { numRuns: 25 },
+      {
+        numRuns: 25,
+        examples: [
+          // A second clear, before the first one is answered, then a new draft.
+          [
+            [
+              { kind: "type", text: "beta  " },
+              { kind: "submit" },
+              { kind: "respond" },
+              { kind: "clear" },
+            ],
+            neverApplied,
+            [{ kind: "type", text: "alpha" }, { kind: "respond" }],
+          ],
+        ],
+      },
     );
   });
 });
