@@ -386,6 +386,7 @@ export function SandboxProviderSection({
       <div className="space-y-3">
         <SecretInput
           apiKeyPage={API_KEY_PAGES.e2b}
+          disabled={isPending}
           label="API key"
           onChange={(value) => setApiKeys((current) => ({ ...current, e2b: value }))}
           value={apiKeys.e2b}
