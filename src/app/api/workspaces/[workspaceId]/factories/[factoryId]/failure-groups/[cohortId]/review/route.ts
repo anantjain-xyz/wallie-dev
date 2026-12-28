@@ -1,3 +1,4 @@
+import { errorCode } from "@/lib/error-code";
 import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import {
   failureCohortIdSchema,
@@ -24,9 +25,11 @@ export async function POST(request: Request, { params }: RouteContext) {
   const id = failureCohortIdSchema.safeParse(parsedParams.cohortId);
   if (!id.success) return privateError("Provide a valid failure group ID.", 400);
 
+  let archived = false;
   try {
     const context = await resolveFactoryRouteContext(params);
     if (!context.ok) return context.response;
+    archived = context.archived;
     const raw = await readBoundedJsonBody(request, 8 * 1024);
     if (!raw.ok) {
       switch (raw.code) {
@@ -49,7 +52,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
     return privateJson(result);
   } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    // The database refuses every review in an archived factory as a missing permission.
+    const refusal = errorCode(error);
+    const code = archived && refusal === "42501" ? "P0011" : refusal;
     for (const [key, response] of Object.entries(failures)) {
       if (key === code) return privateError(response[1], response[0]);
     }
