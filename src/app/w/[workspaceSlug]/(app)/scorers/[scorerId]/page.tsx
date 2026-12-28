@@ -33,6 +33,7 @@ import {
 } from "@/features/factory-scorers/scorer-pages-data";
 import { ScorerTrends } from "@/features/factory-scorers/scorer-trends";
 import { scorerMeasureSentences } from "@/features/factory-scorers/scorer-verdict-rules";
+import { databaseIntParam } from "@/lib/database-int-param";
 import { pinRevisionLabel } from "@/lib/factory-definitions/release-labels";
 import { parseScorerTrendQuery } from "@/lib/factory-evaluations/score-trend-query";
 import { loadScoreTrendPanel } from "@/lib/factory-evaluations/score-trends";
@@ -44,11 +45,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const uuid = z.string().uuid().toLowerCase();
-const revisionNumber = z
-  .string()
-  .regex(/^[1-9]\d*$/)
-  .transform(Number)
-  .pipe(z.number().int().max(2_147_483_647));
 
 const linkClass = "text-accent underline underline-offset-4";
 
@@ -62,7 +58,7 @@ export default async function ScorerDetailPage({
   const [{ workspaceSlug, scorerId }, query] = await Promise.all([params, searchParams]);
   const scorerKey = uuid.safeParse(scorerId);
   const revision = uuid.optional().safeParse(query.revision);
-  const before = revisionNumber.optional().safeParse(query.before);
+  const before = databaseIntParam.optional().safeParse(query.before);
   if (!scorerKey.success || !revision.success || !before.success) notFound();
   const scope = await loadScorerPageScope(workspaceSlug, query.factory, true);
   if (!scope) notFound();

@@ -10,14 +10,11 @@ const pageSize = 20;
 type OAuthDataQuery = {
   afterOAuthClient?: string;
   afterOAuthGrant?: string;
-} & (
-  | { isOperator: boolean; consentingMemberId?: never }
-  | { consentingMemberId: string; isOperator?: never }
-);
+};
 
 export async function loadOAuthClientData(
   { supabase, workspaceId }: Pick<GovernanceScope, "supabase" | "workspaceId">,
-  { afterOAuthClient, afterOAuthGrant, consentingMemberId, isOperator }: OAuthDataQuery,
+  { afterOAuthClient, afterOAuthGrant }: OAuthDataQuery,
 ) {
   const asOf = new Date().toISOString();
   const clientQuery = supabase
@@ -26,15 +23,14 @@ export async function loadOAuthClientData(
     .eq("workspace_id", workspaceId)
     .order("id")
     .limit(pageSize + 1);
-  let grantQuery = supabase
+  const grantQuery = supabase
     .from("factory_oauth_grants")
     .select("id, client_id, consenting_member_id, created_at, expires_at, revoked_at")
     .eq("workspace_id", workspaceId)
     .order("id")
     .limit(pageSize + 1);
-  if (consentingMemberId) grantQuery = grantQuery.eq("consenting_member_id", consentingMemberId);
   const [clients, grants, factoryRows, eligibleGrants] = await Promise.all([
-    !isOperator ? null : afterOAuthClient ? clientQuery.gt("id", afterOAuthClient) : clientQuery,
+    afterOAuthClient ? clientQuery.gt("id", afterOAuthClient) : clientQuery,
     afterOAuthGrant ? grantQuery.gt("id", afterOAuthGrant) : grantQuery,
     readPages((from, to) =>
       supabase
@@ -45,27 +41,25 @@ export async function loadOAuthClientData(
         .order("id")
         .range(from, to),
     ),
-    isOperator
-      ? readPages((from, to) =>
-          supabase
-            .from("factory_execution_grants")
-            .select(
-              "id, factory_id, github_repository_id, version, command_scopes, expires_at, service_principals(name, slug)",
-            )
-            .eq("workspace_id", workspaceId)
-            .is("revoked_at", null)
-            .gt("expires_at", asOf)
-            .not("command_scopes", "eq", "{}")
-            .order("id")
-            .range(from, to),
+    readPages((from, to) =>
+      supabase
+        .from("factory_execution_grants")
+        .select(
+          "id, factory_id, github_repository_id, version, command_scopes, expires_at, service_principals(name, slug)",
         )
-      : [],
+        .eq("workspace_id", workspaceId)
+        .is("revoked_at", null)
+        .gt("expires_at", asOf)
+        .not("command_scopes", "eq", "{}")
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   for (const response of [clients, grants]) {
-    if (response?.error) throw response.error;
+    if (response.error) throw response.error;
   }
 
-  const clientRows = (clients?.data ?? []).slice(0, pageSize);
+  const clientRows = (clients.data ?? []).slice(0, pageSize);
   const grantRows = (grants.data ?? []).slice(0, pageSize);
   const linkedClientIds = [...new Set(grantRows.map((grant) => grant.client_id))];
   const [clientBindings, grantBindings, linkedClients] = await Promise.all([
@@ -133,7 +127,7 @@ export async function loadOAuthClientData(
           scopes: binding.scopes,
         })),
     })),
-    nextClient: (clients?.data?.length ?? 0) > pageSize ? clientRows.at(-1)?.id : undefined,
+    nextClient: (clients.data?.length ?? 0) > pageSize ? clientRows.at(-1)?.id : undefined,
     nextGrant: (grants.data?.length ?? 0) > pageSize ? grantRows.at(-1)?.id : undefined,
     grantOptions: factoryRows.flatMap((factory) => {
       if (factory.status !== "active") return [];

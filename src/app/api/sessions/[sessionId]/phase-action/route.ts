@@ -8,7 +8,7 @@ import type {
   SessionMutationErrorResponse,
   SessionPhaseMutationResult,
 } from "@/features/sessions/mutation-contracts";
-import { handleApproval } from "@/lib/pipeline/processor";
+import { handleApproval } from "@/lib/pipeline/approval";
 import { followUpSessionCommand } from "@/lib/sessions/follow-up-command";
 import { withActiveApprovers } from "@/lib/pipeline/approvers";
 import { enforceRateLimit } from "@/lib/rate-limit";

@@ -3,12 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import { parseClientEnv, supabasePublicEnvSchema, type ClientEnv } from "@/env/client";
-import { authCaptchaEnvSchema } from "@/env/auth-captcha";
-import { deployEnvSchema } from "@/env/deploy";
 import { encryptionKeyShapeMessage, isEncryptionKey } from "@/env/encryption-key";
-import { titleGenerationEnvSchema } from "@/env/title-generation";
-import { blankAsUnset, workerControlEnvSchema } from "@/env/worker";
-import { factoryEventDispatchRelayEnvSchema, workerWakeEnvSchema } from "@/env/cloudflare";
+import { blankAsUnset } from "@/env/worker";
 
 const requiredEnvStringSchema = z.string().min(1);
 const optionalEnvStringSchema = z.preprocess(blankAsUnset, requiredEnvStringSchema.optional());
@@ -76,14 +72,11 @@ const benchmarkReplayImageProfileEnvSchema = optionalEnvStringSchema.transform((
   return z.NEVER;
 });
 
+/**
+ * What GitHub, Slack and benchmark routes read. A feature with its own schema
+ * (worker, dictation, session titles, deployment) parses only that one.
+ */
 export const serverEnvSchema = z.object({
-  ...workerWakeEnvSchema.shape,
-  ...factoryEventDispatchRelayEnvSchema.shape,
-  ...deployEnvSchema.shape,
-  ...workerControlEnvSchema.shape,
-  ...titleGenerationEnvSchema.shape,
-  ...dictationEnvSchema.shape,
-  ...authCaptchaEnvSchema.shape,
   GITHUB_APP_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_SECRET: optionalEnvStringSchema,
@@ -123,42 +116,8 @@ export function parseSupabaseAdminEnv(input: EnvInput = process.env): SupabaseAd
 
 export function parseServerEnv(input: EnvInput = process.env): ServerEnv {
   const clientEnv = parseClientEnv(input);
-  const serverEnv = serverEnvSchema.parse({
-    WALLIE_WORKER_WAKE_URL: input.WALLIE_WORKER_WAKE_URL,
-    WALLIE_WORKER_WAKE_SECRET: input.WALLIE_WORKER_WAKE_SECRET,
-    WALLIE_FACTORY_EVENT_DISPATCH_RELAY_URL: input.WALLIE_FACTORY_EVENT_DISPATCH_RELAY_URL,
-    WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET: input.WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET,
-    WALLIE_DEPLOY_ENV: input.WALLIE_DEPLOY_ENV,
-    WORKER_CONTROL_SOCKET: input.WORKER_CONTROL_SOCKET,
-    WALLIE_ORDERED_RUN_CAPTURE_ENABLED: input.WALLIE_ORDERED_RUN_CAPTURE_ENABLED,
-    OPENROUTER_API_KEY: input.OPENROUTER_API_KEY,
-    WALLIE_TITLE_MODEL: input.WALLIE_TITLE_MODEL,
-    WALLIE_TRANSCRIPTION_MODEL: input.WALLIE_TRANSCRIPTION_MODEL,
-    WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
-    GITHUB_APP_ID: input.GITHUB_APP_ID,
-    GITHUB_APP_CLIENT_ID: input.GITHUB_APP_CLIENT_ID,
-    GITHUB_APP_CLIENT_SECRET: input.GITHUB_APP_CLIENT_SECRET,
-    GITHUB_APP_PRIVATE_KEY: input.GITHUB_APP_PRIVATE_KEY,
-    GITHUB_WEBHOOK_SECRET: input.GITHUB_WEBHOOK_SECRET,
-    SLACK_APP_ID: input.SLACK_APP_ID,
-    SLACK_CLIENT_ID: input.SLACK_CLIENT_ID,
-    SLACK_CLIENT_SECRET: input.SLACK_CLIENT_SECRET,
-    SLACK_SIGNING_SECRET: input.SLACK_SIGNING_SECRET,
-    SUPABASE_SECRET_KEY: input.SUPABASE_SECRET_KEY,
-    WALLIE_ENCRYPTION_KEY: input.WALLIE_ENCRYPTION_KEY,
-    WALLIE_BENCHMARK_LIVE_IMAGE_PROFILE: input.WALLIE_BENCHMARK_LIVE_IMAGE_PROFILE,
-    VERCEL_TOKEN: input.VERCEL_TOKEN,
-    VERCEL_TEAM_ID: input.VERCEL_TEAM_ID,
-    VERCEL_PROJECT_ID: input.VERCEL_PROJECT_ID,
-    WALLIE_SANDBOX_IMPL: input.WALLIE_SANDBOX_IMPL,
-    WALLIE_ENABLED_SANDBOX_PROVIDERS: input.WALLIE_ENABLED_SANDBOX_PROVIDERS,
-    WALLIE_DAYTONA_API_URL_ALLOWLIST: input.WALLIE_DAYTONA_API_URL_ALLOWLIST,
-    WALLIE_TIMING_LOGS: input.WALLIE_TIMING_LOGS,
-    WALLIE_TIMING_LOG_PATH: input.WALLIE_TIMING_LOG_PATH,
-  });
-
   return {
     ...clientEnv,
-    ...serverEnv,
+    ...serverEnvSchema.parse(input),
   };
 }

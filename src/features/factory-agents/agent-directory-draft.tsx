@@ -10,14 +10,7 @@ import {
   type RefObject,
 } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-} from "@/components/ui/alert-dialog";
-import { GlassFill } from "@/components/ui/glass";
+import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
 
@@ -60,12 +53,20 @@ export function AgentDirectoryFactorySelector({
 }) {
   const draft = useContext(DraftContext);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [target, setTarget] = useState<{ navigate: () => void; label?: string } | null>(null);
-  const leaving = target !== null && target.label === undefined;
+  const { confirmDiscard, dialog } = useDiscardChangesDialog();
 
   function guard(navigate: () => void, label?: string) {
-    if (draft?.dirty.current) setTarget({ navigate, label });
-    else navigate();
+    if (!draft?.dirty.current) {
+      navigate();
+      return;
+    }
+    confirmDiscard({
+      actionLabel: label ? "Discard and switch" : "Discard and leave",
+      description: `${label ? `Switching to ${label}` : "Leaving this page"} will discard your unsaved agent draft.`,
+      onDiscard: navigate,
+      restoreFocusRef: trigger,
+      title: label ? "Switch factories without saving?" : "Leave without saving?",
+    });
   }
 
   return (
@@ -81,36 +82,7 @@ export function AgentDirectoryFactorySelector({
           triggerRef={trigger}
         />
       </div>
-      <AlertDialog
-        open={target !== null}
-        onOpenChange={(open) => {
-          if (!open) setTarget(null);
-        }}
-      >
-        <AlertDialogContent
-          description={
-            leaving
-              ? "Leaving this page will discard your unsaved agent draft."
-              : `Switching to ${target?.label ?? "another factory"} will discard your unsaved agent draft.`
-          }
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            trigger.current?.focus();
-          }}
-          title={leaving ? "Leave without saving?" : "Switch factories without saving?"}
-        >
-          <AlertDialogFooter className="flex-wrap">
-            <AlertDialogCancel className="ui-button">
-              <GlassFill />
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction className="ui-button-danger" onClick={() => target?.navigate()}>
-              <GlassFill />
-              {leaving ? "Discard and leave" : "Discard and switch"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {dialog}
     </>
   );
 }

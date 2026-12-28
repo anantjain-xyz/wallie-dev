@@ -95,10 +95,7 @@ export function AutomationLinearFilter({
           label: linearOptionLabel(option),
         }))}
         value=""
-        onValueChange={(id) => {
-          if (selectable.some((option) => option.id === id) && values.length < 32)
-            update([...values, id]);
-        }}
+        onValueChange={(id) => update([...values, id])}
         wrap
       />
       <input name={`${kind}Ids`} type="hidden" value={values.join("\n")} />

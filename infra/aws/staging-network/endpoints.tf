@@ -37,15 +37,7 @@ locals {
         Principal = "*"
         Action    = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
         Resource  = "arn:aws:ecr:${var.aws_region}:${var.aws_account_id}:repository/wallie-staging/supabase-postgres"
-        Condition = {
-          ArnEquals = {
-            "aws:PrincipalArn" = "arn:aws:iam::${var.aws_account_id}:role/wallie-staging-postgres"
-          }
-          StringEquals = {
-            "aws:PrincipalAccount" = var.aws_account_id
-            "aws:RequestedRegion"  = var.aws_region
-          }
-        }
+        Condition = local.postgres_host_endpoint_condition
     }] : [])
   })
   logs_endpoint_policy = jsonencode({
@@ -67,7 +59,7 @@ locals {
         Principal = "*"
         Action    = "logs:DescribeLogGroups"
         Resource  = "*"
-        Condition = local.postgres_session_logs_endpoint_condition
+        Condition = local.postgres_host_endpoint_condition
       },
       {
         Sid       = "DescribePostgresSessionLogStreams"
@@ -78,7 +70,7 @@ locals {
           "arn:aws:logs:${var.aws_region}:${var.aws_account_id}:log-group:/wallie/staging/postgres/session",
           "arn:aws:logs:${var.aws_region}:${var.aws_account_id}:log-group:/wallie/staging/postgres/session:*",
         ]
-        Condition = local.postgres_session_logs_endpoint_condition
+        Condition = local.postgres_host_endpoint_condition
       },
       {
         Sid       = "WritePostgresSessionLogs"
@@ -86,7 +78,7 @@ locals {
         Principal = "*"
         Action    = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource  = "arn:aws:logs:${var.aws_region}:${var.aws_account_id}:log-group:/wallie/staging/postgres/session:log-stream:*"
-        Condition = local.postgres_session_logs_endpoint_condition
+        Condition = local.postgres_host_endpoint_condition
       },
     ] : statement if local.postgres_session_logging_enabled])
   })

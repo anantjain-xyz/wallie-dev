@@ -38,20 +38,20 @@ const classified = new Map(
 
 const credential = { secret: "agent-credential" };
 const runnerOptions: Record<AgentProvider, CreateAgentRunnerOptions> = {
-  "claude-code": { claudeCode: { credential } },
+  "claude-code": { claudeCode: { loadCredential: async () => credential } },
   codex: { codex: { credential: codexCredential("platform_api_key") } },
   cursor: {
     cursor: {
-      credential: {
+      loadCredential: async () => ({
         ...credential,
         expiresAt: "2099-01-01T00:00:00.000Z",
         generation: "generation-1",
         userId: "user-1",
-      },
+      }),
     },
   },
   opencode: { openCode: { credential, model: "opencode/model" } },
-  pi: { pi: { credential, model: "openrouter/model" } },
+  pi: { pi: { loadCredential: async () => credential, model: "openrouter/model" } },
 };
 
 const PROGRAMS: Record<AgentProvider, string> = {
@@ -99,13 +99,11 @@ describe("errors the database classifies by their text", () => {
     expect(classified.get((await runnerError("pi", logs, 0))!)).toBe("agent_incomplete");
   });
 
-  it("a missing Pi provider key is a credential failure", () => {
-    let error: unknown;
-    try {
-      createAgentRunner("pi", { pi: { model: "openrouter/model", credential: { secret: "" } } });
-    } catch (thrown) {
-      error = thrown;
-    }
+  it("a missing Pi provider key is a credential failure", async () => {
+    const runner = createAgentRunner("pi", {
+      pi: { model: "openrouter/model", loadCredential: async () => ({ secret: "" }) },
+    });
+    const { error } = await collectEvents(runner, new FakeSandbox());
     expect(classified.get((error as Error).message)).toBe("credentials");
   });
 

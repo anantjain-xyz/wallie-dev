@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { databaseIntParam } from "@/lib/database-int-param";
 import {
   SPECIFICATION_CLARIFICATION_LIMIT,
   formatSpecificationClarificationHistory,
@@ -27,14 +28,21 @@ type VerifyRepository = (input: {
 }) => Promise<boolean>;
 
 const id = z.string().uuid();
-const version = z
-  .string()
-  .regex(/^[1-9]\d*$/)
-  .transform(Number)
-  .pipe(z.number().int().max(2_147_483_647));
-const predecessorKey = z.tuple([z.literal("predecessor"), id, z.string().min(1), id, id, version]);
+const predecessorKey = z.tuple([
+  z.literal("predecessor"),
+  id,
+  z.string().min(1),
+  id,
+  id,
+  databaseIntParam,
+]);
 const feedbackBatchKey = z.tuple([z.literal("feedback"), z.literal("batch"), id]);
-const feedbackArtifactKey = z.tuple([z.literal("feedback"), z.literal("artifact"), id, version]);
+const feedbackArtifactKey = z.tuple([
+  z.literal("feedback"),
+  z.literal("artifact"),
+  id,
+  databaseIntParam,
+]);
 /** Evidence recorded for an automatic CI or review-comment repair; see `job-feedback.ts`. */
 const feedbackRepairKey = z.tuple([z.literal("feedback"), z.literal("ci-repair"), id]);
 const repositoryKey = z.tuple([z.literal("repository"), id, z.string().regex(/^[a-f0-9]{40}$/)]);

@@ -117,14 +117,10 @@ export function codexCredential(
   type: CodexCredentialType,
   secret = "codex-credential",
 ): CodexCredential {
-  if (type !== "chatgpt_auth_json") return { expiresAt: null, secret, type };
+  if (type !== "chatgpt_auth_json") return { secret, type };
   return {
-    authCacheLastRefresh: null,
     credentialGeneration: "generation-1",
     credentialVersion: 1,
-    expiresAt: null,
-    reconnectReason: null,
-    reconnectRequired: false,
     secret,
     type,
     userId: "user-1",

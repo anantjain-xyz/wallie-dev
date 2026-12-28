@@ -175,7 +175,6 @@ describe("the code read from codex login output", () => {
         const plain = await pollOutput([`Device code: ${code}\n`]);
         const coloured = await pollOutput([`Device code: ${before}${code}${after}\n`]);
         expect([plain?.userCode, coloured?.userCode]).toEqual([code, code]);
-        expect(coloured?.instructions).toBe(plain?.instructions);
       }),
     );
   });

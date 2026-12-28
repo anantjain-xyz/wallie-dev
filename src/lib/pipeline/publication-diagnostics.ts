@@ -43,8 +43,6 @@ const knownFailures = new Map([
   ["Checkpoint does not contain its recorded source commit.", "checkpoint_commit_missing"],
   ["Retained checkpoint ref has a different source commit.", "retained_ref_conflict"],
   ["Retained checkpoint ref could not be verified.", "retained_ref_unverified"],
-  ["Recovery branch has unrelated source changes.", "recovery_ref_conflict"],
-  ["Recovery branch could not receive the source checkpoint.", "recovery_push_failed"],
   ["Could not restore and push the source checkpoint.", "restore_push_failed"],
 ]);
 

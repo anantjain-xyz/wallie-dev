@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({ stopRunSandbox: vi.fn() }));
 vi.mock("@/lib/pipeline/cancel", () => ({
-  ACTIVE_AGENT_RUN_STATUSES: ["queued", "started", "running"],
+  isActiveAgentRunStatus: (status: string) => ["queued", "started", "running"].includes(status),
   stopRunSandbox: mocked.stopRunSandbox,
 }));
 

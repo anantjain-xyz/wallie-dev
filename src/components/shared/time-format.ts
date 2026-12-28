@@ -32,31 +32,12 @@ export function formatUtcTimestamp(value: string) {
 
 export function formatLocalizedTimestamp(
   value: string,
-  options: {
-    locale?: string;
-    style?: "full" | "short";
-    timeZone?: string;
-  } = {},
+  { style = "full" }: { style?: "full" | "short" } = {},
 ) {
   const parsed = timestampMs(value);
   if (parsed === null) return "Unknown time";
 
-  const style = options.style ?? "full";
-  const formatter =
-    options.locale || options.timeZone
-      ? new Intl.DateTimeFormat(options.locale, {
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          month: "short",
-          ...(style === "full" ? { timeZoneName: "short", year: "numeric" } : {}),
-          timeZone: options.timeZone,
-        })
-      : style === "short"
-        ? localizedShortFormatter
-        : localizedFullFormatter;
-
-  return formatter.format(parsed);
+  return (style === "short" ? localizedShortFormatter : localizedFullFormatter).format(parsed);
 }
 
 export function formatRelativeTimestamp(value: string, now: string | number) {

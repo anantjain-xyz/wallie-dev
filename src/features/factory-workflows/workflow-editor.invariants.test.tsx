@@ -77,7 +77,8 @@ function heldBack() {
   window.dispatchEvent(unload);
   const link = document.createElement("a");
   link.href = "/w/acme/inbox";
-  let click = false;
+  // The guard stops a held click before it reaches the link.
+  let click = true;
   link.addEventListener("click", (event) => {
     click = event.defaultPrevented;
     event.preventDefault();
@@ -108,7 +109,10 @@ const guarded = (dirty: boolean) => ({
   backAsked: dirty,
 });
 
-const history = new EventTarget();
+const history = Object.assign(new EventTarget(), {
+  currentEntry: { key: "editor", url: window.location.href },
+  traverseTo: vi.fn(),
+});
 beforeEach(() => vi.stubGlobal("navigation", history));
 afterEach(() => {
   cleanup();

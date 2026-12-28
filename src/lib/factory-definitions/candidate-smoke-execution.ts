@@ -12,7 +12,7 @@ import {
 } from "@/lib/pipeline/prompt-safety";
 import { renderStagePrompt } from "@/lib/prompt-templates";
 import { createUtilitySandbox, stopSandboxById } from "@/lib/sandbox";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import { prepareUtilitySandboxNode } from "@/lib/sandbox/setup";
 import type { SandboxConnection, SandboxHandle, SandboxImplementation } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";

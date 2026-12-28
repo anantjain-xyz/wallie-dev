@@ -27,7 +27,7 @@ flowchart LR
 - Existing workspace selections, model settings, capability checks, and connection revisions apply.
 - Agent CLIs run in provider sandboxes. Workers handle orchestration and persist live events.
 - Codex credential refresh, Cursor sign-in/reconnect, and OpenCode custom credentials retain their existing storage contracts.
-- Git delivery uses a short-lived utility sandbox on the workspace's selected provider. Helpers receive repository credentials only, preserve non-force recovery branches, and retain cleanup reservations until confirmed stopped.
+- Git delivery uses a short-lived utility sandbox on the workspace's selected provider. Helpers receive repository credentials only, never overwrite an existing remote ref, and retain cleanup reservations until confirmed stopped.
 - The fake sandbox remains a Node/local testing facility.
 
 ## Production deployment
@@ -156,7 +156,7 @@ live provider parity.** Keep dispatch disabled on production until these pass:
 2. Deploy an isolated qualification Worker with separate binding names and test database credentials. Connect a test repository and all three sandbox providers.
 3. Run one source-changing stage for every agent and sandbox combination. Record Worker deployment ID, agent/model, sandbox/revision, session/run URL, artifact version, checkpoint publication result, canonical PR URL, and cleanup result. Do not record credentials.
 4. Exercise approval, rejection/retry, cancellation, an interrupted Workflow, expired delivery leases, Codex refresh, Cursor login/cancel/reconnect, and OpenCode custom credentials.
-5. Verify source checkpoints survive sandbox loss and that delivery retries reuse the existing PR or recovery branch. Confirm helper reservations clear after cleanup.
+5. Verify source checkpoints survive sandbox loss and that delivery retries reuse the existing PR and retained checkpoint ref. Confirm helper reservations clear after cleanup.
 6. Configure the production Worker secrets and Vercel wake URL, recover work left by an old Node worker through cancellation/stall recovery, then enable dispatch for a limited production canary.
 
 Enable explicitly after qualification through the production deployment

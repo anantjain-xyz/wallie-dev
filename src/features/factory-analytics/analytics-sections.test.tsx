@@ -296,7 +296,7 @@ it("leaves deploy measures out and says how to connect when no deployment source
     ...readyPeriod(query),
     deploymentTracking: {
       status: "ready" as const,
-      data: deploymentTracking({ connected: false, coverageFrom: null, sources: [] }),
+      data: deploymentTracking({ connected: false, coverageFrom: null }),
     },
   };
   render(<AnalyticsOutcomes periods={{ primary, comparison: null }} query={query} />);

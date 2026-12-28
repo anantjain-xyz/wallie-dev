@@ -35,6 +35,7 @@ beforeEach(() => vi.resetAllMocks());
 
 const headSha = "b".repeat(40);
 const bytes = Buffer.from(`# v2 git bundle\n${headSha} ${SOURCE_CHECKPOINT_REF}\n\nsynthetic-pack`);
+const runId = "00000000-0000-4000-8000-000000000001";
 const remote = { remoteUrl: "https://github.com/example/repo.git", token: "synthetic-token" };
 
 describe("the sandbox a source delivery uses", () => {
@@ -111,7 +112,8 @@ describe("the sandbox a source delivery uses", () => {
                   ...remote,
                   baseSha: "a".repeat(40),
                   headSha,
-                  branch: "wallie/attempt",
+                  retainedRef: `refs/wallie/checkpoints/${runId}/${headSha}`,
+                  runId,
                   bytes,
                   sha256: createHash("sha256").update(bytes).digest("hex"),
                 },

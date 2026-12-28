@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readyReviewDelivery } from "./review-delivery.fixtures";
-import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
+import { reviewEvidenceDeliverySchema } from "@/lib/pipeline/review-delivery-contracts";
 import { SessionPullRequestBanner } from "./session-pull-request-banner";
 
 const pr = {

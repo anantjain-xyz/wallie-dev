@@ -1,5 +1,7 @@
 import "server-only";
 
+import { setTimeout as delay } from "node:timers/promises";
+
 /** Cursor SDK 1.0.30 login protocol, using Web Crypto and Connect's JSON encoding.
  * Browser launching, local credential stores, and agent execution are deliberately
  * outside this transport. Never include response bodies or auth URLs in errors.
@@ -11,21 +13,6 @@ export type CursorLoginInput = {
   onLoginUrl: (url: string) => void | Promise<void>;
   signal?: AbortSignal;
 };
-
-async function delay(ms: number, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  await new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(new Error("Cursor sign-in canceled."));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", abort, { once: true });
-  });
-}
 
 export async function loginCursor(
   input: CursorLoginInput,
@@ -93,7 +80,7 @@ export async function loginCursor(
       input.signal?.throwIfAborted();
       if (++failures >= 3) break;
     }
-    await delay(Math.min(1000 * 1.2 ** attempt, 10_000), input.signal);
+    await delay(Math.min(1000 * 1.2 ** attempt, 10_000), undefined, { signal: input.signal });
   }
   if (!accessToken) throw new Error("Cursor sign-in failed or expired. Please try again.");
   const rpc = async (method: string, body: object) => {

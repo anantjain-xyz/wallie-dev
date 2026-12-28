@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function LockIcon({ className, ...props }: IconProps) {
+export function LockIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className={iconClassName(className)}
-      fill="none"
-      {...props}
-    >
+    <Icon {...props}>
       <rect
         x="3.75"
         y="7"
@@ -24,6 +18,6 @@ export function LockIcon({ className, ...props }: IconProps) {
         strokeWidth="1.2"
         strokeLinecap="round"
       />
-    </svg>
+    </Icon>
   );
 }

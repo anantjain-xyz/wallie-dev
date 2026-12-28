@@ -13,18 +13,17 @@ import { McpAdapterError, prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
+import { readStdoutLines } from "./stdout-lines";
 import { ToolEventTracker } from "./tool-event-tracker";
 import { DEFAULT_CLAUDE_CODE_MODEL } from "./types";
 import { RECOMMENDED_AGENT_EFFORT, type AgentEffort } from "@/lib/agent-config/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { shellQuote } from "@/lib/sandbox/command";
-import { isTokenCount, normalizeMeasuredUsage } from "./usage";
+import { normalizeMeasuredUsage, totalInputTokens } from "./usage";
 
 export interface ClaudeCodeRunnerOptions {
-  /** Pre-resolved credentials; session callers use loadCredential. */
-  credential?: ClaudeCodeCredential;
   /** Session credentials are loaded after remote setup, immediately before launch. */
-  loadCredential?: () => Promise<ClaudeCodeCredential>;
+  loadCredential: () => Promise<ClaudeCodeCredential>;
   /** Model identifier or Claude Code alias, e.g. "claude-opus-5-5". */
   model?: string;
   /** Reasoning effort passed to Claude Code. */
@@ -42,11 +41,7 @@ export interface ClaudeCodeRunnerOptions {
 export class ClaudeCodeRunner implements AgentRunner {
   readonly provider = "claude-code";
 
-  constructor(private readonly options: ClaudeCodeRunnerOptions) {
-    if (!options.loadCredential && !options.credential?.secret) {
-      throw new Error("ClaudeCodeRunner requires an Anthropic API key.");
-    }
-  }
+  constructor(private readonly options: ClaudeCodeRunnerOptions) {}
 
   start(input: AgentRunnerStartInput): AsyncIterable<AgentEvent> {
     return withRunnerCredentials(input, (safety, material) =>
@@ -124,10 +119,8 @@ export class ClaudeCodeRunner implements AgentRunner {
     const shellCmd = `${mcp ? "exec " : ""}claude ${cliArgs.map(shellQuote).join(" ")} < ${shellQuote(promptFile)}`;
 
     input.signal?.throwIfAborted();
-    const credential = this.options.loadCredential
-      ? await this.options.loadCredential()
-      : this.options.credential;
-    if (!credential?.secret) throw new Error("ClaudeCodeRunner requires an Anthropic API key.");
+    const credential = await this.options.loadCredential();
+    if (!credential.secret) throw new Error("ClaudeCodeRunner requires an Anthropic API key.");
     safety.addSecret(credential.secret);
     input.signal?.throwIfAborted();
     if (material && mcp) await mcp.stageCredentials(safety);
@@ -153,7 +146,6 @@ export class ClaudeCodeRunner implements AgentRunner {
           env: { ...credentialEnv, ...options.env },
         });
 
-    let stdoutBuf = "";
     let stderrBuf = "";
     let completion: Extract<AgentEvent, { type: "completion" }> | undefined;
     let hadError = false;
@@ -220,29 +212,16 @@ export class ClaudeCodeRunner implements AgentRunner {
       }
     }
 
-    for await (const log of proc.logs()) {
-      input.signal?.throwIfAborted();
-      if (log.stream === "stderr") {
-        stderrBuf += log.data;
-        continue;
-      }
-
-      stdoutBuf += log.data;
-      const lines = stdoutBuf.split("\n");
-      stdoutBuf = lines.pop() ?? "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-
-        yield* eventsForLine(trimmed);
-      }
-    }
-
-    // Flush the final partial line.
-    if (stdoutBuf.trim()) {
-      const trimmed = stdoutBuf.trim();
-      yield* eventsForLine(trimmed);
+    const lines = readStdoutLines(
+      proc,
+      (data) => {
+        stderrBuf += data;
+      },
+      input.signal,
+    );
+    for await (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed) yield* eventsForLine(trimmed);
     }
 
     const code = await proc.exitCode;
@@ -303,54 +282,16 @@ function matchesExpectedNames(names: string[], expected: ReadonlySet<string>): b
   return names.length === expected.size && [...expected].every((name) => reported.has(name));
 }
 
-class ClaudeToolCapture {
-  private readonly tracker = new ToolEventTracker();
-  private readonly partialCalls = new Set<string>();
+/** Reports missing results once, at the first failed result or when the stream ends. */
+class ClaudeToolCapture extends ToolEventTracker {
   private reportedGaps = false;
 
-  partial(event: Record<string, unknown>): void {
-    const block = isRecord(event.content_block) ? event.content_block : undefined;
-    if (event.type === "content_block_start" && block?.type === "tool_use") {
-      const id = callIdentity(block.id);
-      if (id) this.partialCalls.add(id);
-    }
-  }
-
-  start(event: AgentEventToolUse): AgentEvent[] {
-    if (event.callId) this.partialCalls.delete(event.callId);
-    return this.tracker.start(event);
-  }
-
-  finish(event: AgentEventToolResult): AgentEvent[] {
-    return this.tracker.finish(event);
-  }
-
-  gaps(): AgentEvent[] {
+  override gaps(): AgentEvent[] {
     if (this.reportedGaps) return [];
     this.reportedGaps = true;
-    return [
-      ...Array.from(
-        this.partialCalls,
-        (callId): AgentEvent => ({
-          type: "capture_gap",
-          reason: "unsupported_event",
-          callId,
-        }),
-      ),
-      ...this.tracker.gaps(),
-    ];
+    return super.gaps();
   }
 }
-
-const CLAUDE_STREAM_FRAMING = new Set([
-  "message_start",
-  "message_delta",
-  "message_stop",
-  "content_block_start",
-  "content_block_delta",
-  "content_block_stop",
-  "ping",
-]);
 
 /**
  * Parse a single JSON line from Claude Code's stream-json output format.
@@ -362,20 +303,6 @@ export function parseStreamJsonLine(line: string, tools?: ClaudeToolCapture): Ag
     const obj: unknown = JSON.parse(line);
     if (!isRecord(obj)) return [{ type: "capture_gap", reason: "unsupported_event" }];
     const message = isRecord(obj.message) ? obj.message : undefined;
-
-    if (obj.type === "stream_event") {
-      // The SDK repeats each finished block as an assistant message before its
-      // content_block_stop. Use that authoritative block, not partial tool JSON.
-      if (
-        !isRecord(obj.event) ||
-        typeof obj.event.type !== "string" ||
-        !CLAUDE_STREAM_FRAMING.has(obj.event.type)
-      ) {
-        return [{ type: "capture_gap", reason: "unsupported_event" }];
-      }
-      tools?.partial(obj.event);
-      return [];
-    }
 
     if (obj.type === "assistant" && message?.content) {
       const content = message.content;
@@ -476,21 +403,7 @@ export function parseStreamJsonLine(line: string, tools?: ClaudeToolCapture): Ag
       ];
     }
 
-    if (
-      obj.type === "content_block_delta" &&
-      isRecord(obj.delta) &&
-      typeof obj.delta.text === "string"
-    ) {
-      return [{ type: "progress", text: obj.delta.text }];
-    }
-
-    if (
-      obj.type === "system" ||
-      (typeof obj.type === "string" && CLAUDE_STREAM_FRAMING.has(obj.type))
-    ) {
-      tools?.partial(obj);
-      return [];
-    }
+    if (obj.type === "system") return [];
     return Object.keys(obj).some((key) => key !== "type")
       ? [{ type: "capture_gap", reason: "unsupported_event" }]
       : [];
@@ -525,16 +438,10 @@ function toolResultText(content: unknown): { text: string; unsupported: boolean 
 function parseClaudeResultUsage(result: Record<string, unknown>) {
   const usage = isRecord(result.usage) ? result.usage : undefined;
   if (!usage) return undefined;
-  const cacheRead = usage.cache_read_input_tokens ?? 0;
-  const cacheCreation = usage.cache_creation_input_tokens ?? 0;
-  if (
-    !isTokenCount(usage.input_tokens) ||
-    !isTokenCount(cacheRead) ||
-    !isTokenCount(cacheCreation)
-  ) {
-    return undefined;
-  }
-  const inputTokens = usage.input_tokens + cacheRead + cacheCreation;
-  if (!isTokenCount(inputTokens)) return undefined;
+  const inputTokens = totalInputTokens(
+    usage.input_tokens,
+    usage.cache_read_input_tokens ?? 0,
+    usage.cache_creation_input_tokens ?? 0,
+  );
   return normalizeMeasuredUsage(inputTokens, usage.output_tokens, result.total_cost_usd);
 }

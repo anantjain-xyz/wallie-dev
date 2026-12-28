@@ -1,7 +1,7 @@
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { LinkHighlight, LinkLens } from "@/components/ui/glass-lens";
 import { cn } from "@/lib/utils";
@@ -240,43 +240,14 @@ export function FilterChip({
   );
 }
 
-const BUTTON_ONLY_PROPS = new Set([
-  "disabled",
-  "form",
-  "formAction",
-  "formEncType",
-  "formMethod",
-  "formNoValidate",
-  "formTarget",
-  "name",
-  "popoverTarget",
-  "popoverTargetAction",
-  "value",
-]);
-
-/** A plain button or link in the filter row ("Clear", "Export"), at control height. */
-export function FilterButton({
-  children,
-  className,
-  href,
-  ...props
-}: Omit<ComponentProps<"button">, "type"> & { href?: string }) {
-  const classes = cn("ui-button shrink-0 gap-1.5 px-3 py-0", FILTER_CONTROL_CLASS, className);
-  if (href && !props.disabled) {
-    // Everything but button-only attributes carries over, so an icon-only link
-    // keeps its aria-label and handlers still run.
-    const linkProps = Object.fromEntries(
-      Object.entries(props).filter(([key]) => !BUTTON_ONLY_PROPS.has(key)),
-    ) as Omit<ComponentProps<"a">, "href">;
-    return (
-      <ButtonLink {...linkProps} className={classes} href={href}>
-        {children}
-      </ButtonLink>
-    );
-  }
+/** A plain link in the filter row ("Clear filters", "Next"), at control height. */
+export function FilterButton({ children, href }: { children: ReactNode; href: string }) {
   return (
-    <Button {...props} className={classes} type="button">
+    <ButtonLink
+      className={cn("ui-button shrink-0 gap-1.5 px-3 py-0", FILTER_CONTROL_CLASS)}
+      href={href}
+    >
       {children}
-    </Button>
+    </ButtonLink>
   );
 }

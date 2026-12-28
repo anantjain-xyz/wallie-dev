@@ -27,7 +27,7 @@ const providers: Record<
   }
 > = {
   "claude-code": {
-    runner: () => new ClaudeCodeRunner({ credential }),
+    runner: () => new ClaudeCodeRunner({ loadCredential: async () => credential }),
     nullCacheIsZero: true,
     // Claude reports one total for the run, so it gets a single step.
     lines: (steps, reportsError) =>
@@ -62,7 +62,7 @@ const providers: Record<
     ],
   },
   pi: {
-    runner: () => new PiRunner({ credential }),
+    runner: () => new PiRunner({ loadCredential: async () => credential }),
     nullCacheIsZero: false,
     lines: (steps) =>
       steps.map((step) => ({

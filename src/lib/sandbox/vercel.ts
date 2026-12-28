@@ -8,7 +8,8 @@ import {
 } from "@/lib/vercel-sandbox/errors";
 
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
-import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
+import { finalizeSandboxAcquisition } from "./lifecycle";
 import type {
   CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
@@ -392,19 +393,13 @@ export async function createVercelSessionSandbox(
 }
 
 /**
- * Best-effort stop of a sandbox by ID. Used by the stall sweep and the
- * sandbox reaper to terminate orphans whose owning run is no longer active.
- *
- * A sandbox that the provider confirms is gone is already cleaned up.
- * Other errors are logged by default and propagated in strict cleanup mode.
+ * Stop a sandbox by ID. A sandbox that the provider confirms is gone is already
+ * cleaned up; any other error is thrown without the token.
  */
 export async function stopVercelSandboxById(
   sandboxId: string,
-  connection: VercelConnection | VercelCredentials,
-  options: { throwOnError?: boolean } = {},
+  { credentials }: VercelConnection,
 ): Promise<void> {
-  const credentials = "credentials" in connection ? connection.credentials : connection;
-
   try {
     const sandbox = await Sandbox.get({
       ...vercelClientOptions(credentials),
@@ -414,14 +409,7 @@ export async function stopVercelSandboxById(
   } catch (error) {
     if (isConfirmedGone(error)) return;
 
-    const message = formatVercelSandboxError(error, [credentials.token]);
-    if (options.throwOnError) {
-      throw new Error(message, { cause: error });
-    }
-    console.error("[sandbox] failed to stop sandbox", {
-      error: message,
-      sandboxId,
-    });
+    throw new Error(formatVercelSandboxError(error, [credentials.token]), { cause: error });
   }
 }
 
@@ -478,12 +466,9 @@ async function eachVercelSandboxPage(
  * orphans. Returns only sandboxes in active states (`pending` or `running`)
  * — terminal states do not need cleanup.
  */
-export async function listRunningVercelSandboxes(
-  connection: VercelConnection | VercelCredentials,
-  options: { throwOnError?: boolean } = {},
-): Promise<RunningSandboxSummary[]> {
-  const credentials = "credentials" in connection ? connection.credentials : connection;
-
+export async function listRunningVercelSandboxes({
+  credentials,
+}: VercelConnection): Promise<RunningSandboxSummary[]> {
   try {
     const activeSandboxes: RunningSandboxSummary[] = [];
     await eachVercelSandboxPage(credentials, (sandbox) => {
@@ -496,14 +481,7 @@ export async function listRunningVercelSandboxes(
     });
     return activeSandboxes;
   } catch (error) {
-    const message = formatVercelSandboxError(error, [credentials.token]);
-    if (options.throwOnError) {
-      throw new Error(message, { cause: error });
-    }
-    console.error("[sandbox] failed to list sandboxes", {
-      error: message,
-    });
-    return [];
+    throw new Error(formatVercelSandboxError(error, [credentials.token]), { cause: error });
   }
 }
 
@@ -700,9 +678,7 @@ export const vercelSandboxDriver: SandboxProviderDriver<VercelConnection> = {
   attachDetached: attachVercelDetachedSandbox,
   findAcquisition: findVercelAcquisition,
   hasRecoverableSource: hasRecoverableVercelSandboxSource,
-  listRunning: (connection, options) =>
-    listRunningVercelSandboxes(connection, { throwOnError: true, ...options }),
-  stopById: (sandboxId, connection) =>
-    stopVercelSandboxById(sandboxId, connection, { throwOnError: true }),
+  listRunning: listRunningVercelSandboxes,
+  stopById: stopVercelSandboxById,
   validate: validateVercelConnectionDriver,
 };

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { databaseIntParam } from "@/lib/database-int-param";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "./browse-return";
 
@@ -21,11 +22,7 @@ const requestedTargetSchema = z.object({
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
     .max(100),
   artifactId: z.string().uuid(),
-  artifactVersion: z
-    .string()
-    .regex(/^[1-9][0-9]{0,9}$/)
-    .transform(Number)
-    .pipe(z.number().int().positive().max(2_147_483_647)),
+  artifactVersion: databaseIntParam,
   reviewRevision: z
     .string()
     .regex(/^(?:0|[1-9][0-9]{0,15})$/)

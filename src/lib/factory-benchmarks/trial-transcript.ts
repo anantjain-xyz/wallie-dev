@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AgentOutputSafety } from "@/lib/agent-runner/safety";
 import type { AgentEvent, AgentRunner } from "@/lib/agent-runner/types";
 import { RunEventCapture } from "@/lib/pipeline/run-events";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { Database } from "@/lib/supabase/database.types";
 
 const maxEvents = 32;

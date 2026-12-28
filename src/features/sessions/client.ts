@@ -1,5 +1,6 @@
 import type {
   ExhaustedFeedbackReceipt,
+  FeedbackReceipt,
   SessionMutationStage,
   SessionPhaseMutationResult,
   SessionTitleMutationResult,
@@ -215,6 +216,19 @@ export async function loadSessionStateFromClient(input: {
   }
 
   return payload;
+}
+
+/** The receipt that confirms feedback queued a rerun. */
+export function isFeedbackReceipt(
+  receipt: { [Key in keyof FeedbackReceipt]?: unknown } | null,
+): receipt is FeedbackReceipt {
+  return (
+    receipt !== null &&
+    [receipt.feedbackBatchId, receipt.revisionJobId, receipt.revisionRunId].every(
+      (id) => typeof id === "string" && id.length > 0,
+    ) &&
+    receipt.revisionGeneration === receipt.revisionJobId
+  );
 }
 
 export function isExhaustedFeedbackReceipt(

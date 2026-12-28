@@ -28,6 +28,7 @@ import {
   botSettingsApiPath,
   botSettingsErrorFromResponse,
   type BotInstructionsSaved,
+  type BotSettingsErrorCode,
   type BotSettingsPayload,
 } from "./bot-settings-contracts";
 import { BotSettingsPanel } from "./bot-settings-panel";
@@ -38,6 +39,7 @@ import {
   initialBotSettingsState,
 } from "./bot-settings-state";
 import { BotSummarySection } from "./bot-summary-section";
+import { useBotDetailsLoad } from "./use-bot-details-load";
 import type { BotSummary } from "./bot-thread-contracts";
 
 export const BOT_DETAILS_TABS = ["profile", "instructions", "memory", "usage"] as const;
@@ -93,7 +95,6 @@ export function BotDetailsPanel({
   }, [state]);
   const { announce } = useOptionalLiveRegion();
   const { confirmDiscard, dialog: discardDialog } = useDiscardChangesDialog();
-  const loadRef = useRef<AbortController | null>(null);
   const profile = useBotProfileEditor({ announce, bot, onBotChanged });
   const [archive, setArchive] = useState<BotArchiveState>(initialBotArchiveState);
   const [tab, setTab] = useState<BotDetailsTab>(defaultTab);
@@ -134,41 +135,15 @@ export function BotDetailsPanel({
     announce(next ? `${bot.name} is archived.` : `${bot.name} is active again.`);
   }
 
-  async function load() {
-    loadRef.current?.abort();
-    const controller = new AbortController();
-    loadRef.current = controller;
-    dispatch({ type: "load-started" });
-    try {
-      const response = await fetch(botSettingsApiPath(bot.id), {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        dispatch({
-          type: "load-failed",
-          error: botSettingsErrorFromResponse(response.status, body),
-        });
-        return;
-      }
-      dispatch({ type: "loaded", payload: body as BotSettingsPayload });
-    } catch {
-      if (!controller.signal.aborted) dispatch({ type: "load-failed", error: "network" });
-    }
-  }
-
-  // Each opening reads fresh usage; an edit in progress is kept.
-  const loadOnOpen = useRef(load);
-  useEffect(() => {
-    loadOnOpen.current = load;
+  const load = useBotDetailsLoad<BotSettingsPayload, BotSettingsErrorCode>({
+    // Each opening reads fresh usage; an edit in progress is kept.
+    active: open,
+    path: botSettingsApiPath(bot.id),
+    errorFromResponse: botSettingsErrorFromResponse,
+    onStarted: () => dispatch({ type: "load-started" }),
+    onLoaded: (payload) => dispatch({ type: "loaded", payload }),
+    onFailed: (error) => dispatch({ type: "load-failed", error }),
   });
-  useEffect(() => {
-    if (!open) return;
-    void loadOnOpen.current();
-    return () => loadRef.current?.abort();
-  }, [open]);
 
   async function save() {
     const current = stateRef.current;
@@ -235,7 +210,7 @@ export function BotDetailsPanel({
     botName: bot.name,
     onCancel: () => dispatch({ type: "cancelled" }),
     onChange: (text: string) => dispatch({ type: "edited", text }),
-    onReload: () => void load(),
+    onReload: load,
     onSave: () => void save(),
     state,
   };

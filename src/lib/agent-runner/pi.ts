@@ -8,25 +8,24 @@ import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
 
 import { McpAdapterError } from "./mcp-runtime";
-import { serializeToolInput } from "./opencode";
 import { isRecord } from "./is-record";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
+import { readStdoutLines } from "./stdout-lines";
 import { ToolEventTracker } from "./tool-event-tracker";
+import { serializeToolInput } from "./tool-value";
 import { DEFAULT_PI_MODEL, type AgentEvent, type AgentRunner } from "./types";
 import type { AgentRunnerStartInput } from "./types";
-import { isCostUsd, isTokenCount, normalizeMeasuredUsage } from "./usage";
+import { isCostUsd, isTokenCount, normalizeMeasuredUsage, totalInputTokens } from "./usage";
 
 export interface PiCredential {
   secret: string;
 }
 
 export interface PiRunnerOptions {
-  /** Pre-resolved key for the model's provider; session callers use loadCredential. */
-  credential?: PiCredential;
   /** Loads the key for the model's provider immediately before launch. */
-  loadCredential?: () => Promise<PiCredential>;
+  loadCredential: () => Promise<PiCredential>;
   /** Pi model reference in `<provider-id>/<model-id>` form. */
   model?: string;
   /** Pi thinking level. */
@@ -71,9 +70,6 @@ export class PiRunner implements AgentRunner {
       throw new Error(`PiRunner requires a "<provider-id>/<model-id>" model, got "${this.model}".`);
     }
     this.modelProviderId = parsed.providerId;
-    if (!options.loadCredential && !options.credential?.secret) {
-      throw missingCredentialError(this.modelProviderId);
-    }
   }
 
   start(input: AgentRunnerStartInput): AsyncIterable<AgentEvent> {
@@ -120,10 +116,8 @@ export class PiRunner implements AgentRunner {
     ].join("\n");
 
     input.signal?.throwIfAborted();
-    const credential = this.options.loadCredential
-      ? await this.options.loadCredential()
-      : this.options.credential;
-    if (!credential?.secret) throw missingCredentialError(this.modelProviderId);
+    const credential = await this.options.loadCredential();
+    if (!credential.secret) throw missingCredentialError(this.modelProviderId);
     safety.addSecret(credential.secret);
     input.signal?.throwIfAborted();
     const authJson = `${JSON.stringify({
@@ -143,7 +137,6 @@ export class PiRunner implements AgentRunner {
       : await sandbox.exec("bash", ["-lc", command], options);
 
     const secrets = [credential.secret, ...(input.secrets ?? [])];
-    let stdout = "";
     let stderr = "";
     let sessionId: string | undefined;
     let lastAssistant: PiAssistantMessage | undefined;
@@ -171,25 +164,13 @@ export class PiRunner implements AgentRunner {
           else usage.costUsd += messageUsage.costUsd;
         }
       }
-      const tracked = parsed.events.flatMap((event): AgentEvent[] => {
-        if (event.type === "tool_use") return tools.start(event);
-        if (event.type === "tool_result") return tools.finish(event);
-        return [event];
-      });
-      yield* tracked;
+      yield* tools.track(parsed.events);
     }
 
-    for await (const log of proc.logs()) {
-      if (log.stream === "stderr") {
-        stderr += log.data;
-        continue;
-      }
-      stdout += log.data;
-      const lines = stdout.split("\n");
-      stdout = lines.pop() ?? "";
-      for (const line of lines) yield* eventsForLine(line);
-    }
-    if (stdout.trim()) yield* eventsForLine(stdout);
+    const lines = readStdoutLines(proc, (data) => {
+      stderr += data;
+    });
+    for await (const line of lines) yield* eventsForLine(line);
 
     const code = await proc.exitCode;
     yield* tools.gaps();
@@ -371,16 +352,8 @@ function parseMessageEnd(message: unknown, secrets: Array<string | undefined>): 
 function parseUsage(usage: unknown): PiAssistantMessage["usage"] {
   if (!isRecord(usage)) return "invalid";
   const { input, output, cacheRead = 0, cacheWrite = 0 } = usage;
-  if (
-    !isTokenCount(input) ||
-    !isTokenCount(output) ||
-    !isTokenCount(cacheRead) ||
-    !isTokenCount(cacheWrite)
-  ) {
-    return "invalid";
-  }
-  const inputTokens = input + cacheRead + cacheWrite;
-  if (!isTokenCount(inputTokens)) return "invalid";
+  const inputTokens = totalInputTokens(input, cacheRead, cacheWrite);
+  if (inputTokens === undefined || !isTokenCount(output)) return "invalid";
   // Pi prices from its model catalog and reports zero for unpriced models, so
   // a zero total is unknown rather than free unless the provider reported it.
   const cost = isRecord(usage.cost) ? usage.cost : null;

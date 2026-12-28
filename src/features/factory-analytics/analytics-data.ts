@@ -61,13 +61,11 @@ const flowSummary = z.object({
     pullRequestsFrom: timestamp.nullable(),
     deploymentsFrom: timestamp.nullable(),
     lifecycleWindowCovered: z.boolean(),
-    deploymentProviderCompleteness: z.string(),
     openRequests: phaseMap(count),
     unplacedSessions: count,
   }),
   freshness: z.object({
     status: z.enum(["ready", "building", "paused", "failed", "unavailable"]),
-    lastSuccessAt: timestamp.nullable(),
     sourceSnapshotAt: timestamp.nullable(),
     evaluatedAt: timestamp,
   }),
@@ -77,25 +75,19 @@ const flowSummary = z.object({
 });
 
 const costMeasure = metricSchema.extend({
-  category: z.literal("product_attempt"),
-  costState: z.enum(["no_attempts", "unavailable", "partial", "estimated", "measured"]),
   knownCostUsd: value.nullable(),
   measuredAttempts: count,
   estimatedAttempts: count,
   unavailableAttempts: count,
   pendingAttempts: count,
-  unresolvedAttributionAttempts: count,
   unlinkedAttempts: count,
   knownCostPerObservedMergeUsd: value.nullable(),
   ratioState: z.enum(["no_observed_merges", "unavailable", "partial", "estimated", "measured"]),
 });
 const costSummary = windowSchema.extend({
-  workspaceId: id,
-  factoryId: id,
   observedAt: timestamp,
   mergeCohort: z.object({
     observedMergeCount: count,
-    unresolvedMergeCount: count,
     captureStartedAt: timestamp.nullable(),
     partialCoverage: z.boolean(),
   }),
@@ -109,9 +101,6 @@ const throughputSummary = metricSchema.extend({
   dimension: analyticsDimensionSchema,
   window: windowSchema,
   observedMergeCount: count,
-  mixedMergeCount: count,
-  partialMergeCount: count,
-  bucketMembershipCount: count,
   bucketCount: count,
   bucketsTruncated: z.boolean(),
   omittedBucketMembershipCount: count,
@@ -120,7 +109,6 @@ const throughputSummary = metricSchema.extend({
   ),
   coverage: z.object({
     captureStartedAt: timestamp.nullable(),
-    unresolvedMergeCount: count,
     partial: z.boolean(),
   }),
   evaluatedAt: timestamp,
@@ -140,7 +128,6 @@ const revertSummary = metricSchema.extend({
   coverage: z.object({
     captureStartedAt: timestamp.nullable(),
     revertEvidenceStartedAt: timestamp.nullable(),
-    unresolvedOriginalCount: count,
     partial: z.boolean(),
   }),
 });
@@ -149,15 +136,6 @@ const revertSummary = metricSchema.extend({
 const deploymentTracking = z.object({
   connected: z.boolean(),
   coverageFrom: timestamp.nullable(),
-  sources: z.array(
-    z.object({
-      kind: z.string(),
-      provider: z.string(),
-      environment: z.string(),
-      approvedAt: timestamp,
-    }),
-  ),
-  lastReceivedAt: timestamp.nullable(),
   deploymentsInWindow: count,
   linkedDeploymentsInWindow: count,
   /** Merges in the period since deployment coverage started: the ones a deployment can link to. */
@@ -276,10 +254,8 @@ const flowObservation = z.object({
   eventType: z.string(),
   occurredAt: timestamp,
   observedAt: timestamp,
-  jobId: id.nullable(),
   runId: id.nullable(),
   attemptCount: count.nullable(),
-  artifactId: id.nullable(),
 });
 const flowEvidence = z.object({
   sessionId: id,
@@ -290,20 +266,14 @@ const flowEvidence = z.object({
   sourceStartedAt: timestamp,
   sourceEndedAt: timestamp,
   seconds: value,
-  observationIds: z.array(id),
   observations: z.array(flowObservation).optional(),
 });
 const deliveryEvidence = z.object({
   sessionId: id,
   requestedAt: timestamp,
-  requestObservationId: id.nullable(),
   status: analyticsDeliveryStatusSchema,
   deliveredAt: timestamp.nullable(),
   seconds: value.nullable(),
-  canonicalMergeId: id.nullable(),
-  mergeObservationId: id.nullable(),
-  deploymentId: id.nullable(),
-  deploymentObservationId: id.nullable(),
   deploymentEnvironment: z.string().nullable(),
 });
 const costEvidence = z
@@ -315,8 +285,6 @@ const costEvidence = z
     started_at: timestamp,
     finished_at: timestamp.nullable(),
     merge_id: id.nullable(),
-    merge_observation_id: id.nullable(),
-    candidate_merge_id: id.nullable(),
     attribution: z.enum([
       "exact_publication_receipt",
       "settled_session_window",
@@ -337,8 +305,6 @@ const costEvidence = z
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     mergeId: row.merge_id,
-    mergeObservationId: row.merge_observation_id,
-    candidateMergeId: row.candidate_merge_id,
     attribution: row.attribution,
     costState: row.cost_state,
     costUsd: row.cost_usd,
@@ -348,60 +314,39 @@ const costEvidence = z
   }));
 const costMergeEvidence = z.object({
   mergeId: id,
-  mergeObservationId: id,
   sessionId: id,
-  repositoryId: id,
   pullRequestNumber: count,
   mergedAt: timestamp,
-  mergeCommitSha: z.string(),
 });
 const throughputEvidence = z.object({
   bucketKey: z.string(),
   bucketLabel: z.string(),
-  rawBucketKey: z.string(),
-  rawBucketLabel: z.string(),
-  dimensionKeys: z.record(analyticsDimensionSchema, z.string()),
-  dimensionLabels: z.record(analyticsDimensionSchema, z.string()),
   mergeId: id,
-  mergeObservationId: id,
   mergedAt: timestamp,
   sessionId: id,
-  repositoryId: id,
   pullRequestNumber: count,
   runId: id.nullable(),
   attemptCount: count.nullable(),
   requestSource: z.string().nullable(),
-  requestSourceReceiptId: id.nullable(),
   invokingActorMemberId: id.nullable(),
   invokingActorServicePrincipalId: id.nullable(),
-  credentialOwnerMemberId: id.nullable(),
-  credentialOwnerServicePrincipalId: id.nullable(),
-  budgetPayerMemberId: id.nullable(),
-  agentId: id.nullable(),
-  agentPromptRevisionId: id.nullable(),
   modelName: z.string().nullable(),
   harness: z.string().nullable(),
   workerRuntime: z.string().nullable(),
   definitionRevisionId: id.nullable(),
-  definitionDigest: z.string().nullable(),
 });
 const revertEvidence = z.object({
   originalMergeId: id,
-  originalObservationId: id,
-  originalMergeSha: z.string(),
   originalMergedAt: timestamp,
   sessionId: id,
-  repositoryId: id,
   baseBranch: z.string(),
   pullRequestNumber: count,
   windowEndsAt: timestamp,
   status: analyticsRevertStatusSchema,
   hasCompleteCoverage: z.boolean(),
   hasVerifiedRevert: z.boolean(),
-  verifiedRelationshipCount: count,
   unresolvedRelationshipCount: count,
   relationshipsTruncated: z.boolean(),
-  coverageIds: z.array(id),
   coverageCount: count,
   relationships: z.array(
     z.object({
@@ -411,15 +356,11 @@ const revertEvidence = z.object({
       status: z.enum(["candidate", "confirmed", "invalidated"]),
       evidenceState: z.string(),
       stale: z.boolean(),
-      originalObservationId: id,
-      originalMergeSha: z.string(),
       originalMergedAt: timestamp,
       revertPrNumber: count,
-      revertMergeSha: z.string().nullable(),
       revertMergedAt: timestamp.nullable(),
       providerUpdatedAt: timestamp.nullable(),
       observedAt: timestamp,
-      actorMemberId: id.nullable(),
       withinWindow: z.boolean().nullable(),
     }),
   ),

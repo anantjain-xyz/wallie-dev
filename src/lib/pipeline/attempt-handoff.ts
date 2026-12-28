@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { Database } from "@/lib/supabase/database.types";
 import { ExecutionOwnershipLostError } from "./run-events";
 import { WorkerAttemptDeadlineError } from "./worker-attempt-deadline";
@@ -135,27 +136,9 @@ export function handoffSignal(deadlineMs: number, parent: AbortSignal | undefine
   };
 }
 
+/** `observeUntilAbort` for work whose signal is optional. */
 export async function untilAbort<T>(work: () => PromiseLike<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work();
-  signal.throwIfAborted();
-  let rejectAbort: () => void = () => undefined;
-  const aborted = new Promise<never>((_, reject) => {
-    rejectAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", rejectAbort, { once: true });
-  });
-  try {
-    const result = await Promise.race([
-      aborted,
-      Promise.resolve().then(() => {
-        signal.throwIfAborted();
-        return work();
-      }),
-    ]);
-    signal.throwIfAborted();
-    return result;
-  } finally {
-    signal.removeEventListener("abort", rejectAbort);
-  }
+  return signal ? observeUntilAbort(signal, work) : work();
 }
 
 /** How an iterator abandoned at abort finished: its interrupted read, then its `return()`. */

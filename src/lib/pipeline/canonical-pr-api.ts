@@ -204,6 +204,12 @@ export function createCanonicalPrApi(input: {
   if (!parsed.success) throw new CanonicalPrApiError("pr_invalid_input");
   const config = parsed.data;
   const [owner, repo] = config.repositoryFullName.split("/");
+  const githubHeaders = {
+    Authorization: `Bearer ${config.token}`,
+    Accept: "application/vnd.github+json",
+    "User-Agent": "Wallie",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
   const prefix = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
   const sameRepository = (repository: z.infer<typeof repositorySchema> | null) =>
     repository?.id === config.repositoryNumericId &&
@@ -240,10 +246,7 @@ export function createCanonicalPrApi(input: {
             signal,
             redirect: "manual",
             headers: {
-              Authorization: `Bearer ${config.token}`,
-              Accept: "application/vnd.github+json",
-              "User-Agent": "Wallie",
-              "X-GitHub-Api-Version": "2022-11-28",
+              ...githubHeaders,
               ...(mutating ? { "Content-Type": "application/json" } : {}),
             },
             ...(mutating
@@ -422,13 +425,7 @@ export function createCanonicalPrApi(input: {
           method: "PUT",
           signal,
           redirect: "manual",
-          headers: {
-            Authorization: `Bearer ${config.token}`,
-            Accept: "application/vnd.github+json",
-            "User-Agent": "Wallie",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Content-Type": "application/json",
-          },
+          headers: { ...githubHeaders, "Content-Type": "application/json" },
           body: JSON.stringify({ merge_method: "squash", sha: expectedHeadSha }),
         });
         let data: unknown;

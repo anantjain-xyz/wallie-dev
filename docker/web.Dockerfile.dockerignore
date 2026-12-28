@@ -8,9 +8,7 @@
 !next.config.ts
 !postcss.config.mjs
 !src
-!src/**
 !public
-!public/**
 **/*.test.*
 **/__tests__/**
 **/.env*

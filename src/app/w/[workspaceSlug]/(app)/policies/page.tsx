@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
@@ -11,11 +10,6 @@ import {
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
 import { selectFactory } from "@/lib/factory-definitions/storage";
-
-const factoryIdSchema = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
 
 export default scopeFactoryIndex(PoliciesPage, {
   picker: "guarded",
@@ -33,7 +27,8 @@ async function PoliciesPage({
   searchParams,
 }: {
   params: Promise<{ workspaceSlug: string }>;
-  searchParams: Promise<{ factory?: string | string[] }>;
+  /** `scopeFactoryIndex` resolves the factory and passes its id. */
+  searchParams: Promise<{ factory: string }>;
 }) {
   const { workspaceSlug } = await params;
   const [{ currentMember, supabase, workspace }, factories, query] = await Promise.all([
@@ -42,10 +37,7 @@ async function PoliciesPage({
     searchParams,
   ]);
   if (!isWorkspaceOperator(currentMember)) notFound();
-  const factoryId = factoryIdSchema.safeParse(query.factory);
-  const { data: factory, error } = factoryId.success
-    ? await selectFactory(supabase, workspace.id, factoryId.data)
-    : { data: null, error: null };
+  const { data: factory, error } = await selectFactory(supabase, workspace.id, query.factory);
   if (error) throw error;
   if (!factory)
     return (

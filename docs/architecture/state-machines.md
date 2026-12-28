@@ -3179,7 +3179,7 @@ Service principals, execution grants, machine tokens, OAuth clients and event su
 
 ### Inbox subscription
 
-**State lives in** `factory-inbox/pending-inbox-subscription.ts`, `inbox-page.tsx`. **States**: loading or checking, ready, offline, unavailable, factory unavailable, error. A result applies only for the latest revision or request sequence; the count is rechecked every 30 s.
+**State lives in** `factory-inbox/pending-inbox-subscription.ts` (on `wallie/verified-snapshot-subscription.ts`), `inbox-page.tsx`. **States**: loading or checking, ready, offline, unavailable, factory unavailable, error. A result applies only for the latest revision or request sequence; the count is rechecked every 30 s.
 
 ### Failure diagnosis, analytics data and comparison schedule
 

@@ -149,7 +149,7 @@ async function renderCoverage(tracking: ReturnType<typeof deploymentTracking>) {
 
 it("shows deployments as not connected, never as covered, without a source", async () => {
   const coverage = await renderCoverage(
-    deploymentTracking({ connected: false, coverageFrom: null, sources: [] }),
+    deploymentTracking({ connected: false, coverageFrom: null }),
   );
   expect(coverage.getByText("not connected")).toBeInTheDocument();
   expect(coverage.queryByText(/^Deployments recorded/)).not.toBeInTheDocument();

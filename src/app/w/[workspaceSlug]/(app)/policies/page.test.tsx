@@ -49,15 +49,15 @@ beforeEach(() => {
   });
 });
 
-function open(factory?: string) {
+function open(factory: string) {
   return PoliciesPage({
     params: Promise.resolve({ workspaceSlug: "example" }),
-    searchParams: Promise.resolve(factory ? { factory } : {}),
+    searchParams: Promise.resolve({ factory }),
   });
 }
 
 it("renders the policies, including run retention, for the factory in ?factory=", async () => {
-  const page = await open(factoryId.toUpperCase());
+  const page = await open(factoryId);
   expect(mocks.selectFactory).toHaveBeenCalledExactlyOnceWith(supabase, "workspace", factoryId);
   expect(page.type).toBe(FactoryPoliciesView);
   expect(page.props).toMatchObject({

@@ -155,36 +155,22 @@ export async function loadGovernance(
   // Every grant that can still issue a machine token, read apart from the grant
   // page so the main page's token form isn't limited to the grants on screen.
   const issuableGrants = async () => {
-    const pageLength = 500;
-    const rows: NonNullable<Awaited<ReturnType<typeof grantsQuery>>["data"]> = [];
-    let after: string | undefined;
-    do {
-      const query = grantsQuery()
+    const rows = await readPages((from, to) =>
+      grantsQuery()
         .is("revoked_at", null)
         .gt("expires_at", new Date(asOf).toISOString())
         .order("id")
-        .limit(pageLength);
-      const { data, error } = await (after ? query.gt("id", after) : query);
-      if (error) throw error;
-      rows.push(...data.filter(({ command_scopes }) => command_scopes.length > 0));
-      after = data.length === pageLength ? data.at(-1)?.id : undefined;
-    } while (after);
-    return rows;
+        .range(from, to),
+    );
+    return rows.filter(({ command_scopes }) => command_scopes.length > 0);
   };
   const principalChoices = async () => {
-    const pageLength = 500;
-    const choices: { id: string; label: string }[] = [];
-    let after: string | undefined;
-    do {
-      const query = principalsQuery().order("id").limit(pageLength);
-      const { data, error } = await (after ? query.gt("id", after) : query);
-      if (error) throw error;
-      for (const { id, name, slug } of data) choices.push({ id, label: `${name} (${slug})` });
-      after = data.length === pageLength ? data.at(-1)?.id : undefined;
-    } while (after);
-    return choices.sort(
-      (left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id),
-    );
+    const rows = await readPages((from, to) => principalsQuery().order("id").range(from, to));
+    return rows
+      .map(({ id, name, slug }) => ({ id, label: `${name} (${slug})` }))
+      .sort(
+        (left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id),
+      );
   };
   const currentAuthority = canApprove ? loadCurrentAuthority(scope) : Promise.resolve(null);
   const selectedBindingId = source?.kind === "binding" ? source.id : null;

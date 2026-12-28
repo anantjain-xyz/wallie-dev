@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function ArrowRightIcon({ className, ...props }: IconProps) {
+export function ArrowRightIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      className={iconClassName(className)}
-      fill="none"
-      viewBox="0 0 16 16"
-      {...props}
-    >
+    <Icon {...props}>
       <path
         d="M3.5 8h9M9 4.5 12.5 8 9 11.5"
         stroke="currentColor"
@@ -16,6 +10,6 @@ export function ArrowRightIcon({ className, ...props }: IconProps) {
         strokeLinejoin="round"
         strokeWidth="1.5"
       />
-    </svg>
+    </Icon>
   );
 }

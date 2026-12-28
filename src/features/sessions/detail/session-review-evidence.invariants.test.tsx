@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { BlockingReviewTarget } from "./blocking-review-target";
+import type { BlockingReviewTarget } from "@/lib/pipeline/review-delivery-contracts";
 import { reviewDelivery } from "./review-delivery.fixtures";
 import { SessionReviewEvidenceView } from "./session-review-evidence";
 

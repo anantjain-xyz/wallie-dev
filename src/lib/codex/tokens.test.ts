@@ -47,7 +47,6 @@ describe("getCodexCredentialForUser", () => {
     );
 
     expect(credential).toEqual({
-      expiresAt: null,
       secret: "sk-test",
       type: "platform_api_key",
       userId: "user-1",
@@ -70,7 +69,6 @@ describe("getCodexCredentialForUser", () => {
     );
 
     expect(credential).toMatchObject({
-      authCacheLastRefresh: "2026-05-19T00:00:00.000Z",
       credentialGeneration: "11111111-1111-4111-8111-111111111111",
       credentialVersion: 3,
       secret: '{"auth_mode":"chatgpt"}',

@@ -72,7 +72,10 @@ let publishImage: (
 let runCommand: Runner;
 beforeAll(async () => {
   const script = new URL("../../../scripts/publish-aws-image.mjs", import.meta.url).href;
-  ({ parsePublishArgs, publishImage, runCommand, formatPublishResult } = await import(script));
+  ({ parsePublishArgs, publishImage, formatPublishResult } = await import(script));
+  ({ runCommand } = await import(
+    new URL("../../../scripts/lib/aws-image-command.mjs", import.meta.url).href
+  ));
 });
 const directories: string[] = [];
 afterEach(() => {

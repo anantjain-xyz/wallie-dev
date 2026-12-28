@@ -334,7 +334,6 @@ async function cleanupExistingConnection(
       admin,
       connection,
       workspaceId,
-      requireAllOwned: true,
     });
   else await stopWorkspaceOwnedSandboxes({ admin, connection, workspaceId });
   await confirmConnectionSandboxCleanup({ admin, connection, workspaceId });
