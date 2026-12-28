@@ -373,7 +373,7 @@ export function BotCreatePanel({
                 ) : null)}
             </div>
             {instructionsCounter ? (
-              <BotCharacterCounter over={instructionsCounter.over}>
+              <BotCharacterCounter over={instructionsCounter.over > 0}>
                 {instructionsCounter.text}
               </BotCharacterCounter>
             ) : null}

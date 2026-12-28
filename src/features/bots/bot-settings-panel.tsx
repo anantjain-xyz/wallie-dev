@@ -145,7 +145,7 @@ function BotInstructionsForm({
           ) : null}
         </div>
         {counter ? (
-          <BotCharacterCounter data-bot-instructions-counter="" over={counter.over}>
+          <BotCharacterCounter data-bot-instructions-counter="" over={counter.over > 0}>
             {counter.text}
           </BotCharacterCounter>
         ) : null}
