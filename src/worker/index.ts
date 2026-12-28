@@ -176,7 +176,7 @@ async function main() {
     maintenanceTimers.push(
       setInterval(() => {
         timerTasks.run("stall sweep", async () => {
-          const published = await drainCheckpointPublications(admin, { prDrain: "skip" });
+          const published = await drainCheckpointPublications(admin);
           emitRecoveryEvents(published.events, { origin: "node-worker" });
           if (published.adopted > 0) triggerCanonicalPrDrain();
           const result = await sweepStalledRuns(admin, config.defaultStallTimeoutMs);

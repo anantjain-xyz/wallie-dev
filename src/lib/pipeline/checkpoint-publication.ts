@@ -9,8 +9,6 @@ import {
 } from "./publication-diagnostics";
 import { readSourceDeliveryBundle, resolveSourceDeliveryRepository } from "./source-delivery";
 import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
-import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
-import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
 import type { RecoveryEvent } from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
@@ -55,10 +53,6 @@ export async function publishSessionCheckpoint(input: {
     runId: input.runId,
     limit: 1,
     signal: input.signal,
-    // Callers drive canonical PR synchronization after reading this committed
-    // receipt. Skipping PR drain here prevents an abort during PR work from
-    // hiding adoption and avoids a duplicate concurrent PR claim.
-    prDrain: "skip",
   });
   const controller = new AbortController();
   const signal = controller.signal;
@@ -226,7 +220,6 @@ export async function drainCheckpointPublications(
     limit?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
-    prDrain?: "await" | "skip";
   } = {},
 ): Promise<CheckpointPublicationDrainResult> {
   const result: CheckpointPublicationDrainResult = { adopted: 0, failed: 0, events: [] };
@@ -300,23 +293,6 @@ export async function drainCheckpointPublications(
           publicationAttemptCount: adopted.publication_attempt_count,
         });
       }
-      if (adopted && options.prDrain !== "skip") {
-        // Crash-recovered adoptions publish the canonical PR immediately unless
-        // the caller owns canonical PR drainage separately. Both follow-ups are
-        // retried by maintenance, so a failure never undoes the adoption; it is
-        // only reported.
-        await drainCanonicalPullRequests(admin, {
-          sessionId: adopted.session_id,
-          limit: 1,
-          timeoutMs: 60_000,
-          signal: options.signal,
-        }).catch((error: unknown) =>
-          logAdoptionFollowUpFailure("canonical_pr_drain", adopted, error),
-        );
-        await maybeAutoApprovePlanStage(admin, adopted.session_id).catch((error: unknown) =>
-          logAdoptionFollowUpFailure("plan_auto_approval", adopted, error),
-        );
-      }
     } catch (error) {
       result.failed++;
       const current = publication as CheckpointPublication | null;
@@ -364,18 +340,4 @@ function publicationLogIdentity(publication: CheckpointPublication) {
     attemptCount: publication.attempt_count,
     publicationAttemptCount: publication.publication_attempt_count,
   };
-}
-
-/** Only identities and the bounded diagnostic are logged: causes may carry credentials. */
-function logAdoptionFollowUpFailure(
-  followUp: "canonical_pr_drain" | "plan_auto_approval",
-  publication: CheckpointPublication,
-  error: unknown,
-) {
-  console.warn("[checkpoint-publication] adoption follow-up failed", {
-    followUp,
-    sessionId: publication.session_id,
-    ...publicationLogIdentity(publication),
-    ...publicationFailureDiagnostic(error),
-  });
 }

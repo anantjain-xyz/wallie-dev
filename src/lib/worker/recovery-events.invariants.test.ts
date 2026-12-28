@@ -414,10 +414,7 @@ describe("recovered publications", () => {
       fc.asyncProperty(queue, fc.boolean(), fc.nat(), async (adoptable, own, pick) => {
         const { admin, adopted } = publicationQueue(adoptable);
         const runId = `run-${pick % adoptable.length}`;
-        const result = await drainCheckpointPublications(admin, {
-          prDrain: "skip",
-          ...(own ? { runId, limit: 1 } : {}),
-        });
+        const result = await drainCheckpointPublications(admin, own ? { runId, limit: 1 } : {});
         expect(result.adopted).toBe(adopted.length);
         expect(adopted).toEqual(
           adoptable.flatMap((ok, index) =>
