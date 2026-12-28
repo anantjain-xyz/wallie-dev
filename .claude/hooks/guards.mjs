@@ -98,12 +98,16 @@ function closingQuote(command, start) {
  * such as commit messages and PR bodies, which often mention denied commands.
  * Text a shell will run stays: the script of `sh -c`/`bash -c`/`eval`, a
  * heredoc on a line that also names a shell (`cat <<EOF | bash`), and quoted
- * text containing command substitution.
+ * text containing command substitution. With `keepWords`, quoted single words
+ * also stay, without their quotes, because the shell reads `"main"` as `main`.
  *
  * @param {string} command
+ * @param {boolean} keepWords
  * @returns {string}
  */
-function withoutInertText(command) {
+function withoutInertText(command, keepWords) {
+  /** @param {string} text */
+  const script = (text) => (keepWords ? text.replace(/\\?["']/g, "") : text);
   let output = "";
   let lineStart = 0;
   /** @type {{ delimiter: string, stripTabs: boolean }[]} */
@@ -121,7 +125,7 @@ function withoutInertText(command) {
           const line = command.slice(index, stop);
           index = end === -1 ? command.length : end + 1;
           if ((stripTabs ? line.replace(/^\t+/, "") : line) === delimiter) break;
-          if (runsBody) output += `\n${line}`;
+          if (runsBody) output += `\n${script(line)}`;
         }
       }
       output += "\n";
@@ -148,7 +152,8 @@ function withoutInertText(command) {
       if (close === -1) return output + command.slice(index);
       const body = command.slice(index + 1, close);
       const substitutes = char === '"' && /\$\(|`/.test(body);
-      output += substitutes || SHELL_BEFORE_SCRIPT.test(output) ? ` ${body} ` : `${char}${char}`;
+      if (substitutes || SHELL_BEFORE_SCRIPT.test(output)) output += ` ${script(body)} `;
+      else output += keepWords && !/\s/.test(body) ? body : `${char}${char}`;
       index = close + 1;
       continue;
     }
@@ -165,7 +170,9 @@ function withoutInertText(command) {
  * @returns {string | null}
  */
 export function deniedBashReason(command) {
-  for (const segment of withoutInertText(command).split(/[;&|\n]+/)) {
+  // Both readings are checked, so keeping quoted words can only deny more.
+  const text = `${withoutInertText(command, false)}\n${withoutInertText(command, true)}`;
+  for (const segment of text.split(/[;&|\n]+/)) {
     const trimmed = segment.trim();
     if (!trimmed) continue;
     for (const rule of BASH_RULES) {
