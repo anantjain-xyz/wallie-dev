@@ -151,48 +151,22 @@ async function main() {
   if (!draining) {
     cursorAuthProcessor = startCursorAuthProcessor(admin, config.workerId);
 
-    let exporting = false;
-    let cleaningExports = false;
     maintenanceTimers.push(
       setInterval(() => {
-        if (!exporting) {
-          exporting = true;
-          timerTasks.run("run exports", async () => {
-            try {
-              await drainRunExports(admin, { isShuttingDown: () => draining });
-            } finally {
-              exporting = false;
-            }
-          });
-        }
-        if (!cleaningExports) {
-          cleaningExports = true;
-          timerTasks.run("run export cleanup", async () => {
-            try {
-              await cleanupRunExports(admin);
-            } finally {
-              cleaningExports = false;
-            }
-          });
-        }
+        timerTasks.runSingle("run exports", () =>
+          drainRunExports(admin, { isShuttingDown: () => draining }),
+        );
+        timerTasks.runSingle("run export cleanup", () => cleanupRunExports(admin));
       }, config.reconcileIntervalMs),
     );
 
     // Canonical PR retries need a faster cadence than the full reconciliation
     // sweep, but they must never hold up stall recovery. Run them as a separate
     // single-flight task so a slow GitHub call cannot delay another tick.
-    let drainingPullRequests = false;
     const triggerCanonicalPrDrain = () => {
       // A stall sweep can finish during a drain; it must not start new GitHub work.
-      if (draining || drainingPullRequests) return;
-      drainingPullRequests = true;
-      timerTasks.run("canonical PR retry", async () => {
-        try {
-          await drainCanonicalPullRequests(admin);
-        } finally {
-          drainingPullRequests = false;
-        }
-      });
+      if (draining) return;
+      timerTasks.runSingle("canonical PR retry", () => drainCanonicalPullRequests(admin));
     };
 
     // --- Stall detection interval ---
@@ -217,19 +191,10 @@ async function main() {
 
     // Merges queued by final-stage approval should land in seconds, not wait
     // for the reconciliation sweep. Single-flight, like the canonical PR drain.
-    let drainingMerges = false;
     maintenanceTimers.push(
       setInterval(
         () => {
-          if (drainingMerges) return;
-          drainingMerges = true;
-          timerTasks.run("PR merge", async () => {
-            try {
-              await drainSessionPrMerges(admin);
-            } finally {
-              drainingMerges = false;
-            }
-          });
+          timerTasks.runSingle("PR merge", () => drainSessionPrMerges(admin));
         },
         Math.min(config.reconcileIntervalMs, 15_000),
       ),
@@ -291,174 +256,40 @@ async function main() {
       }, config.reconcileIntervalMs),
     );
 
-    let deliveringFactoryEvents = false;
-    let projectingFactoryFlow = false;
-    let samplingFactoryScorers = false;
-    let maintainingEvaluationQueue = false;
-    let processingFailureCohorts = false;
-    let evaluatingFactoryJudges = false;
-    let runningFactoryDiagnosis = false;
-    let checkingRoutingCanaries = false;
-    let reconcilingBenchmarkSchedules = false;
-    let reconcilingBenchmarkEvaluations = false;
-    let admittingFactoryAutomationOccurrences = false;
-    let admittingFactoryMonitoringIncidents = false;
-    let reconcilingFactoryAutomationSchedules = false;
-    let reconcilingFactoryActionsDelivery = false;
-    let expiringFactoryDeliveryDispatches = false;
     maintenanceTimers.push(
       setInterval(() => {
-        if (!deliveringFactoryEvents) {
-          deliveringFactoryEvents = true;
-          timerTasks.run("factory event delivery", async () => {
-            try {
-              await drainFactoryEventDeliveries(admin);
-            } finally {
-              deliveringFactoryEvents = false;
-            }
-          });
-        }
-        if (!projectingFactoryFlow) {
-          projectingFactoryFlow = true;
-          timerTasks.run("factory flow projection", async () => {
-            try {
-              await processFactoryFlowProjection(admin, { isShuttingDown: () => draining });
-            } finally {
-              projectingFactoryFlow = false;
-            }
-          });
-        }
-        if (!samplingFactoryScorers) {
-          samplingFactoryScorers = true;
-          timerTasks.run("factory scorer sampling", async () => {
-            try {
-              await processFactoryScorerSampling(admin);
-            } finally {
-              samplingFactoryScorers = false;
-            }
-          });
-        }
-        if (!maintainingEvaluationQueue) {
-          maintainingEvaluationQueue = true;
-          timerTasks.run("factory evaluation queue", async () => {
-            try {
-              await maintainFactoryEvaluationQueue(admin);
-            } finally {
-              maintainingEvaluationQueue = false;
-            }
-          });
-        }
-        if (!processingFailureCohorts) {
-          processingFailureCohorts = true;
-          timerTasks.run("factory failure cohorts", async () => {
-            try {
-              await processFactoryFailureCohorts(admin);
-            } finally {
-              processingFailureCohorts = false;
-            }
-          });
-        }
-        if (!evaluatingFactoryJudges) {
-          evaluatingFactoryJudges = true;
-          timerTasks.run("factory judges", async () => {
-            try {
-              await drainFactoryJudges(admin, "node");
-            } finally {
-              evaluatingFactoryJudges = false;
-            }
-          });
-        }
-        if (!runningFactoryDiagnosis) {
-          runningFactoryDiagnosis = true;
-          timerTasks.run("factory diagnosis", async () => {
-            try {
-              await drainFactoryDiagnoses(admin, "node");
-            } finally {
-              runningFactoryDiagnosis = false;
-            }
-          });
-        }
-        if (!checkingRoutingCanaries) {
-          checkingRoutingCanaries = true;
-          timerTasks.run("routing canary alerts", async () => {
-            try {
-              await processFactoryRoutingCanaryAlerts(admin);
-            } finally {
-              checkingRoutingCanaries = false;
-            }
-          });
-        }
-        if (!reconcilingBenchmarkSchedules) {
-          reconcilingBenchmarkSchedules = true;
-          timerTasks.run("benchmark schedules", async () => {
-            try {
-              await reconcileBenchmarkSchedules(admin);
-            } finally {
-              reconcilingBenchmarkSchedules = false;
-            }
-          });
-        }
-        if (!reconcilingBenchmarkEvaluations) {
-          reconcilingBenchmarkEvaluations = true;
-          timerTasks.run("benchmark evaluations", async () => {
-            try {
-              await reconcileBenchmarkEvaluations(admin);
-            } finally {
-              reconcilingBenchmarkEvaluations = false;
-            }
-          });
-        }
-        if (!reconcilingFactoryAutomationSchedules) {
-          reconcilingFactoryAutomationSchedules = true;
-          timerTasks.run("factory automation schedules", async () => {
-            try {
-              await reconcileFactoryAutomationSchedules(admin);
-            } finally {
-              reconcilingFactoryAutomationSchedules = false;
-            }
-          });
-        }
-        if (!expiringFactoryDeliveryDispatches) {
-          expiringFactoryDeliveryDispatches = true;
-          timerTasks.run("factory delivery dispatch expiry", async () => {
-            try {
-              await expireFactoryDeliveryDispatches(admin);
-            } finally {
-              expiringFactoryDeliveryDispatches = false;
-            }
-          });
-        }
-        if (!reconcilingFactoryActionsDelivery) {
-          reconcilingFactoryActionsDelivery = true;
-          timerTasks.run("GitHub Actions delivery", async () => {
-            try {
-              const result = await reconcileFactoryActionsDelivery(admin);
-              if (result.failed > 0) console.warn("[worker] GitHub Actions delivery", result);
-            } finally {
-              reconcilingFactoryActionsDelivery = false;
-            }
-          });
-        }
-        if (!admittingFactoryAutomationOccurrences) {
-          admittingFactoryAutomationOccurrences = true;
-          timerTasks.run("factory automation occurrences", async () => {
-            try {
-              await drainFactoryAutomationOccurrences(admin);
-            } finally {
-              admittingFactoryAutomationOccurrences = false;
-            }
-          });
-        }
-        if (!admittingFactoryMonitoringIncidents) {
-          admittingFactoryMonitoringIncidents = true;
-          timerTasks.run("factory monitoring incidents", async () => {
-            try {
-              await drainFactoryMonitoringIncidents(admin);
-            } finally {
-              admittingFactoryMonitoringIncidents = false;
-            }
-          });
-        }
+        timerTasks.runSingle("factory event delivery", () => drainFactoryEventDeliveries(admin));
+        timerTasks.runSingle("factory flow projection", () =>
+          processFactoryFlowProjection(admin, { isShuttingDown: () => draining }),
+        );
+        timerTasks.runSingle("factory scorer sampling", () => processFactoryScorerSampling(admin));
+        timerTasks.runSingle("factory evaluation queue", () =>
+          maintainFactoryEvaluationQueue(admin),
+        );
+        timerTasks.runSingle("factory failure cohorts", () => processFactoryFailureCohorts(admin));
+        timerTasks.runSingle("factory judges", () => drainFactoryJudges(admin, "node"));
+        timerTasks.runSingle("factory diagnosis", () => drainFactoryDiagnoses(admin, "node"));
+        timerTasks.runSingle("routing canary alerts", () =>
+          processFactoryRoutingCanaryAlerts(admin),
+        );
+        timerTasks.runSingle("benchmark schedules", () => reconcileBenchmarkSchedules(admin));
+        timerTasks.runSingle("benchmark evaluations", () => reconcileBenchmarkEvaluations(admin));
+        timerTasks.runSingle("factory automation schedules", () =>
+          reconcileFactoryAutomationSchedules(admin),
+        );
+        timerTasks.runSingle("factory delivery dispatch expiry", () =>
+          expireFactoryDeliveryDispatches(admin),
+        );
+        timerTasks.runSingle("GitHub Actions delivery", async () => {
+          const result = await reconcileFactoryActionsDelivery(admin);
+          if (result.failed > 0) console.warn("[worker] GitHub Actions delivery", result);
+        });
+        timerTasks.runSingle("factory automation occurrences", () =>
+          drainFactoryAutomationOccurrences(admin),
+        );
+        timerTasks.runSingle("factory monitoring incidents", () =>
+          drainFactoryMonitoringIncidents(admin),
+        );
         timerTasks.run("factory event outbox cleanup", () => pruneFactoryEventOutbox(admin));
         timerTasks.run("analytics export cleanup", async () => {
           await pruneFactoryAnalyticsExports(admin);
@@ -487,18 +318,9 @@ async function main() {
     // --- Runtime invariant monitor ---
     // Records internal.runtime_invariant_violations() into the ledger and logs
     // each newly seen violation. Single-flight: the check scans live tables.
-    let monitoringInvariants = false;
     maintenanceTimers.push(
       setInterval(() => {
-        if (monitoringInvariants) return;
-        monitoringInvariants = true;
-        timerTasks.run("runtime invariant monitor", async () => {
-          try {
-            await monitorRuntimeInvariants(admin);
-          } finally {
-            monitoringInvariants = false;
-          }
-        });
+        timerTasks.runSingle("runtime invariant monitor", () => monitorRuntimeInvariants(admin));
       }, RUNTIME_INVARIANT_MONITOR_INTERVAL_MS),
     );
 
