@@ -8,7 +8,6 @@ import { expect, it, vi } from "vitest";
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
 import {
   createBenchmarkReplaySandbox,
-  createUtilitySandbox,
   sealBenchmarkReplaySandbox,
   stopSandboxById,
 } from "@/lib/sandbox";
@@ -32,7 +31,6 @@ import {
   stageBenchmarkReplay,
   withIsolatedBenchmarkReplay,
   withQualifiedBenchmarkReplay,
-  withRestoredBenchmarkInputs,
 } from "./replay-sandbox";
 
 vi.mock("@/features/github/sandbox-token", () => ({ mintSandboxRepositoryToken: vi.fn() }));
@@ -42,7 +40,6 @@ vi.mock("./replay-policy", () => ({ openBenchmarkReplayPolicy: vi.fn() }));
 vi.mock(import("@/lib/sandbox"), async (importOriginal) => ({
   ...(await importOriginal()),
   createBenchmarkReplaySandbox: vi.fn(),
-  createUtilitySandbox: vi.fn(),
   sealBenchmarkReplaySandbox: vi.fn(),
   stopSandboxById: vi.fn(),
 }));
@@ -330,10 +327,6 @@ async function acquiredReplay() {
   vi.mocked(reserveWorkspaceSandbox).mockClear().mockResolvedValue(operationId);
   vi.mocked(recordWorkspaceSandbox).mockClear().mockResolvedValue(true);
   vi.mocked(settleWorkspaceResource).mockClear().mockResolvedValue(undefined);
-  vi.mocked(createUtilitySandbox).mockImplementation(async (request) => {
-    await request.onSandboxCreated?.({ provider: "vercel", sandboxId: sandbox.id });
-    return sandbox;
-  });
   vi.mocked(createBenchmarkReplaySandbox)
     .mockClear()
     .mockImplementation(async (request) => {
@@ -375,13 +368,20 @@ async function acquiredReplay() {
   };
 }
 
+const isolatedInput = ({ input }: Awaited<ReturnType<typeof acquiredReplay>>) => ({
+  ...input,
+  executionId: id(30),
+  policyRevisionId: id(31),
+  expectedPolicyDigest: replaySha256("approved replay profile"),
+});
+
 it("removes staged inputs and settles the lease when an inspection ignores cancellation", async () => {
   const fixture = await acquiredReplay();
   const started = Promise.withResolvers<{ inputPath: string; signal: AbortSignal }>();
   const completion = Promise.withResolvers<string>();
   const reason = new Error("Cancel benchmark replay");
   try {
-    const result = withRestoredBenchmarkInputs(fixture.input, ({ inputPath, signal }) => {
+    const result = withIsolatedBenchmarkReplay(isolatedInput(fixture), ({ inputPath, signal }) => {
       started.resolve({ inputPath, signal });
       return completion.promise;
     });
@@ -415,10 +415,12 @@ it("keeps the sandbox for a longer trial, and for at least three minutes otherwi
     [undefined, 180_000],
   ]) {
     const fixture = await acquiredReplay();
-    vi.mocked(createUtilitySandbox).mockClear();
     try {
-      await withRestoredBenchmarkInputs({ ...fixture.input, lifetimeMs }, async () => undefined);
-      expect(vi.mocked(createUtilitySandbox).mock.calls[0]?.[0].timeoutMs).toBe(expected);
+      await withIsolatedBenchmarkReplay(
+        { ...isolatedInput(fixture), lifetimeMs },
+        async () => undefined,
+      );
+      expect(vi.mocked(createBenchmarkReplaySandbox).mock.calls[0]?.[0].timeoutMs).toBe(expected);
       expect(vi.mocked(reserveWorkspaceSandbox).mock.calls[0]?.[1].timeoutMs).toBe(expected);
     } finally {
       await fixture.teardown();
@@ -438,17 +440,9 @@ it.each(["firewall", "policy"] as const)(
       vi.mocked(openBenchmarkReplayPolicy).mockRejectedValueOnce(failure);
     }
     try {
-      await expect(
-        withIsolatedBenchmarkReplay(
-          {
-            ...fixture.input,
-            executionId: id(30),
-            policyRevisionId: id(31),
-            expectedPolicyDigest: replaySha256("approved replay profile"),
-          },
-          execute,
-        ),
-      ).rejects.toBe(failure);
+      await expect(withIsolatedBenchmarkReplay(isolatedInput(fixture), execute)).rejects.toBe(
+        failure,
+      );
       expect(execute).not.toHaveBeenCalled();
       expect(createBenchmarkReplaySandbox).toHaveBeenCalledOnce();
       expect(sealBenchmarkReplaySandbox).toHaveBeenCalledOnce();
@@ -599,7 +593,7 @@ it("stops the sandbox when a provider write stays pending after cancellation", a
     return writeFinished.promise;
   });
   try {
-    const result = withRestoredBenchmarkInputs(fixture.input, inspect);
+    const result = withIsolatedBenchmarkReplay(isolatedInput(fixture), inspect);
     const rejected = expect(result).rejects.toBe(reason);
     await writing.promise;
     fixture.controller.abort(reason);
@@ -633,7 +627,10 @@ it("does not return an inspection result if cancellation arrives during teardown
     return true;
   });
   try {
-    const result = withRestoredBenchmarkInputs(fixture.input, async () => "Inspection finished");
+    const result = withIsolatedBenchmarkReplay(
+      isolatedInput(fixture),
+      async () => "Inspection finished",
+    );
     const rejected = expect(result).rejects.toBe(reason);
     await stopping.promise;
     fixture.controller.abort(reason);
@@ -656,7 +653,9 @@ it("discards a staged bundle if source access is revoked before inspection", asy
   fixture.recheckAccess.mockResolvedValueOnce(undefined).mockRejectedValueOnce(revoked);
   const inspect = vi.fn<() => Promise<void>>();
   try {
-    await expect(withRestoredBenchmarkInputs(fixture.input, inspect)).rejects.toBe(revoked);
+    await expect(withIsolatedBenchmarkReplay(isolatedInput(fixture), inspect)).rejects.toBe(
+      revoked,
+    );
     expect(fixture.stagedPaths).toHaveLength(1);
     expect(existsSync(fixture.stagedPaths[0])).toBe(false);
     expect(existsSync(fixture.sandbox.repoPath)).toBe(false);
@@ -680,7 +679,7 @@ it.each([false, true])(
     fixture.plan.identity.inputRef = "refs/heads/wallie/missing-fixture";
     const inspect = vi.fn<() => Promise<void>>();
     try {
-      await expect(withRestoredBenchmarkInputs(fixture.input, inspect)).rejects.toThrow(
+      await expect(withIsolatedBenchmarkReplay(isolatedInput(fixture), inspect)).rejects.toThrow(
         stopFails ? stopError.message : "The exact starting source could not be restored.",
       );
       expect(inspect).not.toHaveBeenCalled();
