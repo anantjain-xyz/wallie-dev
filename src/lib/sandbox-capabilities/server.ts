@@ -65,7 +65,10 @@ type FactoryCapabilityScope = FactoryCapabilityReservation & {
 const checkColumns =
   "id, github_repository_id, status, capabilities, error_text, checked_at, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id";
 
-function mapCheckRow(row: Record<string, unknown> & { id: string }): SandboxCapabilityCheckState {
+type CheckRow = Record<string, unknown> &
+  Parameters<typeof readSandboxCapabilityCheckOutcome>[0] & { id: string };
+
+function mapCheckRow(row: CheckRow): SandboxCapabilityCheckState {
   return {
     agentModel: typeof row.agent_model === "string" ? row.agent_model : null,
     agentProvider: typeof row.agent_provider === "string" ? row.agent_provider : null,

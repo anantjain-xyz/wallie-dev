@@ -3,16 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { listRunningSandboxes, stopSandboxById } from "@/lib/sandbox";
 import type { SandboxConnection } from "@/lib/sandbox/types";
 import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 import { hasRetainedSandboxSource, loadSandboxProtectedJobAttempts } from "./run-cleanup-ownership";
 import { SandboxConnectionActiveWorkError } from "./server";
 
 type AdminClient = SupabaseClient<Database>;
 type VercelConnection = Extract<SandboxConnection, { provider: "vercel" }>;
-type CapabilityCheckSandboxRow = Pick<
-  Tables<"sandbox_capability_checks">,
-  "checked_at" | "sandbox_id" | "status" | "workspace_id"
->;
 
 const activeRunStatuses = ["queued", "started", "running"] as const;
 

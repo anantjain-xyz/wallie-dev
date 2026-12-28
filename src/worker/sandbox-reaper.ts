@@ -12,10 +12,6 @@ import type { RecoveryEvent } from "@/lib/worker/recovery-events";
 type AdminClient = SupabaseClient<Database>;
 /** The run that recorded a sandbox, for recovery event context. */
 type SandboxOwner = { jobId?: string; runId: string; sessionId: string };
-type CapabilityCheckSandboxRow = Pick<
-  Tables<"sandbox_capability_checks">,
-  "checked_at" | "sandbox_id" | "status"
->;
 type CodexAuthFlowSandboxRow = Pick<
   Tables<"codex_device_auth_flows">,
   "expires_at" | "sandbox_id" | "status"

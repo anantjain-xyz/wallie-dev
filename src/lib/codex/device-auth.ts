@@ -100,7 +100,7 @@ export interface CodexDeviceAuthSnapshot {
 }
 
 type AdminClient = SupabaseClient<Database>;
-type FlowRow = Database["public"]["Tables"]["codex_device_auth_flows"]["Row"];
+type FlowRow = Omit<Database["public"]["Tables"]["codex_device_auth_flows"]["Row"], "instructions">;
 
 interface AuthSandboxSession {
   codexHome: string;

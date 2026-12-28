@@ -249,7 +249,7 @@ describe("repeated starts of a workspace check", () => {
         }),
         async (steps) => {
           const admin = memoryAdmin();
-          let running: { id: string | null; since: number } | null = null;
+          let running: { id: string; since: number } | null = null;
           for (const step of steps) {
             if (step === "10 minutes") vi.setSystemTime(Date.now() + 10 * 60_000);
             if (step === "stale window")
