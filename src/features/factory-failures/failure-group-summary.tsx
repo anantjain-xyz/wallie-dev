@@ -22,16 +22,16 @@ export function failureGroupTitle(cohort: FailureCohortSummary) {
   return symptom;
 }
 
-/**
- * States the grouping rule for one group: same agent, same check or scorer,
- * same task class. Without it, two similar failures in separate groups look
- * like a bug.
- */
 /** Check keys read as code; scorer names and reviewed names read as prose. */
 export function failureGroupTitleIsCode(cohort: FailureCohortSummary) {
   return cohort.symptom_kind === "validation" && !cohort.review.label && !!cohort.symptom_label;
 }
 
+/**
+ * States the grouping rule for one group: same agent, same check or scorer,
+ * same task class. Without it, two similar failures in separate groups look
+ * like a bug.
+ */
 export function failureGroupRule(cohort: FailureCohortSummary, agentName: string | undefined) {
   const agent = agentName ? `the ${agentName} agent` : "an agent whose name is unavailable";
   const symptom =
