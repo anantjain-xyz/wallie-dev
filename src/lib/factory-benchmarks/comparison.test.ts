@@ -117,10 +117,14 @@ describe("listBenchmarkComparisonsAwaitingScores", () => {
     await expect(
       listBenchmarkComparisonsAwaitingScores({ ...scope, admin }, [experimentId, id(5)]),
     ).resolves.toEqual(new Set([experimentId]));
-    const { p_experiment_id: _unused, ...factoryArgs } = scopeArgs;
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       "list_factory_benchmark_comparisons_awaiting_scores",
-      { ...factoryArgs, p_experiment_ids: [experimentId, id(5)] },
+      {
+        p_workspace_id: scope.workspaceId,
+        p_factory_id: scope.factoryId,
+        p_actor_user_id: scope.actorUserId,
+        p_experiment_ids: [experimentId, id(5)],
+      },
     );
   });
 });
