@@ -9,8 +9,8 @@ import { WALLIE_COLOR_VALUES } from "@/components/shared/wallie-looks";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { botJobProblem } from "@/lib/bots/appearance";
-import { cn } from "@/lib/utils";
 
+import { BotCharacterCounter } from "./bot-character-counter";
 import { BotColorPicker, BotLookPicker } from "./bot-look-picker";
 import {
   BOT_NAME_MAX_CHARACTERS,
@@ -188,15 +188,9 @@ export function BotProfileTab({
             )}
           </div>
           {nameEditable ? (
-            <p
-              className={cn(
-                "shrink-0 text-xs tabular-nums",
-                nameLength > BOT_NAME_MAX_CHARACTERS ? "text-danger" : "text-muted",
-              )}
-            >
-              <span className="sr-only">Characters used: </span>
+            <BotCharacterCounter over={nameLength > BOT_NAME_MAX_CHARACTERS}>
               {nameLength}/{BOT_NAME_MAX_CHARACTERS}
-            </p>
+            </BotCharacterCounter>
           ) : null}
         </div>
       </div>
@@ -243,16 +237,9 @@ export function BotProfileTab({
             )}
           </div>
           {jobCounter && !archived ? (
-            <p
-              className={cn(
-                "shrink-0 text-xs tabular-nums",
-                jobCounter.over ? "text-danger" : "text-muted",
-              )}
-              data-bot-job-counter=""
-            >
-              <span className="sr-only">Characters used: </span>
+            <BotCharacterCounter data-bot-job-counter="" over={jobCounter.over}>
               {jobCounter.text}
-            </p>
+            </BotCharacterCounter>
           ) : null}
         </div>
       </div>

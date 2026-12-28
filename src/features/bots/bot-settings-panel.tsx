@@ -9,6 +9,7 @@ import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
 import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 import { cn } from "@/lib/utils";
 
+import { BotCharacterCounter } from "./bot-character-counter";
 import {
   botInstructionsProblem,
   type BotUsageSummary,
@@ -144,16 +145,9 @@ function BotInstructionsForm({
           ) : null}
         </div>
         {counter ? (
-          <p
-            className={cn(
-              "shrink-0 text-xs tabular-nums",
-              counter.over ? "text-danger" : "text-muted",
-            )}
-            data-bot-instructions-counter=""
-          >
-            <span className="sr-only">Characters used: </span>
+          <BotCharacterCounter data-bot-instructions-counter="" over={counter.over}>
             {counter.text}
-          </p>
+          </BotCharacterCounter>
         ) : null}
       </div>
       {archived ? null : (

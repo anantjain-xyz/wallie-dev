@@ -16,6 +16,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { botJobProblem, type BotColor, type BotLook } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
 
+import { BotCharacterCounter } from "./bot-character-counter";
 import { BotColorPicker, BotLookPicker } from "./bot-look-picker";
 import {
   BOT_LIMITS,
@@ -271,15 +272,9 @@ export function BotCreatePanel({
                   <p className="text-muted">Only you see it, in your bots and its conversation.</p>
                 ))}
             </div>
-            <p
-              className={cn(
-                "shrink-0 text-xs tabular-nums",
-                nameLength > BOT_NAME_MAX_CHARACTERS ? "text-danger" : "text-muted",
-              )}
-            >
-              <span className="sr-only">Characters used: </span>
+            <BotCharacterCounter over={nameLength > BOT_NAME_MAX_CHARACTERS}>
               {nameLength}/{BOT_NAME_MAX_CHARACTERS}
-            </p>
+            </BotCharacterCounter>
           </div>
         </div>
 
@@ -289,16 +284,9 @@ export function BotCreatePanel({
               Job <span className="font-normal text-muted">(optional)</span>
             </label>
             {jobCounter ? (
-              <p
-                className={cn(
-                  "shrink-0 text-xs tabular-nums",
-                  jobCounter.over ? "text-danger" : "text-muted",
-                )}
-                data-bot-job-counter=""
-              >
-                <span className="sr-only">Characters used: </span>
+              <BotCharacterCounter data-bot-job-counter="" over={jobCounter.over}>
                 {jobCounter.text}
-              </p>
+              </BotCharacterCounter>
             ) : null}
           </div>
           <BotAutoGrowTextarea
@@ -385,15 +373,9 @@ export function BotCreatePanel({
                 ) : null)}
             </div>
             {instructionsCounter ? (
-              <p
-                className={cn(
-                  "shrink-0 text-xs tabular-nums",
-                  instructionsCounter.over ? "text-danger" : "text-muted",
-                )}
-              >
-                <span className="sr-only">Characters used: </span>
+              <BotCharacterCounter over={instructionsCounter.over}>
                 {instructionsCounter.text}
-              </p>
+              </BotCharacterCounter>
             ) : null}
           </div>
         </div>
