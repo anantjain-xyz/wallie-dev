@@ -2168,7 +2168,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 
 ### Improvement publication
 
-**State lives in** `internal.factory_improvement_publications` (`claim_id`, `lease_until`, base and head pins, `creation_claim_id`, pull request); one target per factory in `internal.factory_improvement_publication_targets`. `src/lib/factory-proposals/publication-server.ts`, `publication-github.ts`.
+**State lives in** `internal.factory_improvement_publications` (`claim_id`, `lease_until`, base and head pins, `creation_claim_id`, pull request, `pull_state`, `pull_updated_at`, `pull_observation_token`); one target per factory in `internal.factory_improvement_publication_targets`. `src/lib/factory-proposals/publication-server.ts`, `publication-github.ts`.
 **States**: created, claimed (2 min lease), base frozen, head pinned, creation armed, published.
 
 | From                        | Event / function    | To                          | Guard                                                                                                                                                                                                                 |
@@ -2181,7 +2181,9 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 | creation armed              | reset               | head pinned, claim released | Only the claim that armed it                                                                                                                                                                                          |
 | creation armed              | record pull request | published                   | Claim; verified number, base and head                                                                                                                                                                                 |
 
-**Invariants**: base, head and pull request are recorded once (trigger). An armed creation whose response is unknown stays armed; later claims look for the pull request instead of creating another.
+Once published, `pull_state` (`draft`, `open`, `closed`, `merged`) follows GitHub through the same event RPCs and guards as the [session pull request link](#session-pull-request-link-and-github-events). While `pull_updated_at` is null or an observation is pending, reading the publication applies one current GitHub read (`readFactoryImprovementPublication`).
+
+**Invariants**: base, head, pull request number and URL are recorded once, and `merged` is final (trigger). An armed creation whose response is unknown stays armed; later claims look for the pull request instead of creating another.
 **Retry, race and double-submit behaviour**: the review branch is create-only at the pinned commit, so a repeated ref creation is confirmed by reading it.
 
 ### Improvement validation and adoption

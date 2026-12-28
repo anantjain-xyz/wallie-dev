@@ -140,8 +140,7 @@ export async function setFactoryImprovementPublicationTarget(
   return target;
 }
 
-export async function readFactoryImprovementPublication(input: PublicationScope) {
-  const scope = normalizedPublicationScope(input);
+async function readStoredPublication(scope: PublicationScope) {
   const { data, error, status } = await scope.client
     .rpc("get_factory_improvement_publication", proposalArguments(scope))
     .abortSignal(scope.signal);
@@ -149,6 +148,93 @@ export async function readFactoryImprovementPublication(input: PublicationScope)
   return data === null
     ? null
     : publicationInScope(factoryImprovementPublicationSchema.parse(data), scope);
+}
+
+/**
+ * GitHub webhooks keep the recorded pull request state current. A record that no
+ * webhook has reached can predate that, or miss a change made while it was being
+ * saved, so its first read asks GitHub and saves the answer. So does a read of one
+ * whose reports from the same second are not settled yet. When GitHub cannot
+ * answer, the recorded state stands and the next read tries again.
+ */
+export async function readFactoryImprovementPublication(
+  input: PublicationScope,
+  dependencies: Partial<PublicationDependencies> = {},
+) {
+  const scope = normalizedPublicationScope(input);
+  const publication = await readStoredPublication(scope);
+  const recorded = publication?.pullRequest;
+  if (!publication || !recorded || recorded.updatedAt !== null || recorded.state === "merged")
+    return publication;
+
+  const { target } = publication;
+  const signal = AbortSignal.any([scope.signal, AbortSignal.timeout(5_000)]);
+  try {
+    const token = await (dependencies.getToken
+      ? dependencies.getToken(publication)
+      : mintSandboxRepositoryToken({
+          installationId: target.installationId,
+          repositoryId: target.repositoryNumericId,
+          repositoryFullName: target.repositoryFullName,
+          purpose: "pull-request-read",
+          signal,
+        }));
+    const github = createCanonicalPrApi({
+      repositoryFullName: target.repositoryFullName,
+      repositoryNumericId: target.repositoryNumericId,
+      branchName: target.headBranch,
+      baseBranch: target.baseBranch,
+      token,
+      signal,
+      fetcher: dependencies.fetcher,
+    });
+    const identity = {
+      target_workspace_id: scope.workspaceId,
+      target_repository_id: target.repositoryId,
+      target_branch_name: target.headBranch,
+    };
+    const pull = await github.get(recorded.number);
+    const report = {
+      ...identity,
+      source_pull_request_number: pull.number,
+      source_pull_request_state: pull.state,
+      source_is_draft: pull.draft,
+      source_updated_at: pull.updatedAt,
+    };
+    // The webhook's own write path, so a newer event that lands first wins.
+    const { error } = await scope.client
+      .rpc("apply_github_pull_request_event", { ...report, source_pull_request_url: pull.url })
+      .abortSignal(signal);
+    if (error) throw error;
+    // An event from the same second cannot be ordered against this read. Only a
+    // read begun after the database reserves it may settle the two.
+    const { data: observation, error: observationError } = await scope.client
+      .rpc("begin_github_pull_request_observation", report)
+      .abortSignal(signal);
+    if (observationError) throw observationError;
+    if (observation) {
+      const settled = await github.get(recorded.number);
+      const { error: finishError } = await scope.client
+        .rpc("finish_github_pull_request_observation", {
+          ...identity,
+          source_pull_request_number: settled.number,
+          source_pull_request_url: settled.url,
+          source_pull_request_state: settled.state,
+          source_is_draft: settled.draft,
+          source_updated_at: settled.updatedAt,
+          observation_token: observation,
+        })
+        .abortSignal(signal);
+      if (finishError) throw finishError;
+    }
+    return await readStoredPublication({ ...scope, signal });
+  } catch (error) {
+    console.warn("[factory-proposals] could not refresh the improvement pull request", {
+      publicationId: publication.id,
+      errorName: error instanceof Error ? error.name : typeof error,
+    });
+    return publication;
+  }
 }
 
 function comparisonLine(

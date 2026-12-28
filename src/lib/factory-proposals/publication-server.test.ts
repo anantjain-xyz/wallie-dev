@@ -433,3 +433,171 @@ it("keeps a moved hosted draft out of the receipt and preserves the armed creati
   ]);
   await expect(scenario.read()).resolves.toMatchObject({ pullRequest: null, creationArmed: true });
 });
+
+const observationToken = "00000000-0000-4000-8000-000000000999";
+type RecordedPull = NonNullable<FactoryImprovementPublication["pullRequest"]>;
+const event = z.object({
+  target_workspace_id: z.string(),
+  target_repository_id: z.string(),
+  target_branch_name: z.string(),
+  source_pull_request_number: z.number(),
+  source_pull_request_state: z.enum(["open", "closed", "merged"]),
+  source_is_draft: z.boolean(),
+  source_updated_at: z.string(),
+});
+
+/**
+ * The database accepts the first GitHub report of a record and reserves a read
+ * for a conflicting one from the same second, as the pgTAP suite proves.
+ * `delivered` is a webhook that lands between the first read and its write.
+ */
+function recordedFixture(
+  recorded: Omit<RecordedPull, "number" | "url">,
+  delivered?: Omit<RecordedPull, "number" | "url">,
+) {
+  let stored: RecordedPull = { number: pullRequest.number, url: pullRequest.url, ...recorded };
+  // While a reserved read is pending, the projection leaves out the time.
+  let pending = false;
+  const events: z.infer<typeof event>[] = [];
+  const get = vi.fn<ReturnType<typeof createCanonicalPrApi>["get"]>();
+  vi.mocked(createCanonicalPrApi).mockReturnValue({
+    find: vi.fn(),
+    get,
+    updateBody: vi.fn(),
+    merge: vi.fn(),
+    create: vi.fn(),
+  });
+  const client = createClient<Database>("https://fixture.invalid", "test-database", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).pathname.endsWith("/get_factory_improvement_publication"))
+          return Response.json({
+            ...publication,
+            creationArmed: true,
+            pullRequest: pending ? { ...stored, updatedAt: null } : stored,
+          });
+        const body: unknown = await request.json();
+        const applied = event.parse(body);
+        const { source_pull_request_state, source_is_draft, source_updated_at } = applied;
+        const reported = {
+          state:
+            source_pull_request_state === "open" && source_is_draft
+              ? ("draft" as const)
+              : source_pull_request_state,
+          updatedAt: source_updated_at,
+        };
+        switch (new URL(request.url).pathname) {
+          case "/rest/v1/rpc/apply_github_pull_request_event":
+            events.push(applied);
+            stored = { ...stored, ...(delivered ?? reported) };
+            return Response.json(true);
+          case "/rest/v1/rpc/begin_github_pull_request_observation":
+            pending ||= stored.updatedAt === reported.updatedAt && stored.state !== reported.state;
+            return Response.json(pending ? observationToken : null);
+          case "/rest/v1/rpc/finish_github_pull_request_observation":
+            expect(body).toMatchObject({ observation_token: observationToken });
+            stored = { ...stored, ...reported };
+            pending = false;
+            return Response.json(true);
+          default:
+            throw new Error(`Unexpected request: ${request.url}`);
+        }
+      },
+    },
+  });
+  return {
+    events,
+    get,
+    read: () =>
+      readFactoryImprovementPublication(
+        { ...ids, client, signal: new AbortController().signal },
+        { getToken: async () => "local-fixture" },
+      ),
+  };
+}
+
+it.each(["merged", "closed"] as const)(
+  "shows and saves that GitHub %s a pull request recorded before any webhook reached it",
+  async (state) => {
+    const scenario = recordedFixture({ state: "draft", updatedAt: null });
+    const updatedAt = "2026-11-23T07:00:00Z";
+    scenario.get.mockResolvedValue({ ...pullRequest, draft: false, state, updatedAt });
+
+    expect((await scenario.read())?.pullRequest).toEqual({
+      number: pullRequest.number,
+      url: pullRequest.url,
+      state,
+      updatedAt,
+    });
+    expect(scenario.events).toEqual([
+      {
+        target_workspace_id: ids.workspaceId,
+        target_repository_id: publication.target.repositoryId,
+        target_branch_name: publication.target.headBranch,
+        source_pull_request_number: pullRequest.number,
+        source_pull_request_state: state,
+        source_is_draft: false,
+        source_updated_at: updatedAt,
+      },
+    ]);
+    expect((await scenario.read())?.pullRequest?.state).toBe(state);
+    expect(scenario.get).toHaveBeenCalledOnce();
+  },
+);
+
+it("asks GitHub again when a webhook from the same second lands first", async () => {
+  const updatedAt = "2026-11-23T07:00:00Z";
+  const scenario = recordedFixture(
+    { state: "open", updatedAt: null },
+    { state: "open", updatedAt },
+  );
+  scenario.get.mockResolvedValue({ ...pullRequest, draft: false, state: "closed", updatedAt });
+
+  expect((await scenario.read())?.pullRequest).toMatchObject({ state: "closed", updatedAt });
+  expect(scenario.get).toHaveBeenCalledTimes(2);
+});
+
+it("settles reports from the same second on the next read when GitHub fails in between", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const updatedAt = "2026-11-23T07:00:00Z";
+  const scenario = recordedFixture(
+    { state: "open", updatedAt: null },
+    { state: "open", updatedAt },
+  );
+  const closed = { ...pullRequest, draft: false, state: "closed" as const, updatedAt };
+  scenario.get
+    .mockResolvedValueOnce(closed)
+    .mockRejectedValueOnce(new CanonicalPrApiError("pr_api_failed", { status: 503 }))
+    .mockResolvedValue(closed);
+
+  expect((await scenario.read())?.pullRequest?.state).toBe("open");
+  expect((await scenario.read())?.pullRequest).toMatchObject({ state: "closed", updatedAt });
+  expect((await scenario.read())?.pullRequest?.state).toBe("closed");
+  expect(scenario.get).toHaveBeenCalledTimes(4);
+});
+
+it("reads GitHub only for a recorded pull request that can still change unreported", async () => {
+  for (const recorded of [
+    { state: "open", updatedAt: createdAt },
+    { state: "merged", updatedAt: null },
+    { state: "open" },
+  ] satisfies Array<Omit<RecordedPull, "number" | "url">>) {
+    const scenario = recordedFixture(recorded);
+    expect((await scenario.read())?.pullRequest).toMatchObject(recorded);
+    expect(scenario.get).not.toHaveBeenCalled();
+  }
+});
+
+it("keeps the recorded state when GitHub cannot be read, and asks again next time", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const scenario = recordedFixture({ state: "draft", updatedAt: null });
+  scenario.get.mockRejectedValue(new CanonicalPrApiError("pr_api_failed", { status: 503 }));
+
+  expect((await scenario.read())?.pullRequest?.state).toBe("draft");
+  expect((await scenario.read())?.pullRequest?.state).toBe("draft");
+  expect(scenario.get).toHaveBeenCalledTimes(2);
+  expect(scenario.events).toEqual([]);
+  expect(warn).toHaveBeenCalledTimes(2);
+});

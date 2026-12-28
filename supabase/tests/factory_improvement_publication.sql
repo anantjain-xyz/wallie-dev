@@ -253,5 +253,97 @@ select ok((select count(*) = 2 and bool_and((activation_number, revision_id) in 
   from public.factory_definition_activations where workspace_id = pg_temp.live_id(11)),
   'publishing a candidate leaves the original activation and running pins intact');
 
+-- GitHub stays the authority for the state of the recorded pull request.
+create function pg_temp.deliver_publication_event(p_state text, p_seconds integer, p_draft boolean default false,
+  p_number integer default 592, p_repository uuid default pg_temp.live_id(360), p_branch text default null)
+returns boolean language sql as $$
+  select public.apply_github_pull_request_event(workspace_id, p_repository,
+    coalesce(p_branch, 'wallie/improvements/' || factory_id || '/' || pg_temp.live_id(312)), p_number,
+    'https://github.com/fixture/renamed-config/pull/' || p_number, p_state, p_draft,
+    '2026-12-01 00:00:00Z'::timestamptz + make_interval(secs => p_seconds), true)
+  from live_scope;
+$$;
+create function pg_temp.observe_publication(p_state text, p_seconds integer, p_draft boolean default false)
+returns uuid language sql as $$
+  select public.begin_github_pull_request_observation(workspace_id, pg_temp.live_id(360),
+    'wallie/improvements/' || factory_id || '/' || pg_temp.live_id(312), 592, p_state, p_draft,
+    '2026-12-01 00:00:00Z'::timestamptz + make_interval(secs => p_seconds))
+  from live_scope;
+$$;
+create function pg_temp.finish_publication_observation(p_token uuid, p_state text, p_seconds integer,
+  p_draft boolean default false) returns boolean language sql as $$
+  select public.finish_github_pull_request_observation(workspace_id, pg_temp.live_id(360),
+    'wallie/improvements/' || factory_id || '/' || pg_temp.live_id(312), 592,
+    'https://github.com/fixture/renamed-config/pull/592', p_state, p_draft,
+    '2026-12-01 00:00:00Z'::timestamptz + make_interval(secs => p_seconds), p_token)
+  from live_scope;
+$$;
+create function pg_temp.publication_pull_state() returns text language sql as $$
+  select pg_temp.read_publication()#>>'{pullRequest,state}';
+$$;
+
+select is(pg_temp.read_publication()#>'{pullRequest,updatedAt}', 'null'::jsonb,
+  'a recorded pull request says that no GitHub report has reached it since');
+select ok(not pg_temp.deliver_publication_event('merged', 1, p_number => 593)
+  and not pg_temp.deliver_publication_event('merged', 1, p_repository => pg_temp.live_id(42))
+  and not pg_temp.deliver_publication_event('merged', 1, p_branch => 'wallie/improvements/another'),
+  'a report about another pull request, repository or branch matches no publication');
+select is(pg_temp.publication_pull_state(), 'open', 'an unmatched report leaves the publication alone');
+select ok(pg_temp.deliver_publication_event('open', 1, p_draft => true), 'a draft conversion matches the publication');
+select is(pg_temp.publication_pull_state(), 'draft', 'converting the pull request to a draft is recorded');
+select ok(pg_temp.deliver_publication_event('closed', 5), 'closing the pull request matches the publication');
+select is(pg_temp.publication_pull_state(), 'closed', 'closing the pull request without merging is recorded');
+select ok(pg_temp.deliver_publication_event('open', 3), 'a late older report still belongs to the publication');
+select is(pg_temp.publication_pull_state(), 'closed', 'an older report that arrives late changes nothing');
+
+create temp table publication_observations(name text primary key, token uuid);
+select ok(pg_temp.deliver_publication_event('open', 5), 'a reopen in the same second belongs to the publication');
+select is(pg_temp.publication_pull_state(), 'closed', 'a reopen in the same second cannot order itself by arrival');
+insert into publication_observations values ('first', pg_temp.observe_publication('open', 5));
+insert into publication_observations values ('latest', pg_temp.observe_publication('closed', 5));
+select is((select count(token) from publication_observations), 2::bigint, 'each conflicting report reserves a read of GitHub');
+select is(pg_temp.read_publication()#>'{pullRequest,updatedAt}', 'null'::jsonb,
+  'a state that still waits for its read of GitHub shows no settled time, so the next reader asks again');
+select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'first'), 'closed', 5),
+  'an overtaken read cannot settle the state');
+select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'open', 4),
+  'a read older than the recorded report cannot settle the state');
+select ok(pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'open', 5, true),
+  'the latest read settles reports from the same second');
+select is(pg_temp.publication_pull_state(), 'draft', 'the settled state is the one GitHub returned');
+select isnt(pg_temp.read_publication()#>'{pullRequest,updatedAt}', 'null'::jsonb, 'a settled state shows its time again');
+select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'closed', 6),
+  'a used read cannot write again');
+select is(pg_temp.observe_publication('open', 5, true), null::uuid, 'an agreeing report needs no read');
+update publication_observations set token = pg_temp.observe_publication('open', 5) where name = 'latest';
+select ok((select token is not null from publication_observations where name = 'latest'),
+  'marking the draft ready in the same second reserves a read');
+select ok(pg_temp.deliver_publication_event('open', 6), 'a newer report is accepted during a read');
+select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'closed', 6),
+  'a newer report cancels a read that is still running');
+select is(pg_temp.publication_pull_state(), 'open', 'the newer report stands');
+
+select ok(pg_temp.deliver_publication_event('merged', 6), 'merging the pull request matches the publication');
+select is(pg_temp.publication_pull_state(), 'merged', 'a merge is recorded even in the second of the previous report');
+select ok(pg_temp.deliver_publication_event('open', 60), 'a report after the merge belongs to the publication');
+select is(pg_temp.observe_publication('closed', 6), null::uuid, 'a merged pull request needs no read');
+select is(pg_temp.publication_pull_state(), 'merged', 'no later report undoes a merge');
+select ok(pg_temp.read_publication() #- '{pullRequest,state}' #- '{pullRequest,updatedAt}'
+    = receipt #- '{pullRequest,state}' #- '{pullRequest,updatedAt}'
+  and (pg_temp.read_publication()#>>'{pullRequest,updatedAt}')::timestamptz = '2026-12-01 00:00:06Z',
+  'reports change only the state and its time, never the recorded identity') from published_receipt;
+
+select throws_ok(format('update internal.factory_improvement_publications set %s where id = %L', change, receipt->>'id'),
+  '23514', 'Factory improvement publication history is immutable.', 'a published receipt refuses: ' || change)
+from published_receipt cross join (values
+  ('pull_number = 593'), ('pull_url = pull_url || ''1'''),
+  ('head_commit_sha = repeat(''e'',40), head_tree_sha = repeat(''f'',40)'),
+  ('target = target || ''{"baseBranch":"main"}'''),
+  ('creation_armed = false, creation_claim_id = null'),
+  ('claim_id = gen_random_uuid(), lease_until = now()'),
+  ('pull_state = ''closed'', pull_updated_at = pull_updated_at + interval ''1 day'''),
+  ('pull_updated_at = pull_updated_at - interval ''1 second'''),
+  ('pull_updated_at = null')) changes(change);
+
 select * from finish();
 rollback;
