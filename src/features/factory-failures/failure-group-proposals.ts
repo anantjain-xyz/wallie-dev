@@ -10,17 +10,16 @@ import { pendingProposalsByCohort } from "./failure-group-insights";
 type Client = Pick<SupabaseClient<Database>, "rpc">;
 
 /**
- * Improvement proposals not yet reviewed, optionally for one group. Null when
+ * Improvement proposals not yet reviewed. Null when
  * they span more than one page or improvements are unavailable to the viewer.
  */
 export async function loadPendingProposals(
   client: Client,
   scope: { workspaceId: string; factoryId: string },
-  cohortId?: string,
 ) {
   try {
     return pendingProposalsByCohort(
-      await listImprovementProposals(client, scope, { cohortId, reviewState: "open" }),
+      await listImprovementProposals(client, scope, { reviewState: "open" }),
     );
   } catch (error) {
     if (!(error && typeof error === "object" && "code" in error && error.code === "P0002"))
