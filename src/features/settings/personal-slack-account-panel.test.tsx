@@ -17,6 +17,8 @@ const linkId = "67700000-0000-4000-8000-000000000004";
 const slackEndpoint = (factoryId: string) =>
   `/api/workspaces/${workspaceId}/factories/${factoryId}/connectors/slack`;
 
+const ownLinksEndpoint = `/api/workspaces/${workspaceId}/slack-links`;
+
 const north = {
   id: "67700000-0000-4000-8000-000000000010",
   teamId: "T12345",
@@ -35,7 +37,16 @@ const south = {
   generation: 5,
 };
 
-const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+const ownLink = {
+  id: linkId,
+  userId: "U12345",
+  installationId: north.id,
+  teamId: north.teamId,
+  teamName: north.teamName,
+};
+
+type Respond = (url: string, init?: RequestInit) => Promise<Response>;
+const request = vi.fn<Respond>();
 
 beforeEach(() => {
   request.mockReset();
@@ -47,10 +58,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function postedCommands() {
+function sentCommands() {
   return request.mock.calls.flatMap(([url, init]) =>
-    init?.method === "POST" ? [{ url, body: JSON.parse(String(init.body)) }] : [],
+    init?.method ? [{ method: init.method, url, body: JSON.parse(String(init.body)) }] : [],
   );
+}
+
+/** Answers the member's own links; every other request goes to `handle`. */
+function respond(links: () => unknown[], handle: Respond) {
+  request.mockImplementation(async (url, init) => {
+    if (url !== ownLinksEndpoint) return handle(url, init);
+    return Response.json({ links: links() });
+  });
 }
 
 function setupResponse(installations: unknown[], configured = true) {
@@ -58,14 +77,17 @@ function setupResponse(installations: unknown[], configured = true) {
 }
 
 it("lists each Slack workspace once across factories and links through the factory that sees it", async () => {
-  request.mockImplementation(async (url, init) => {
-    if (init?.method === "POST")
-      return Response.json({ error: "Slack authorization expired." }, { status: 409 });
-    if (url === slackEndpoint(productFactory)) return setupResponse([north]);
-    if (url === slackEndpoint(supportFactory))
-      return setupResponse([south, { ...north, linkedActor: { id: linkId, userId: "U12345" } }]);
-    return Response.json({}, { status: 404 });
-  });
+  respond(
+    () => [ownLink],
+    async (url, init) => {
+      if (init?.method === "POST")
+        return Response.json({ error: "Slack authorization expired." }, { status: 409 });
+      if (url === slackEndpoint(productFactory)) return setupResponse([north]);
+      if (url === slackEndpoint(supportFactory))
+        return setupResponse([south, { ...north, linkedActor: { id: linkId, userId: "U12345" } }]);
+      return Response.json({}, { status: 404 });
+    },
+  );
   const user = userEvent.setup();
   render(
     <PersonalSlackAccountPanel
@@ -88,8 +110,9 @@ it("lists each Slack workspace once across factories and links through the facto
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Couldn’t start Slack authorization. Try again.",
   );
-  expect(postedCommands()).toEqual([
+  expect(sentCommands()).toEqual([
     {
+      method: "POST",
       url: slackEndpoint(supportFactory),
       body: { action: "link", installationId: south.id, expectedGeneration: 5 },
     },
@@ -99,10 +122,11 @@ it("lists each Slack workspace once across factories and links through the facto
 it("confirms before unlinking and reloads the list", async () => {
   let linked = true;
   request.mockImplementation(async (url, init) => {
-    if (init?.method === "POST") {
+    if (init?.method === "DELETE") {
       linked = false;
       return Response.json({ revoked: true });
     }
+    if (url === ownLinksEndpoint) return Response.json({ links: linked ? [ownLink] : [] });
     return setupResponse([
       { ...north, linkedActor: linked ? { id: linkId, userId: "U12345" } : null },
     ]);
@@ -119,23 +143,20 @@ it("confirms before unlinking and reloads the list", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Unlink my Slack account" }));
   const dialog = await screen.findByRole("alertdialog");
-  expect(postedCommands()).toEqual([]);
+  expect(sentCommands()).toEqual([]);
   await user.click(within(dialog).getByRole("button", { name: "Unlink account" }));
 
   expect(await screen.findByRole("button", { name: "Link my Slack account" })).toBeEnabled();
   expect(screen.getByText("Your Slack account was unlinked.")).toBeVisible();
-  expect(postedCommands()).toEqual([
-    {
-      url: slackEndpoint(productFactory),
-      body: { action: "revoke", installationId: north.id, linkId },
-    },
-  ]);
+  expect(sentCommands()).toEqual([{ method: "DELETE", url: ownLinksEndpoint, body: { linkId } }]);
 });
 
 it("explains when there is nothing to link and recovers from a failed load", async () => {
-  request
-    .mockResolvedValueOnce(Response.json({ error: "Unavailable" }, { status: 503 }))
-    .mockResolvedValueOnce(setupResponse([]));
+  const answers = [Response.json({ error: "Unavailable" }, { status: 503 }), setupResponse([])];
+  respond(
+    () => [],
+    async () => answers.shift()!,
+  );
   const user = userEvent.setup();
   render(
     <PersonalSlackAccountPanel
@@ -152,9 +173,47 @@ it("explains when there is nothing to link and recovers from a failed load", asy
   ).toBeVisible();
 });
 
-it("asks for factory access before any Slack request", () => {
+it("asks for factory access when the member has no factory and no link", async () => {
+  respond(
+    () => [],
+    async () => Response.json({}, { status: 404 }),
+  );
   render(<PersonalSlackAccountPanel factoryIds={[]} result={null} workspaceId={workspaceId} />);
 
-  expect(screen.getByText(/Slack accounts are linked through a factory/u)).toBeVisible();
-  expect(request).not.toHaveBeenCalled();
+  expect(await screen.findByText(/Slack accounts are linked through a factory/u)).toBeVisible();
+  expect(request.mock.calls.map(([url]) => url)).toEqual([ownLinksEndpoint]);
+});
+
+it("does not hide a failed read of the member's own links", async () => {
+  request.mockResolvedValue(Response.json({ error: "Unavailable" }, { status: 503 }));
+  render(<PersonalSlackAccountPanel factoryIds={[]} result={null} workspaceId={workspaceId} />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Slack accounts are unavailable.");
+  expect(screen.getByRole("button", { name: "Reload Slack accounts" })).toBeEnabled();
+});
+
+it("shows and unlinks a member's own Slack account when they have no factory", async () => {
+  let linked = true;
+  request.mockImplementation(async (url, init) => {
+    if (url !== ownLinksEndpoint) return Response.json({}, { status: 404 });
+    if (init?.method === "DELETE") {
+      linked = false;
+      return Response.json({ revoked: true });
+    }
+    return Response.json({ links: linked ? [ownLink] : [] });
+  });
+  const user = userEvent.setup();
+  render(<PersonalSlackAccountPanel factoryIds={[]} result={null} workspaceId={workspaceId} />, {
+    wrapper: OverlayProvider,
+  });
+
+  const item = await screen.findByRole("listitem");
+  expect(within(item).getByText("North Slack")).toBeVisible();
+  await user.click(within(item).getByRole("button", { name: "Unlink my Slack account" }));
+  const dialog = await screen.findByRole("alertdialog");
+  await user.click(within(dialog).getByRole("button", { name: "Unlink account" }));
+
+  expect(await screen.findByText("Your Slack account was unlinked.")).toBeVisible();
+  expect(await screen.findByText(/Slack accounts are linked through a factory/u)).toBeVisible();
+  expect(sentCommands()).toEqual([{ method: "DELETE", url: ownLinksEndpoint, body: { linkId } }]);
 });

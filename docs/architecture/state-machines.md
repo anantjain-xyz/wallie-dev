@@ -1487,7 +1487,7 @@ Conventions: "CAS" is a compare-and-set on the named generation or revision. `PT
 
 ### Connector actor link
 
-**State lives in** `internal.connector_actor_links.revoked_at`. **Owners**: `link_connector_actor`, `revoke_connector_actor_link`.
+**State lives in** `internal.connector_actor_links.revoked_at`. **Owners**: `link_connector_actor`, `revoke_connector_actor_link`; a member removes their own Slack link in Settings through `revoke_own_slack_link`, which calls the latter and needs no factory.
 Absent → `active` → `revoked`; a new link after revocation is a new row. **Invariants**: 1. one active human link per installation and external actor, one active service link per installation, factory and external actor, and for Slack one active external identity per member (unique partial indexes); 2. a link belongs to the current installation generation at creation (installation row lock and CAS). Linking the same owner again returns the existing row; another owner gets `PT409`. Revoking twice returns false.
 
 ### Slack OAuth flow

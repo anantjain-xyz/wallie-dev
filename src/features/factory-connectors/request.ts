@@ -12,7 +12,10 @@ export async function readConnectorResponse<S extends z.ZodType>(
   return parsed.data;
 }
 
-export function connectorCommand(body: unknown, method: "POST" | "PUT" = "POST"): RequestInit {
+export function connectorCommand(
+  body: unknown,
+  method: "DELETE" | "POST" | "PUT" = "POST",
+): RequestInit {
   return {
     body: JSON.stringify(body),
     headers: { "Content-Type": "application/json" },
