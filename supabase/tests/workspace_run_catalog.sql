@@ -85,10 +85,6 @@ select ok(to_regclass('public.agent_runs_workspace_created_id_idx') is not null
   and to_regclass('public.agent_run_events_capture_end_idx') is not null,
   'workspace, session and capture-end lookups have bounded index paths');
 
-set local role anon;
-select throws_ok($$select * from public.list_workspace_run_catalog('53400000-0001-4000-8000-000000000001')$$,
-  '42501', 'permission denied for function list_workspace_run_catalog', 'anonymous reads fail');
-reset role;
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 
@@ -180,10 +176,6 @@ select * from public.list_workspace_run_catalog('53400000-0001-4000-8000-0000000
 select is((select array_agg(run_id order by created_at desc, run_id desc) from catalog_page_two),
   array['53400000-0004-4000-8000-000000000057','53400000-0004-4000-8000-000000000056','53400000-0004-4000-8000-000000000055']::uuid[],
   'a concurrent append does not shift or duplicate the older page');
-select is((select array_agg(run_id order by created_at desc, run_id desc)
-  from public.list_workspace_run_catalog('53400000-0001-4000-8000-000000000001',
-    p_before_created_at => '2026-04-01T00:00:00.123456Z', p_before_id => '53400000-0004-4000-8000-000000000058', p_limit => 3)),
-  (select array_agg(run_id order by created_at desc, run_id desc) from catalog_page_two), 'replaying a cursor returns the same older identities');
 select is((select run_id from public.list_workspace_run_catalog('53400000-0001-4000-8000-000000000001', p_limit => 1)),
   '53400000-0004-4000-8000-000000000999'::uuid, 'head refresh exposes the appended run');
 

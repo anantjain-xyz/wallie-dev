@@ -18,12 +18,6 @@ join pg_catalog.pg_attribute attribute
   on attribute.attrelid = relation.oid and attribute.attnum > 0 and not attribute.attisdropped
 where relation.relnamespace = 'public'::regnamespace and relation.relkind in ('r', 'p', 'v', 'm');
 
--- Fix: e82faf35 (#1132)
-select is_empty($$
-  select role_name, table_name, column_name from browser_column
-  where readable and column_name ~ '(encrypted|cipher)'
-$$, 'no browser role can read a public column that holds ciphertext');
-
 -- Fix: e480c50f (#1135), e56fbc8b (#1139)
 -- A fencing id proves the holder may finish the work. An id that names a stored row is not one:
 -- foreign keys say so themselves, and the listed columns name a stored verification observation.

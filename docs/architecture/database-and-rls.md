@@ -149,12 +149,7 @@ transactional invariant. Every definer function must:
 - Have success, wrong-workspace, wrong-role, stale-state, and direct-call tests
   appropriate to its authority.
 
-`supabase/tests/definer_rpc_exposure.sql` compares the applied catalog with
-explicit lists: every `public` definer function that `authenticated` or `anon`
-can execute, every definer function executable by `PUBLIC`, and every definer
-function whose `search_path` is not empty. Adding or exposing a definer function
-means updating that list in the same change, after the function validates the
-caller as described above. `internal.can_access_factory` and
+`internal.can_access_factory` and
 `internal.can_manage_factory` require a `factories` row matching the full
 `(workspace_id, factory_id)` pair for every caller, including the service role
 and workspace owners and admins.
@@ -163,14 +158,15 @@ and workspace owners and admins.
 table, column, policy, and function in `public` and `internal`: RLS is enabled
 on every table; every `public` table has `workspace_id` or a listed exemption;
 every definer function sets `search_path = ''`; the `public` functions that
-`authenticated` can execute match a checked-in snapshot and `anon` can execute
-none; no text-like column named for ciphertext, a secret, a token, or a key is
+`authenticated` can execute match a checked-in list, which marks the invoker
+functions, and `anon` can execute none; no text-like column named for ciphertext, a secret, a token, or a key is
 readable by `authenticated` or `anon`; and every policy that applies to
 `authenticated` either denies outright or depends on a membership helper such
 as `internal.can_access_session`. Current exceptions are listed in the file with
 a reason. A new table, column, policy, or callable RPC that breaks a rule fails
 the file; fix it rather than extending a list, or add it to the list with a
-reason after review.
+reason after review. Adding or exposing a definer function means updating that list
+in the same change, after the function validates the caller as described above.
 
 `public.ensure_own_profile` stores the caller's Auth email (`auth.users.email`)
 as `profiles.primary_email` and ignores its `actor_email` argument, which stays

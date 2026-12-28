@@ -3,14 +3,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '59100000-0000-4000-8000-000000000001';
 
-select public.set_git_continuity_release(true, revision, 'Stage-aware routing inspection fixture')
-from public.get_git_continuity_release_state() where not enabled;
-
-create function pg_temp.rid(slot integer) returns uuid language sql immutable as $$
-  select ('59100000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
-$$;
+\set stage_routing_namespace 59100000
+\ir fixtures/stage_routing_session.psql
 
 -- Reference readers: the exact bodies these functions had before this change
 -- (taken from the live database). Session-scoped sessions must keep returning
@@ -466,87 +461,9 @@ $function$;
 
 -- Fixture --------------------------------------------------------------------------
 --
--- Stages A (plan, 21), B (build, 22) and C (ship, 23). Sessions are admitted on
--- a plain definition; the routed pin, the admission scopes, stage decisions,
--- overrides, runs and attempt manifests are fixture rows written as the table
--- owner, as nothing writes stage scope yet.
+-- The routed pin, the admission scopes, stage decisions, overrides, runs and
+-- attempt manifests are fixture rows written as the table owner.
 
-insert into auth.users(id, email) values (pg_temp.rid(1), 'stage-routing-inspection-owner@example.test');
-insert into public.workspaces(id, slug, name) values (pg_temp.rid(10), 'stage-routing-inspection', 'Stage routing inspection');
-insert into public.workspace_members(id, workspace_id, user_id, kind, role) values
-  (pg_temp.rid(11), pg_temp.rid(10), pg_temp.rid(1), 'human', 'owner');
-insert into public.pipelines(id, workspace_id, name, is_default) values (pg_temp.rid(20), pg_temp.rid(10), 'Pipeline', true);
-insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug, name) values
-  (pg_temp.rid(21), pg_temp.rid(20), pg_temp.rid(10), 1, 'plan', 'Plan'),
-  (pg_temp.rid(22), pg_temp.rid(20), pg_temp.rid(10), 2, 'build', 'Build'),
-  (pg_temp.rid(23), pg_temp.rid(20), pg_temp.rid(10), 3, 'ship', 'Ship');
-insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type,
-  target_name, permissions) values
-  (pg_temp.rid(30), pg_temp.rid(10), 59100001, 'https://github.com/settings/installations/59100001', 5910,
-   'Organization', 'fixture', '{"contents":"write","pull_requests":"write"}');
-insert into public.github_repositories(id, workspace_id, github_installation_id, repo_id, name, full_name, private,
-  html_url, default_branch) values
-  (pg_temp.rid(31), pg_temp.rid(10), pg_temp.rid(30), 59100011, 'stage-routing-inspection',
-   'fixture/stage-routing-inspection', true, 'https://github.com/fixture/stage-routing-inspection', 'main');
-insert into public.user_codex_credentials(user_id, credential_type, encrypted_credential) values
-  (pg_temp.rid(1), 'platform_api_key', 'stage-routing-inspection-ciphertext');
-insert into public.workspace_sandbox_settings(workspace_id, active_provider) values (pg_temp.rid(10), 'e2b')
-  on conflict (workspace_id) do update set active_provider = excluded.active_provider;
-insert into public.workspace_e2b_sandbox_connections(workspace_id, encrypted_api_key)
-  values (pg_temp.rid(10), 'stage-routing-inspection-sandbox-ciphertext');
-
-create temp table fixture_scope as
-select f.workspace_id, f.id as factory_id from public.factories f where f.workspace_id = pg_temp.rid(10) and f.is_default;
-create function pg_temp.factory() returns uuid language sql stable as $$ select factory_id from fixture_scope $$;
-create temp table fixture_agent as
-select jsonb_build_object('agentId', agent.id, 'promptRevisionId', revision.id, 'promptMd', revision.prompt_md,
-  'promptSha256', revision.prompt_sha256) as body
-from public.factory_agents agent join fixture_scope scope using (workspace_id, factory_id)
-join public.factory_agent_prompt_revisions revision on revision.agent_id = agent.id and revision.revision_number = 1
-where agent.is_default;
-
-create function pg_temp.stage(p_slot integer, p_slug text) returns jsonb language sql immutable as $$
-  select jsonb_build_object('id', pg_temp.rid(p_slot), 'slug', p_slug, 'name', initcap(p_slug), 'description', '',
-    'promptTemplateMd', initcap(p_slug) || ' {{session.title}}.', 'anyoneCanApprove', true,
-    'previousStageIds', '[]'::jsonb, 'approverMemberIds', '[]'::jsonb)
-$$;
-create function pg_temp.definition(p_extra jsonb default '{}'::jsonb) returns jsonb language sql immutable as $$
-  select jsonb_build_object(
-    'schemaVersion', 1, 'kind', 'serial', 'sandboxProvider', 'e2b',
-    'pipelineId', pg_temp.rid(20), 'repositoryId', pg_temp.rid(31),
-    'executionPolicyRevisionId', null, 'deliveryPolicyRevisionId', null,
-    'skillIds', '[]'::jsonb, 'toolIds', '[]'::jsonb, 'operatingRulesMd', '', 'operatingRuleStageIds', '[]'::jsonb,
-    'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5', 'effort', 'high',
-      'concurrencyLimit', 1, 'stallTimeoutMs', 900000, 'maxRetries', 3, 'maxTurns', 5),
-    'stages', jsonb_build_array(pg_temp.stage(21, 'plan'), pg_temp.stage(22, 'build'), pg_temp.stage(23, 'ship')))
-    || p_extra
-$$;
-create function pg_temp.digest(p_definition jsonb) returns text language sql immutable as $$
-  select encode(sha256(convert_to(p_definition::text, 'UTF8')), 'hex')
-$$;
-create function pg_temp.add_revision(p_slot integer, p_definition jsonb) returns void language sql as $$
-  insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
-    canonical_digest, created_by)
-  select pg_temp.rid(p_slot), workspace_id, factory_id, 1, p_definition::text, pg_temp.digest(p_definition), pg_temp.rid(1)
-  from fixture_scope
-$$;
-
-select pg_temp.add_revision(600, pg_temp.definition());
-insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-select workspace_id, factory_id, pg_temp.rid(600), 1, pg_temp.rid(1) from fixture_scope;
-insert into public.sandbox_capability_checks(workspace_id, github_repository_id, status, capabilities,
-  sandbox_provider, agent_provider, agent_model, sandbox_connection_revision, factory_definition_digest, checked_at)
-select c.workspace_id, pg_temp.rid(31), 'success',
-  (select jsonb_object_agg(probe, jsonb_build_object('ok', true, 'detail', null))
-    from unnest(array['git','node','packageManager','agentCli','playwrightPackage','chromium','screenshotSmoke']) probe),
-  'e2b', 'codex', 'gpt-5.5', c.connection_revision, pg_temp.digest(pg_temp.definition()), clock_timestamp()
-from public.workspace_e2b_sandbox_connections c where c.workspace_id = pg_temp.rid(10);
-
-create function pg_temp.admit(p_title text) returns uuid language sql as $$
-  select created.session_id from public.create_session_with_first_job(
-    pg_temp.rid(10), pg_temp.rid(11), p_title, 'Stage routing inspection fixture', 'codex', 'gpt-5.5',
-    session_github_repository_id => pg_temp.rid(31)) created
-$$;
 create temp table fixture_sessions(label text primary key, id uuid not null, scope text not null);
 -- Session-scoped sessions are admitted first so a canary window can hold only them.
 insert into fixture_sessions values
