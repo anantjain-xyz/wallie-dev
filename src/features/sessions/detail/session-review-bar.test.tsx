@@ -402,8 +402,10 @@ describe("SessionReviewBar", () => {
     expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
   });
 
-  it("keeps clear of the bottom safe area", () => {
+  it("keeps clear of the side and bottom safe areas", () => {
     const { container } = renderBar();
+    expect(container.innerHTML).toContain("pl-[max(0.75rem,env(safe-area-inset-left))]");
+    expect(container.innerHTML).toContain("pr-[max(0.75rem,env(safe-area-inset-right))]");
     expect(container.innerHTML).toContain("pb-[max(0.75rem,env(safe-area-inset-bottom))]");
   });
 
