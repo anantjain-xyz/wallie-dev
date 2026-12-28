@@ -24,13 +24,13 @@ insert into public.sessions(id, workspace_id, factory_id, number, title, creator
   linear_issue_id, created_at)
 select pg_temp.rw_id(100 + slot), pipeline.workspace_id, pipeline.factory_id, 100 + slot, 'Rework ' || slot, pg_temp.rw_id(11),
   pipeline.id, pg_temp.rw_id(22), 'RW-' || slot, now() - interval '10 hours'
-from generate_series(1, 6) slot cross join public.pipelines pipeline where pipeline.id = pg_temp.rw_id(20);
+from generate_series(1, 7) slot cross join public.pipelines pipeline where pipeline.id = pg_temp.rw_id(20);
 insert into public.session_selected_stages(session_id, workspace_id, stage_id)
-select pg_temp.rw_id(100 + slot), pg_temp.rw_id(4), stage from generate_series(1, 6) slot
+select pg_temp.rw_id(100 + slot), pg_temp.rw_id(4), stage from generate_series(1, 7) slot
 cross join unnest(array[pg_temp.rw_id(21), pg_temp.rw_id(22)]) stage on conflict do nothing;
 insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 select pg_temp.rw_id(200 + slot), pg_temp.rw_id(4), pg_temp.rw_id(100 + slot), pg_temp.rw_id(22), 'build', 1, to_jsonb('Artifact'::text)
-from generate_series(1, 6) slot;
+from generate_series(1, 7) slot;
 update public.sessions set phase_status = 'awaiting_review', current_artifact_id = pg_temp.rw_id(200 + number - 100),
   current_artifact_version = 1 where workspace_id = pg_temp.rw_id(4);
 
@@ -66,7 +66,7 @@ end;
 $$;
 
 select pg_temp.happen(slot, 4, 'review.ready', 'artifact', pg_temp.rw_id(200 + slot)::text, true,
-  p_mode => case when slot = 5 then 'backfill' else 'live' end) from generate_series(1, 6) slot;
+  p_mode => case when slot = 5 then 'backfill' else 'live' end) from generate_series(1, 7) slot;
 
 select is(pg_temp.move_linear_issue(1, 'Rework'), 'routed', 'a Linear Rework reruns a session that waits in review');
 select is(pg_temp.hours_in(1), '{"review": 4}', 'a Linear Rework ends the review, so the whole wait counts as review');
@@ -85,6 +85,18 @@ select is(pg_temp.hours_in(2), '{"review": 1, "blocked": 3}', 'a Linear Rework a
 select pg_temp.happen(3, 3, 'job.queued', 'job', pg_temp.rw_id(403)::text || ':1', p_job => pg_temp.rw_id(403), p_trigger => 'assignment');
 select pg_temp.happen(3, 1, 'review.approved', 'approval_receipt', pg_temp.rw_id(503)::text, true);
 select is(pg_temp.hours_in(3), '{"review": 3}', 'a decision still ends its review, whatever was queued before it');
+
+-- The same integration work does not end a review that a Linear Rework ends later.
+select pg_temp.happen(7, 3, 'job.queued', 'job', pg_temp.rw_id(407)::text || ':1', p_job => pg_temp.rw_id(407), p_trigger => 'assignment');
+set local session_replication_role = replica;
+insert into internal.factory_workflow_join_jobs(job_id, queued_run_id, root_session_id, join_id, expected_generation, workspace_id,
+  factory_id, parent_session_id, stage_id, artifact_id, artifact_version, previous_phase)
+select pg_temp.rw_id(407), pg_temp.rw_id(507), session.id, pg_temp.rw_id(607), 1, session.workspace_id, session.factory_id,
+  session.id, session.current_stage_id, session.current_artifact_id, 1, 'awaiting_review'
+from public.sessions session where session.id = pg_temp.rw_id(107);
+set local session_replication_role = origin;
+select is(pg_temp.move_linear_issue(7, 'Rework'), 'routed', 'a Linear Rework reruns a parent whose join returned to review');
+select is(pg_temp.hours_in(7), '{"review": 4}', 'a workflow join does not end the review it returns to');
 
 -- An automatic repair replaces an artifact that was held back from review.
 select pg_temp.happen(4, 1, 'job.queued', 'job', pg_temp.rw_id(404)::text || ':1', p_job => pg_temp.rw_id(404), p_trigger => 'comment_retry');

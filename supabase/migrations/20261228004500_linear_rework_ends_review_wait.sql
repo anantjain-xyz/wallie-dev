@@ -23,6 +23,8 @@ create or replace function internal.factory_flow_observed_intervals(p_session_id
     cross join lateral (
       select fact.id, fact.trigger_type from facts fact
       where fact.event_type = 'job.queued' and fact.occurred_at > ready.occurred_at
+        -- A workflow join integrates into the parent and returns to the same review.
+        and not exists (select 1 from internal.factory_workflow_join_jobs integration where integration.job_id = fact.job_id)
       order by fact.occurred_at, fact.id limit 1
     ) rerun
     where ready.event_type = 'review.ready' and ready.capture_mode = 'live'
