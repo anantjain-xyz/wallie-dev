@@ -109,7 +109,7 @@ export function InsightsKitShowcase() {
         <FilterChip count={4} href="?state=dismissed" pressed={false}>
           Dismissed
         </FilterChip>
-        <FilterButton>Clear</FilterButton>
+        <FilterButton href="?">Clear</FilterButton>
         <FilterSearch description="Searches labels" placeholder="Search…" />
       </FilterBar>
 
