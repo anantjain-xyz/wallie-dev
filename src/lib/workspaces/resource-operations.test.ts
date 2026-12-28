@@ -42,10 +42,9 @@ function client(
     }
     throw new Error(`Unexpected RPC ${name}`);
   });
-  const update = vi.fn((_patch: Record<string, unknown>) => ({
-    eq: async (_column: string, _id: string) => ({ error: null }),
-  }));
-  return { admin: { from: () => ({ update }), rpc } as never, operations, rpc, update };
+  const eq = vi.fn(async () => ({ error: null }));
+  const update = vi.fn(() => ({ eq }));
+  return { admin: { from: () => ({ update }), rpc } as never, eq, operations, rpc, update };
 }
 
 describe("workspace resource admission", () => {
@@ -113,6 +112,7 @@ describe("workspace resource admission", () => {
     );
     await createWorkspaceSessionSandbox(state.admin, { ...input, recordedRecoveryAfter });
     expect(state.update).toHaveBeenCalledOnce();
+    expect(state.eq).toHaveBeenCalledExactlyOnceWith("id", "operation-1");
   });
 
   it("rejects remote creation when deletion already fenced admission", async () => {
