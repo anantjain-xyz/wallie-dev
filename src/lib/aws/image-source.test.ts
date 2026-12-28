@@ -31,9 +31,9 @@ let archiveReviewedSource: (options: {
 }) => Promise<{ root: string }>;
 beforeAll(async () => {
   const helper = new URL("../../../scripts/lib/aws-image-source.mjs", import.meta.url).href;
-  const publisher = new URL("../../../scripts/publish-aws-image.mjs", import.meta.url).href;
+  const command = new URL("../../../scripts/lib/aws-image-command.mjs", import.meta.url).href;
   ({ archiveReviewedSource } = await import(helper));
-  ({ runCommand } = await import(publisher));
+  ({ runCommand } = await import(command));
 });
 const directories: string[] = [];
 afterEach(() => {
@@ -275,7 +275,7 @@ describe("isolated reviewed image source", () => {
     expect(existsSync(f.source)).toBe(false);
     const other = fixture();
     await expect(other.archive({ signal: AbortSignal.abort() })).rejects.toThrow(
-      "Publishing interrupted",
+      "Command interrupted",
     );
     expect(existsSync(other.source)).toBe(false);
   });

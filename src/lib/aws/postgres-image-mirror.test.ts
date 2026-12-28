@@ -48,8 +48,11 @@ let mirrorPostgresImage: (
 ) => Promise<{ receipt: Receipt; receiptPath: string }>;
 let runCommand: Runner;
 beforeAll(async () => {
-  ({ parseMirrorArgs, mirrorPostgresImage, runCommand } = await import(
+  ({ parseMirrorArgs, mirrorPostgresImage } = await import(
     new URL("../../../scripts/mirror-aws-postgres-image.mjs", import.meta.url).href
+  ));
+  ({ runCommand } = await import(
+    new URL("../../../scripts/lib/aws-image-command.mjs", import.meta.url).href
   ));
 });
 

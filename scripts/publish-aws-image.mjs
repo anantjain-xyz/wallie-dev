@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -7,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { resolveTemporaryAwsCredentials } from "./lib/aws-image-credentials.mjs";
+import { parseJson, requireThat, runCommand } from "./lib/aws-image-command.mjs";
+import { checkScannedRepository, recordCompletedScan } from "./lib/aws-image-registry.mjs";
 import { archiveReviewedSource } from "./lib/aws-image-source.mjs";
 import { withoutAwsProviderEnvironment } from "./lib/aws-image-environment.mjs";
 import { stableAwsIdentity } from "./lib/aws-image-identity.mjs";
@@ -21,7 +22,6 @@ const imageManifestTypes = [
   "application/vnd.oci.image.manifest.v1+json",
   "application/vnd.docker.distribution.manifest.v2+json",
 ];
-const severityNames = ["INFORMATIONAL", "LOW", "MEDIUM", "HIGH", "CRITICAL", "UNDEFINED"];
 const usage =
   "Usage: node scripts/publish-aws-image.mjs --component web|worker --account-id <12 digits> --region <region> --revision <full Git SHA> [--profile <temporary-login profile>] [--signing-profile-version <10 alphanumeric characters>]";
 
@@ -54,137 +54,11 @@ export function parsePublishArgs(args, env = process.env) {
   return { ...values, profile };
 }
 
-/** No shell, inherited output, or raw credential-provider errors. */
-export function runCommand(command, args, options = {}) {
-  return new Promise((done, reject) => {
-    if (options.signal?.aborted) return reject(new Error("Publishing interrupted"));
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: ["pipe", "pipe", "pipe"],
-      detached: options.processGroup === true,
-    });
-    let stdout = "";
-    let stderr = "";
-    let failure;
-    let killTimer;
-    const stop = (signal) => {
-      if (options.processGroup === true && child.pid) {
-        try {
-          process.kill(-child.pid, signal);
-        } catch (error) {
-          // Preserve the original failure when a second kill races process teardown.
-          if (error.code !== "ESRCH") failure ??= "process-group termination failed";
-        }
-      } else child.kill(signal);
-    };
-    const kill = (reason) => {
-      failure = reason;
-      stop("SIGKILL");
-      child.stdout.destroy();
-      child.stderr.destroy();
-    };
-    const timer = setTimeout(() => kill("timeout"), options.timeout ?? 120_000);
-    const abort = () => {
-      failure = "interrupted";
-      stop("SIGTERM");
-      killTimer = setTimeout(() => kill("interrupted"), 5_000);
-    };
-    options.signal?.addEventListener("abort", abort, { once: true });
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-      if (stdout.length + stderr.length > 32 * 1024 * 1024) kill("output limit");
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-      if (stdout.length + stderr.length > 32 * 1024 * 1024) kill("output limit");
-    });
-    child.on("error", (error) => {
-      failure = error.code ?? "process error";
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      clearTimeout(killTimer);
-      options.signal?.removeEventListener("abort", abort);
-      // A plugin may outlive Notation even after its stdio closes. End the entire
-      // private process group before discarding credentialed runtime files.
-      if (options.processGroup === true) stop("SIGKILL");
-      if (code === 0 && !failure) return done(stdout.trim());
-      const awsCode = stderr.match(/\(([\w.-]+)\) when calling/)?.[1];
-      reject(
-        Object.assign(
-          new Error(`${command} ${args[0]} failed (${awsCode ?? failure ?? `exit ${code}`})`),
-          { awsCode },
-        ),
-      );
-    });
-    child.stdin.on("error", () => {});
-    child.stdin.end(options.input);
-  });
-}
-
-const requireThat = (condition, message) => {
-  if (!condition) throw new Error(message);
-};
-const json = (text) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error("Command returned invalid JSON");
-  }
-};
-
 export function formatPublishResult(receipt) {
   if (receipt.signed === true && receipt.signing?.status === "verified")
     return "Signature verified; not deployable.";
   if (receipt.signed === false && !receipt.signing) return "Unsigned; not deployable.";
   return "Signature status unconfirmed; not deployable.";
-}
-
-function recordCompletedScan(
-  result,
-  { account, repository, digest, uploadStartedAt, observedAt },
-  receipt,
-) {
-  requireThat(
-    result.registryId === account &&
-      result.repositoryName === repository &&
-      result.imageId?.imageDigest === digest,
-    "Scan response does not identify the pushed digest",
-  );
-  const status = result.imageScanStatus?.status;
-  requireThat(status === "COMPLETE", `ECR scan is not complete (${status ?? "missing status"})`);
-  const counts = result.imageScanFindings?.findingSeverityCounts;
-  const completedAt = result.imageScanFindings?.imageScanCompletedAt;
-  const completedMs =
-    typeof completedAt === "number"
-      ? completedAt * 1000
-      : typeof completedAt === "string" &&
-          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(completedAt)
-        ? Date.parse(completedAt)
-        : NaN;
-  requireThat(
-    counts &&
-      typeof counts === "object" &&
-      !Array.isArray(counts) &&
-      Object.entries(counts).every(
-        ([name, count]) =>
-          severityNames.includes(name) && Number.isSafeInteger(count) && count >= 0,
-      ) &&
-      Number.isFinite(completedMs) &&
-      completedMs > 0,
-    "ECR scan findings are missing or invalid",
-  );
-  receipt.scan = {
-    status,
-    completedAt,
-    fresh: completedMs > uploadStartedAt && completedMs <= observedAt,
-    counts: Object.fromEntries(severityNames.map((name) => [name, counts[name] ?? 0])),
-  };
-  requireThat(
-    completedMs <= observedAt,
-    "ECR scan timestamp is in the future; check the host clock",
-  );
 }
 
 export async function publishImage(options, dependencies = {}) {
@@ -262,7 +136,7 @@ export async function publishImage(options, dependencies = {}) {
         ],
         { ...common, env: snapshot.env, timeout: awsCallTimeout },
       );
-      return raw ? output : json(output);
+      return raw ? output : parseJson(output);
     };
     const refreshCredentials = async () => {
       const candidate = await resolveCredentials();
@@ -292,54 +166,8 @@ export async function publishImage(options, dependencies = {}) {
       }
     };
     await refreshCredentials();
-    const checkRepository = async () => {
-      const repositories = await aws("ecr", "describe-repositories", [
-        "--registry-id",
-        account,
-        "--repository-names",
-        repository,
-      ]);
-      const repo = repositories.repositories?.[0];
-      requireThat(
-        repositories.repositories?.length === 1 &&
-          repo.repositoryArn === repositoryArn &&
-          repo.repositoryUri === repositoryUrl &&
-          repo.repositoryName === repository &&
-          repo.registryId === account &&
-          repo.imageTagMutability === "IMMUTABLE" &&
-          (repo.imageTagMutabilityExclusionFilters ?? []).length === 0 &&
-          repo.encryptionConfiguration?.encryptionType === "AES256" &&
-          repo.imageScanningConfiguration?.scanOnPush === true,
-        "Repository identity or reviewed settings do not match",
-      );
-      const tags = await aws("ecr", "list-tags-for-resource", ["--resource-arn", repositoryArn]);
-      requireThat(
-        tags.tags?.some(
-          (item) => item.Key === "WallieStack" && item.Value === "wallie-staging-registry",
-        ),
-        "Repository ownership marker does not match",
-      );
-      const scanning = await aws("ecr", "get-registry-scanning-configuration");
-      requireThat(
-        scanning.registryId === account && scanning.scanningConfiguration?.scanType === "BASIC",
-        "This publisher requires BASIC ECR scanning in the expected account",
-      );
-      const effective = await aws("ecr", "batch-get-repository-scanning-configuration", [
-        "--repository-names",
-        repository,
-      ]);
-      const coverage = effective.scanningConfigurations?.[0];
-      requireThat(
-        Array.isArray(effective.failures) &&
-          effective.failures.length === 0 &&
-          effective.scanningConfigurations?.length === 1 &&
-          coverage.repositoryArn === repositoryArn &&
-          coverage.repositoryName === repository &&
-          coverage.scanOnPush === true &&
-          coverage.scanFrequency === "SCAN_ON_PUSH",
-        "Effective repository scanning must be BASIC scan-on-push",
-      );
-    };
+    const checkRepository = () =>
+      checkScannedRepository(aws, { account, repository, repositoryArn, repositoryUrl });
     await checkRepository();
     const signingVersion = options["signing-profile-version"];
     const signing =
@@ -442,8 +270,8 @@ export async function publishImage(options, dependencies = {}) {
       ],
       { timeout: 45 * 60_000 },
     );
-    const metadata = json(readFileSync(metadataFile, "utf8"));
-    const inspection = json(await docker(["image", "inspect", localTag]));
+    const metadata = parseJson(readFileSync(metadataFile, "utf8"));
+    const inspection = parseJson(await docker(["image", "inspect", localTag]));
     const image = inspection[0];
     const imageId = image?.Id;
     const configDigest = metadata["containerimage.config.digest"];
@@ -523,7 +351,7 @@ export async function publishImage(options, dependencies = {}) {
         digestPattern.test(pushed.imageId?.imageDigest ?? ""),
       "Cannot identify the pushed image manifest",
     );
-    const manifest = json(pushed.imageManifest);
+    const manifest = parseJson(pushed.imageManifest);
     receipt.digest = pushed.imageId.imageDigest;
     requireThat(
       manifest.config?.digest === configDigest &&
@@ -534,18 +362,26 @@ export async function publishImage(options, dependencies = {}) {
           receipt.digest,
       "Pushed manifest does not match the tested image",
     );
+    const readScan = () =>
+      aws("ecr", "describe-image-scan-findings", [
+        "--registry-id",
+        account,
+        "--repository-name",
+        repository,
+        "--image-id",
+        `imageDigest=${receipt.digest}`,
+      ]);
+    const recordScan = (result) =>
+      recordCompletedScan(
+        result,
+        { account, repository, digest: receipt.digest, uploadStartedAt, observedAt: now() },
+        receipt,
+      );
     const deadline = now() + 10 * 60_000;
     while (now() < deadline) {
       let result;
       try {
-        result = await aws("ecr", "describe-image-scan-findings", [
-          "--registry-id",
-          account,
-          "--repository-name",
-          repository,
-          "--image-id",
-          `imageDigest=${receipt.digest}`,
-        ]);
+        result = await readScan();
       } catch (error) {
         if (error.awsCode !== "ScanNotFoundException") throw error;
         await wait(10_000, undefined, { signal: dependencies.signal });
@@ -563,17 +399,7 @@ export async function publishImage(options, dependencies = {}) {
         await wait(10_000, undefined, { signal: dependencies.signal });
         continue;
       }
-      recordCompletedScan(
-        result,
-        {
-          account,
-          repository,
-          digest: receipt.digest,
-          uploadStartedAt,
-          observedAt: now(),
-        },
-        receipt,
-      );
+      recordScan(result);
       // ECR can return the previous completed scan for a deterministic rebuild.
       // Never round the upload marker down or allow clock-skew tolerance here.
       if (!receipt.scan.fresh) {
@@ -590,25 +416,7 @@ export async function publishImage(options, dependencies = {}) {
         await checkRepository();
         // Do not retain an earlier passing receipt if the current scan read fails.
         receipt.scan = { status: "unverified" };
-        const currentScan = await aws("ecr", "describe-image-scan-findings", [
-          "--registry-id",
-          account,
-          "--repository-name",
-          repository,
-          "--image-id",
-          `imageDigest=${receipt.digest}`,
-        ]);
-        recordCompletedScan(
-          currentScan,
-          {
-            account,
-            repository,
-            digest: receipt.digest,
-            uploadStartedAt,
-            observedAt: now(),
-          },
-          receipt,
-        );
+        recordScan(await readScan());
         requireThat(
           receipt.scan.fresh && !receipt.scan.counts.HIGH && !receipt.scan.counts.CRITICAL,
           "Latest ECR scan no longer qualifies this digest for signing",
