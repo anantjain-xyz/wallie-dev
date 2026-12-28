@@ -63,6 +63,8 @@ from (
   select 'agent_model', to_jsonb(overlay(pg_temp.part('left' || n) || '#' || pg_temp.part('right' || n)
     placing (array['A', ' ', '$', E'\n', '"'])[1 + n % 5] from 1 + length(pg_temp.part('left' || n)) for 1)), false
   from generate_series(1, 60) n
+  union all
+  select 'agent_model', to_jsonb('~' || pg_temp.part('model' || n)), false from generate_series(1, 20) n
 ) shape
 where pg_temp.stores(shape.setting, shape.stored) is distinct from shape.allowed;
 select is_empty($$select * from violation where rule = 'value'$$,
@@ -92,10 +94,10 @@ select is_empty($$select * from violation where rule = 'model'$$,
 insert into violation
 select 'malformed', broken, 'accepted' from slashed, lateral unnest(array['~' || replace(model, '~', ''),
   provider || '/~~' || split_part(model, '/', 2), model || '/~a', model || '/', '/' || model, provider || '/~',
-  model || '//a', upper('x') || model]) broken
+  model || '//a', upper('x') || model, model || 'X', provider || '/X' || split_part(model, '/', 2)]) broken
 where internal.open_code_model_provider(broken) is not null or pg_temp.stores('agent_model', to_jsonb(broken));
 select is_empty($$select * from violation where rule = 'malformed'$$,
-  'a slashed model id with a misplaced or repeated alias marker or an empty segment has no provider and is not stored');
+  'a slashed model id with a misplaced or repeated alias marker an uppercase letter or an empty segment has no provider and is not stored');
 
 select * from finish();
 rollback;
