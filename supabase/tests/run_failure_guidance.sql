@@ -9,28 +9,50 @@ select ok(not has_function_privilege('anon','internal.terminal_run_failure(text)
   'anonymous users cannot invoke terminal classification');
 
 -- Exercise the persisted format with actual worker/configuration error text.
+-- src/worker/run-failure-classification.test.ts reads these rows and
+-- checks that agent exits, Pi and deadlines still raise the sentences listed here.
 select is(internal.terminal_run_failure(failure)->>'code',code,'classifies '||label)
 from (values
   ('Codex is not connected for user fixture. Ask the session owner to connect a Codex credential in their profile.','credentials','missing agent credentials'),
   ('The Cursor connection expired. Reconnect Cursor in Settings.','credentials','expired credentials'),
   ('Session has no active human owner in this workspace connected to Cursor.','credentials','missing credential owner'),
   ('OpenCode provider "opencode-go" is not connected for user fixture.','credentials','provider credentials'),
+  ('The saved ChatGPT Codex sign-in is no longer valid. Reconnect Codex in Settings.','credentials','rejected ChatGPT sign-in'),
+  ('PiRunner requires an API key for provider "openrouter". Add it in Settings before running this model.','credentials','missing Pi provider key'),
   ('Connect Vercel before starting Wallie runs.','sandbox_configuration','sandbox configuration'),
   ('No GitHub installation or repository found for workspace. Connect a GitHub repository in workspace settings.','repository_configuration','repository configuration'),
   ('Workspace max_turns must be a positive integer between 1 and 100.','agent_configuration','agent configuration'),
   ('OpenCode does not recognize model "openrouter/deepseek/deepseek-flash-latest". Did you mean "openrouter/~deepseek/deepseek-flash-latest"?','agent_configuration','unknown agent model'),
   ('Unexpected server error. Check server logs for details.','unknown','opaque provider error'),
   ('codex CLI exited with code 7: api_key=private-value','agent_exit','agent exit'),
+  ('claude CLI exited with code 7: api_key=private-value','agent_exit','Claude Code exit'),
+  ('Cursor CLI exited with code 7: api_key=private-value','agent_exit','Cursor exit'),
+  ('opencode CLI exited with code 7: api_key=private-value','agent_exit','OpenCode exit'),
+  ('pi CLI exited with code 7: api_key=private-value','agent_exit','Pi exit'),
   ('Agent ended without a successful completion event.','agent_incomplete','incomplete result'),
+  ('Pi ended without a response.','agent_incomplete','Pi without a response'),
+  ('Pi aborted the run.','agent_incomplete','aborted Pi run'),
+  ('Pi stopped at the model''s output token limit.','agent_incomplete','Pi output limit'),
+  ('Pi response ended with stop reason "toolUse".','agent_incomplete','unfinished Pi response'),
   ('Worker attempt exceeded its 1800000ms deadline.','timeout','worker timeout'),
   ('Worker attempt deadline expired before dispatch.','timeout','dispatch timeout'),
   ('Stalled: no activity for 240s','timeout','stalled execution'),
+  ('The workflow join attempt exceeded its deadline.','timeout','workflow join deadline'),
+  ('Cloudflare execution interrupted or reached its deadline.','timeout','Cloudflare interruption'),
+  ('Wallie attempt exceeded its deadline.','timeout','attempt deadline seen by the stage runner'),
+  ('Agent exceeded its handoff deadline; time was reserved for Wallie.','timeout','agent time limit'),
+  ('Validation ran out of time: a check in the frozen plan could not finish before the finalization reserve.','timeout','no time left for a validation check'),
+  ('Wallie validation exceeded its deadline.','timeout','validation deadline'),
+  ('Wallie validation exceeded its deadline. Diagnostic: stage=commands failure=command_timeout path=commands.0.timeoutSeconds.','timeout','validation command time limit'),
+  ('Wallie finalization exceeded the attempt deadline.','timeout','finalization deadline'),
   ('Session elapsed execution budget exhausted.','budget','elapsed budget'),
   ('Session execution budget exhausted: total tokens.','budget','token budget'),
   ('Checkpoint publication ref changed.','publication','publication'),
   ('Source checkpoint could not be recorded. No artifact was published.','publication','source preservation'),
   ('Source checkpoint could not be recorded. No artifact was published. The sandbox is retained until its provider expiry for recovery. Diagnostic: stage=capture failure=script step=index-refresh exit=128.','publication','source preservation with diagnostic'),
   ('Source checkpoint could not be recorded. The branch adds or edits a file at a path Wallie reserves: anything under a .claude/, .codex/ or .cursor/ directory.','publication','reserved path in the branch'),
+  ('A required validation check or report did not pass.','unknown','failed validation is not a timeout'),
+  ('The tests say: pi CLI exited with code 7','unknown','quoted exit text'),
   ('Tests failed; api_key=private-value','unknown','unclassified payload without inferred test cause'),
   (null,'unknown','missing payload')
 ) as cases(failure,code,label);
@@ -65,7 +87,9 @@ create temp table failures as select fixtures.*,failure,code from (values
   (3,'Worker attempt exceeded its 1800000ms deadline.','timeout'),
   (4,'Session execution budget exhausted: total tokens.','budget'),
   (5,'Checkpoint publication ref changed.','publication'),
-  (6,'Unclassified failure api_key=private-value','unknown')
+  (6,'Unclassified failure api_key=private-value','unknown'),
+  (12,'pi CLI exited with code 1: (no stderr)','agent_exit'),
+  (13,'Cloudflare execution interrupted or reached its deadline.','timeout')
 ) as cases(fixture,failure,code) cross join lateral pg_temp.failure_fixture(fixture) fixtures;
 
 insert into public.agent_run_events(agent_run_id,workspace_id,attempt_count,sequence,kind,payload)
