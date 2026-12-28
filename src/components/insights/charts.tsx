@@ -346,8 +346,8 @@ export function ColumnChart(props: ColumnChartProps) {
                 stackedTop = top;
                 const y1 = y(top);
                 const gap = bottom > 0 ? 2 : 0;
-                const barHeight = Math.max(0, y(bottom) - y1 - gap);
-                if (barHeight <= 0) return null;
+                // A small segment stays visible beside a tall one.
+                const barHeight = Math.max(1, y(bottom) - y1 - gap);
                 const radius = slot === topSlot ? Math.min(3, barHeight / 2) : 0;
                 return (
                   <g key={slot}>
