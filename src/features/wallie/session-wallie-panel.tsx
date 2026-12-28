@@ -286,10 +286,11 @@ function SessionWalliePanelContent({
         ? "A run is already queued or running. Wait for it to finish before retrying."
         : null);
   // Each run card shows this beside a failed or stopped attempt that offers no retry. It is never
-  // a page-level notice: an active or completed attempt has no retry to explain. Archived
-  // sessions say so once, above the runs.
+  // a page-level notice: an active or completed attempt has no retry to explain. Sessions
+  // archived before they finished say so once, above the runs.
+  const isArchived = sessionRunBlock?.code === "session_archived";
   const retryUnavailableNote =
-    session.archivedAt || !retryUnavailableReason
+    isArchived || !retryUnavailableReason
       ? null
       : sessionRunBlock?.code === "session_not_runnable"
         ? `${retryUnavailableReason} Historical attempts are read-only.`
@@ -713,7 +714,6 @@ function SessionWalliePanelContent({
   );
 
   const blockingReasons = blockingReasonsFor("start");
-  const isArchived = Boolean(session.archivedAt);
   const historicalRuns = useMemo(
     () => displayRuns.filter((run) => run.id !== summaryRunId),
     [displayRuns, summaryRunId],

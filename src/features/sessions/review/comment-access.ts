@@ -12,8 +12,9 @@ export function sessionReviewReadOnlyReason({
   archivedAt: string | null | undefined;
   phaseStatus: string;
 }): ReviewSessionReadOnlyReason | null {
-  if (archivedAt) return "archived";
-  return phaseStatus === "approved" ? "approved" : null;
+  // Final approval also sets archivedAt, so check for completion first.
+  if (phaseStatus === "approved") return "approved";
+  return archivedAt ? "archived" : null;
 }
 
 export function reviewReadOnlyMessage(reason: ReviewReadOnlyReason): string {

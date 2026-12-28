@@ -132,9 +132,10 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     // An archived session is frozen: approving/rejecting must not advance or
-    // re-run it. Block before any RPC mutation.
+    // re-run it. Block before any RPC mutation. Final approval also archives, so
+    // the phase check below answers for a completed session.
     const immutableSubmission = body.action === "reject" && body.feedbackSubmission;
-    if (sessionRow.archived_at && !immutableSubmission) {
+    if (sessionRow.archived_at && sessionRow.phase_status !== "approved" && !immutableSubmission) {
       return errorResponse("archived", "Session is archived.", 409);
     }
 
