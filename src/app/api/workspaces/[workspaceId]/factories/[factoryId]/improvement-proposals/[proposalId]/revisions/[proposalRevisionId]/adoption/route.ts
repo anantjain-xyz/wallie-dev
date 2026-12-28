@@ -6,7 +6,7 @@ import {
   readFactoryImprovementAdoption,
 } from "@/lib/factory-proposals/adoption-server";
 import { readFactoryImprovementPublication } from "@/lib/factory-proposals/publication-server";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -61,16 +61,17 @@ async function handleRequest(
       `${context.workspaceId}:${actorUserId}`,
     );
     if (limit.response) return limit.response;
-    const raw = await readBoundedJsonBody(request, maxRequestBytes);
-    if (!raw.ok) {
-      if (raw.code === "unsupported_media_type")
-        return privateError("Send a JSON adoption command.", 415);
-      if (raw.code === "request_too_large")
-        return privateError("The adoption command is too large.", 413);
-      return privateError("Send a valid adoption command.", 400);
-    }
-    const command = factoryImprovementAdoptionCommandSchema.safeParse(raw.body);
-    if (!command.success) return privateError("Send a valid adoption command.", 400);
+    const command = await readPrivateCommand(
+      request,
+      factoryImprovementAdoptionCommandSchema,
+      maxRequestBytes,
+      {
+        tooLarge: "The adoption command is too large.",
+        notJson: "Send a JSON adoption command.",
+        invalid: "Send a valid adoption command.",
+      },
+    );
+    if (!command.ok) return command.response;
 
     const result = await adoptFactoryImprovement(
       { ...scope, client: createSupabaseAdminClient() },

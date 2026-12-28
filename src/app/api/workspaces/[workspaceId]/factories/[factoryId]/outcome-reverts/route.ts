@@ -7,7 +7,7 @@ import {
   factoryRevertRequestSchema,
   factoryRevertTargetSchema,
 } from "@/lib/factory-outcomes/revert-contracts";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
@@ -38,15 +38,12 @@ export async function POST(request: Request, { params }: Context) {
   if (!context.ok) return context.response;
   if (new URL(request.url).search) return privateError("Unexpected revert evidence query.", 400);
 
-  const raw = await readBoundedJsonBody(request, 4096);
-  if (!raw.ok) {
-    if (raw.code === "request_too_large") return privateError("The request is too large.", 413);
-    if (raw.code === "unsupported_media_type")
-      return privateError("Send the request as application/json.", 415);
-    return privateError("Invalid revert evidence command.", 400);
-  }
-  const command = factoryRevertRequestSchema.safeParse(raw.body);
-  if (!command.success) return privateError("Invalid revert evidence command.", 400);
+  const command = await readPrivateCommand(request, factoryRevertRequestSchema, 4096, {
+    tooLarge: "The request is too large.",
+    notJson: "Send the request as application/json.",
+    invalid: "Invalid revert evidence command.",
+  });
+  if (!command.ok) return command.response;
 
   const admin = createSupabaseAdminClient();
   const scope = {

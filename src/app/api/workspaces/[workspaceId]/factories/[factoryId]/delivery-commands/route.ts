@@ -6,7 +6,7 @@ import {
 } from "@/lib/factory-delivery-commands/contracts";
 import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -70,16 +70,12 @@ export async function POST(request: Request, { params }: Context) {
   if (!context.ok) return context.response;
   if (new URL(request.url).search) return privateError("Unexpected delivery command query.", 400);
 
-  const raw = await readBoundedJsonBody(request, 24_576);
-  if (!raw.ok) {
-    if (raw.code === "request_too_large")
-      return privateError("The JSON request exceeds the supported size.", 413);
-    if (raw.code === "unsupported_media_type")
-      return privateError("Send the request as application/json.", 415);
-    return privateError("Invalid delivery command.", 400);
-  }
-  const command = factoryDeliveryCommandRequestSchema.safeParse(raw.body);
-  if (!command.success) return privateError("Invalid delivery command.", 400);
+  const command = await readPrivateCommand(request, factoryDeliveryCommandRequestSchema, 24_576, {
+    tooLarge: "The JSON request exceeds the supported size.",
+    notJson: "Send the request as application/json.",
+    invalid: "Invalid delivery command.",
+  });
+  if (!command.ok) return command.response;
 
   const admin = createSupabaseAdminClient();
   const input = command.data;

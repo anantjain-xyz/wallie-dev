@@ -5,7 +5,7 @@ import {
   projectionHealthSchema,
 } from "@/features/factory-overview/projection-health-contracts";
 import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 import { privateError, privateJson } from "@/lib/http/private-json";
 
 const commandSchema = z.strictObject({ action: projectionActionSchema });
@@ -20,15 +20,12 @@ export async function POST(
 ) {
   if (new URL(request.url).search)
     return privateError("Unexpected query on a data update request.", 400);
-  const raw = await readBoundedJsonBody(request, 1024);
-  if (!raw.ok) {
-    if (raw.code === "request_too_large") return privateError("The request is too large.", 413);
-    if (raw.code === "unsupported_media_type")
-      return privateError("Send the request as application/json.", 415);
-    return privateError("Invalid data update request.", 400);
-  }
-  const command = commandSchema.safeParse(raw.body);
-  if (!command.success) return privateError("Invalid data update request.", 400);
+  const command = await readPrivateCommand(request, commandSchema, 1024, {
+    tooLarge: "The request is too large.",
+    notJson: "Send the request as application/json.",
+    invalid: "Invalid data update request.",
+  });
+  if (!command.ok) return command.response;
 
   const scope = await resolveFactoryRouteContext(params);
   if (!scope.ok) return scope.response;

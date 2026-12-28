@@ -4,7 +4,7 @@ import { factoryErrorStatus } from "@/lib/factories/scope";
 import { isSameOriginFactoryOAuthPost } from "@/lib/factory-oauth/browser-auth";
 import { improvementPublicationTargetCommandSchema } from "@/lib/factory-proposals/publication-contracts";
 import { setFactoryImprovementPublicationTarget } from "@/lib/factory-proposals/publication-server";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -27,16 +27,17 @@ export async function POST(request: Request, { params }: Context) {
     );
     if (limit.response) return limit.response;
 
-    const raw = await readBoundedJsonBody(request, maxRequestBytes);
-    if (!raw.ok && raw.code === "request_too_large") {
-      return privateError("The publication target request is too large.", 413);
-    }
-    if (!raw.ok && raw.code === "unsupported_media_type") {
-      return privateError("Send the publication target as JSON.", 415);
-    }
-    const command = improvementPublicationTargetCommandSchema.safeParse(raw.ok ? raw.body : null);
-    if (!command.success)
-      return privateError("Provide the definition repository and base branch.", 400);
+    const command = await readPrivateCommand(
+      request,
+      improvementPublicationTargetCommandSchema,
+      maxRequestBytes,
+      {
+        tooLarge: "The publication target request is too large.",
+        notJson: "Send the publication target as JSON.",
+        invalid: "Provide the definition repository and base branch.",
+      },
+    );
+    if (!command.ok) return command.response;
 
     const target = await setFactoryImprovementPublicationTarget(
       {

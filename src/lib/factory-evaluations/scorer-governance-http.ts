@@ -6,7 +6,7 @@ import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import type { ScorerGovernanceActor } from "./scorer-governance";
@@ -67,19 +67,12 @@ export async function handleScorerGovernanceCommand<Command>(
   try {
     const context = await resolveFactoryRouteContext(params);
     if (!context.ok) return context.response;
-    const raw = await readBoundedJsonBody(request, 8 * 1024);
-    if (!raw.ok && raw.code === "request_too_large") {
-      return Response.json({ error: "The scorer request is too large." }, { status: 413, headers });
-    }
-    if (!raw.ok && raw.code === "unsupported_media_type") {
-      return Response.json({ error: "Send the scorer action as JSON." }, { status: 415, headers });
-    }
-    const command = schema.safeParse(raw.ok ? raw.body : null);
-    if (!command.success)
-      return Response.json(
-        { error: "Check the scorer action fields and try again." },
-        { status: 400, headers },
-      );
+    const command = await readPrivateCommand(request, schema, 8 * 1024, {
+      tooLarge: "The scorer request is too large.",
+      notJson: "Send the scorer action as JSON.",
+      invalid: "Check the scorer action fields and try again.",
+    });
+    if (!command.ok) return command.response;
     const result = await apply(
       createSupabaseAdminClient(),
       {
