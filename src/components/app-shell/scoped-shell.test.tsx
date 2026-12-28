@@ -442,7 +442,7 @@ describe("scoped application shell", () => {
     {
       page: "agents",
       search: "q=keep-until-discard&new=1",
-      cancel: "Cancel",
+      cancel: "Keep editing",
       discard: "Discard and switch",
       guard: (
         <AgentDirectoryDraftScope>
