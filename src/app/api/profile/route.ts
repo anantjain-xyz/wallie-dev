@@ -4,17 +4,14 @@ import {
   buildProfileAvatarPath,
   getProfileAvatarUrl,
   profileAvatarBucket,
-} from "@/lib/storage/profile-avatar";
-import {
   validateProfileAvatarBytes,
-  validateProfileAvatarFile,
-} from "@/lib/storage/profile-avatar-contracts";
+} from "@/lib/storage/profile-avatar";
+import { validateProfileAvatarFile } from "@/lib/storage/profile-avatar-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   updateOwnProfileFormSchema,
-  updateOwnProfileSchema,
   type ProfileAvatarAction,
 } from "@/lib/workspace-members/contracts";
 
@@ -27,17 +24,6 @@ type ParsedProfileUpdate = {
 async function parseProfileUpdate(
   request: Request,
 ): Promise<{ data: ParsedProfileUpdate; error?: never } | { data?: never; error: string }> {
-  const contentType = request.headers.get("content-type") ?? "";
-
-  if (!contentType.toLowerCase().includes("multipart/form-data")) {
-    const payload = await request.json().catch(() => null);
-    const parsed = updateOwnProfileSchema.safeParse(payload);
-
-    return parsed.success
-      ? { data: { avatarAction: "keep", file: null, fullName: parsed.data.fullName } }
-      : { error: parsed.error.issues[0]?.message ?? "Profile input is invalid." };
-  }
-
   const formData = await request.formData().catch(() => null);
   if (!formData) {
     return { error: "Profile input is invalid." };

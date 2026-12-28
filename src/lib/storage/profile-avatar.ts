@@ -2,10 +2,18 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { extensionForContentType } from "@/lib/storage/image-upload";
+import { extensionForContentType, validateImageFile } from "@/lib/storage/image-upload";
+import {
+  maxProfileAvatarBytes,
+  profileAvatarTooLargeMessage,
+} from "@/lib/storage/profile-avatar-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const profileAvatarBucket = "profile-avatars";
+
+export function validateProfileAvatarBytes(file: File, bytes: Buffer) {
+  validateImageFile(file, bytes, maxProfileAvatarBytes, profileAvatarTooLargeMessage);
+}
 
 export function buildProfileAvatarPath(userId: string, file: File) {
   return `${userId}/${randomUUID()}.${extensionForContentType(file.type)}`;
