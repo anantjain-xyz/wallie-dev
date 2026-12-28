@@ -226,19 +226,26 @@ signed `deployment_status` webhook, so no reporter is needed.
   ambiguous links leave the raw report available for inspection. A competing
   PR with conflicting current evidence can keep a commit ambiguous until
   a newer observation settles its identity.
-- Deployment coverage is per factory: it starts at the factory's earliest
-  active source (its approval or, for GitHub, creation). A session started
-  after that which has not deployed is `censored` ("not deployed yet").
-  Without an active source it is `unknown`, and Analytics shows deployments as
+- Deployment coverage is per factory. It is the time a source was active for
+  each repository, provider project, and environment that has an active source
+  now, and it starts at the first such approval (for GitHub, creation).
+  Replacing a reporter, which means revoking its source and approving another
+  for the same project and environment, does not move that start. The time
+  between the two sources is not covered. A session that was requested during
+  coverage and has not deployed is `censored` ("not deployed yet"), unless it
+  merged between two sources; otherwise it is `unknown`. A deployment made
+  between two sources and never reported leaves an earlier merge as "not
+  deployed yet". Without an active source Analytics shows deployments as
   "not connected" instead of a zero. The global deployments coverage row only
   records when the ingestion schema was installed. The completeness of
   provider reporting remains unknown.
 - `get_factory_deployment_tracking_status` gives Analytics whether a source is
   connected, its coverage start, the last receipt, and the successful and
-  merge-linked deployments in a period, and the merges in the period since
-  coverage started (`trackedMergesInWindow`). Data health warns when such
+  merge-linked deployments in a period, and the merges in the period that
+  landed during coverage (`trackedMergesInWindow`). Data health warns when such
   merges landed but no deployment linked to them; merges before coverage
-  started cannot link, so they never trigger the warning.
+  started or between two sources are not expected to link, so they never
+  trigger the warning.
 - Revoke the source through the management endpoint with `action: "revoke"`
   and its `sourceId`. The previous evidence stays attributable to the old
   source. Replacing its authorization preserves the logical deployment

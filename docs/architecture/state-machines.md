@@ -1859,7 +1859,7 @@ Parked means `next_check_at = 'infinity'`. **Invariants**: 1. a run status requi
 
 ### Deployment source
 
-**State lives in** `internal.factory_deployment_sources.revoked_at`. **Owners**: `approve_factory_deployment_source`, `revoke_factory_deployment_source`, `ingest_factory_github_deployment_status`. Absent → `active` (approved, or created by the first GitHub production status) → `revoked`. **Invariants**: 1. one active source per scope (unique partial index, `PT409`); 2. a revoked GitHub source is not recreated by a webhook (`source_revoked`). Revoking again keeps the first time.
+**State lives in** `internal.factory_deployment_sources.revoked_at`. **Owners**: `approve_factory_deployment_source`, `revoke_factory_deployment_source`, `ingest_factory_github_deployment_status`. Absent → `active` (approved, or created by the first GitHub production status) → `revoked`. **Invariants**: 1. one active source per scope (unique partial index, `PT409`); 2. a revoked GitHub source is not recreated by a webhook (`source_revoked`). Revoking again keeps the first time. A revoked source still counts towards deployment coverage while its scope has an active one.
 
 ### Deployment observation
 
