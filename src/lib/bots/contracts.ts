@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { BOT_JOB_MAX_CHARACTERS } from "./appearance";
+import { BOT_JOB_MAX_CHARACTERS, INVISIBLE_CHARACTERS } from "./appearance";
 
 /**
  * Bounds for one bot turn (docs/architecture/bots.md). A turn's attempt has a
@@ -119,8 +119,7 @@ export function botCardTextProblem(
     ).test(text)
   )
     return "control_characters";
-  if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(text))
-    return "invisible_characters";
+  if (INVISIBLE_CHARACTERS.test(text)) return "invisible_characters";
   return null;
 }
 

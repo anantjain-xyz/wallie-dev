@@ -4,6 +4,7 @@ import {
   isBotColor,
   isBotLook,
   BOT_JOB_MAX_CHARACTERS,
+  INVISIBLE_CHARACTERS,
   type BotColor,
   type BotLook,
 } from "@/lib/bots/appearance";
@@ -163,8 +164,6 @@ export function botUnreadTotal(bots: readonly Pick<BotListEntry, "status" | "unr
 // same set (ASCII and Unicode spaces, line and paragraph separators, BOM).
 const EDGE_SPACE = /^\s+|\s+$/gu;
 const CONTROL = /\p{Cc}/u;
-// Soft hyphen, zero-width and bidirectional formatting characters, word joiners, BOM.
-const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
 
 /** The name as `create_bot` and `rename_bot` store it: trimmed at both ends. */
 export function normalizeBotName(text: string) {
@@ -179,7 +178,7 @@ export function botNameProblem(text: string): BotNameProblem | null {
   if (!name) return "empty";
   if (Array.from(name).length > BOT_NAME_MAX_CHARACTERS) return "too_long";
   if (CONTROL.test(name)) return "control_characters";
-  if (INVISIBLE.test(name)) return "invisible_characters";
+  if (INVISIBLE_CHARACTERS.test(name)) return "invisible_characters";
   return null;
 }
 
