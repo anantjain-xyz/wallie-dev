@@ -172,7 +172,9 @@ export async function configureTriageGraph(
     },
     {
       workspaceId: scope.workspaceId,
-      agentPromptRevisions: [{ id: scope.promptRevisionId, workspaceId: scope.workspaceId }],
+      agentPromptRevisions: [
+        { id: scope.promptRevisionId, workspaceId: scope.workspaceId, promptMd: "" },
+      ],
       approvers: [],
       approvedGrants: [{ ...scope.grant, workspaceId: scope.workspaceId }],
     },
