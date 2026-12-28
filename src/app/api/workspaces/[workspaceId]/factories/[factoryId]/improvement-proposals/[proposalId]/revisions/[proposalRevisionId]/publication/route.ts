@@ -1,13 +1,11 @@
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { isSameOriginFactoryOAuthPost } from "@/lib/factory-oauth/browser-auth";
 import {
   publishFactoryImprovement,
   readFactoryImprovementPublication,
 } from "@/lib/factory-proposals/publication-server";
 import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -20,7 +18,8 @@ export async function GET(request: Request, context: ProposalRevisionRouteContex
 }
 
 export async function POST(request: Request, context: ProposalRevisionRouteContext) {
-  if (!isSameOriginFactoryOAuthPost(request)) return failure("Send this request from Wallie.", 403);
+  if (!isSameOriginFactoryOAuthPost(request))
+    return privateError("Send this request from Wallie.", 403);
   return handleRequest(request, context, "publish");
 }
 
@@ -29,11 +28,11 @@ async function handleRequest(
   { params }: ProposalRevisionRouteContext,
   action: "read" | "publish",
 ) {
-  if (new URL(request.url).search) return failure("Unexpected publication query.", 400);
+  if (new URL(request.url).search) return privateError("Unexpected publication query.", 400);
   try {
     const revision = proposalRevisionScopeSchema.safeParse(await params);
     if (!revision.success)
-      return failure("Provide a valid improvement proposal and revision ID.", 400);
+      return privateError("Provide a valid improvement proposal and revision ID.", 400);
     const context = await resolveFactoryRouteContext(params);
     if (!context.ok) return context.response;
     const actorUserId = context.access.user.id;
@@ -43,12 +42,9 @@ async function handleRequest(
         "improvementProposals",
         `${context.workspaceId}:${actorUserId}`,
       );
-      if (limit.response) {
-        limit.response.headers.set("Cache-Control", headers["Cache-Control"]);
-        return limit.response;
-      }
+      if (limit.response) return limit.response;
       if (request.body && !(await readBoundedRequestBytes(request, 0)).ok)
-        return failure("Send publication requests without a body.", 400);
+        return privateError("Send publication requests without a body.", 400);
     }
 
     const scope = {
@@ -62,20 +58,16 @@ async function handleRequest(
     if (action === "read") {
       const publication = await readFactoryImprovementPublication(scope);
       return publication
-        ? Response.json({ publication }, { headers })
-        : failure("No publication is available for this proposal revision.", 404);
+        ? privateJson({ publication })
+        : privateError("No publication is available for this proposal revision.", 404);
     }
 
     const result = await publishFactoryImprovement(scope);
     const status = result.state === "pending" ? 202 : result.replay ? 200 : 201;
-    return Response.json(result, { status, headers });
+    return privateJson(result, status);
   } catch (error) {
     return publicationFailure(error);
   }
-}
-
-function failure(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
 }
 
 function publicationFailure(error: unknown) {
@@ -84,29 +76,29 @@ function publicationFailure(error: unknown) {
     code === "PT502" ||
     (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
   ) {
-    return failure(
+    return privateError(
       "Could not confirm publication with GitHub. Retry the same proposal revision.",
       502,
     );
   }
   switch (code) {
     case "42501":
-      return failure("Only a factory manager can access improvement publication.", 403);
+      return privateError("Only a factory manager can access improvement publication.", 403);
     case "P0002":
-      return failure("The proposal revision or its publication is unavailable.", 404);
+      return privateError("The proposal revision or its publication is unavailable.", 404);
     case "P0011":
     case "PT409":
-      return failure(
+      return privateError(
         "The proposal, active base, or publication identity changed. Reload and retry.",
         409,
       );
     case "22023":
     case "PT422":
-      return failure(
+      return privateError(
         "Publication requires a dedicated repository target and qualified comparisons.",
         422,
       );
     default:
-      return failure("Could not process improvement publication.", 500);
+      return privateError("Could not process improvement publication.", 500);
   }
 }

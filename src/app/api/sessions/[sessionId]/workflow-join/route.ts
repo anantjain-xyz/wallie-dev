@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { readAuthorizedJoinConflict } from "@/lib/factory-workflows/join-authorized-conflict";
 import { maxJoinValidationSourceBytes } from "@/lib/factory-workflows/join-validation-source";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -91,23 +92,19 @@ const generation = z.object({
 });
 const joinCommandDeadlineMs = 8_000;
 
-function respond(body: unknown, status: number) {
-  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
-}
-
 async function loadVisibleJoinRoot({ params }: Params) {
   const id = uuid.safeParse((await params).sessionId);
-  if (!id.success) return { response: respond({ error: "Session not found." }, 404) };
+  if (!id.success) return { response: privateError("Session not found.", 404) };
   const userClient = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(userClient);
-  if (!user) return { response: respond({ error: "Unauthorized." }, 401) };
+  if (!user) return { response: privateError("Unauthorized.", 401) };
   const { data, error } = await userClient
     .from("sessions")
     .select("id, workspace_id, factory_id")
     .eq("id", id.data)
     .maybeSingle();
-  if (error) return { response: respond({ error: "Could not read the session." }, 500) };
-  if (!data) return { response: respond({ error: "Session not found." }, 404) };
+  if (error) return { response: privateError("Could not read the session.", 500) };
+  if (!data) return { response: privateError("Session not found.", 404) };
   return { userClient, userId: user.id, root: data };
 }
 
@@ -116,8 +113,8 @@ export async function POST(request: Request, params: Params) {
   if (visible.response) return visible.response;
   const parsed = intent.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return respond(
-      { error: "Provide the workflow generation, parent checkpoint, and branch outputs." },
+    return privateError(
+      "Provide the workflow generation, parent checkpoint, and branch outputs.",
       400,
     );
   }
@@ -141,25 +138,22 @@ export async function POST(request: Request, params: Params) {
   switch (error?.code) {
     case undefined: {
       const admitted = receipt.safeParse(data);
-      if (!admitted.success) return respond({ error: "Could not confirm the workflow join." }, 500);
-      return respond(admitted.data, admitted.data.created ? 202 : 200);
+      if (!admitted.success) return privateError("Could not confirm the workflow join.", 500);
+      return privateJson(admitted.data, admitted.data.created ? 202 : 200);
     }
     case "42501":
-      return respond({ error: "Workflow access or execution authority is unavailable." }, 403);
+      return privateError("Workflow access or execution authority is unavailable.", 403);
     case "P0002":
     case "PT404":
-      return respond({ error: "Workflow branch group not found." }, 404);
+      return privateError("Workflow branch group not found.", 404);
     case "PT409":
     case "P0011":
-      return respond(
-        { error: "The workflow or selected source changed. Refresh before retrying." },
-        409,
-      );
+      return privateError("The workflow or selected source changed. Refresh before retrying.", 409);
     case "22023":
     case "PT422":
-      return respond({ error: "The selected outputs cannot be joined." }, 422);
+      return privateError("The selected outputs cannot be joined.", 422);
     default:
-      return respond({ error: "Could not enqueue the workflow join." }, 500);
+      return privateError("Could not enqueue the workflow join.", 500);
   }
 }
 
@@ -181,15 +175,15 @@ async function readJoinSelection(
     admin.rpc("read_factory_workflow_execution", scope).abortSignal(signal),
   ]);
   if (group.error || workflow.error)
-    return respond({ error: "Could not read the workflow branch group." }, 500);
+    return privateError("Could not read the workflow branch group.", 500);
   if (group.data === null || workflow.data === null)
-    return respond({ error: "Workflow branch group not found." }, 404);
+    return privateError("Workflow branch group not found.", 404);
   const parsed = selection.safeParse(group.data);
   const owner = generation.safeParse(workflow.data);
   if (!parsed.success || !owner.success || parsed.data.manifest.group_id !== branchGroupId) {
-    return respond({ error: "Could not verify the workflow branch group." }, 500);
+    return privateError("Could not verify the workflow branch group.", 500);
   }
-  return respond(
+  return privateJson(
     {
       branchGroupId,
       expectedGeneration: owner.data.execution.generation,
@@ -222,11 +216,11 @@ async function readRepositoryDelivery(
       p_join_id: joinId,
     })
     .abortSignal(signal);
-  if (error) return respond({ error: "Could not read repository delivery." }, 500);
-  if (!data) return respond({ error: "Repository delivery not found." }, 404);
+  if (error) return privateError("Could not read repository delivery.", 500);
+  if (!data) return privateError("Repository delivery not found.", 404);
   const verified = repositoryDelivery.safeParse(data);
-  if (!verified.success) return respond({ error: "Could not verify repository delivery." }, 500);
-  return respond({ joinId, ...verified.data }, 200);
+  if (!verified.success) return privateError("Could not verify repository delivery.", 500);
+  return privateJson({ joinId, ...verified.data }, 200);
 }
 
 export async function GET(request: Request, params: Params) {
@@ -237,20 +231,20 @@ export async function GET(request: Request, params: Params) {
   if (search.has("branchGroupId")) {
     const branchGroupId = uuid.safeParse(search.get("branchGroupId"));
     if (!branchGroupId.success || search.has("joinId") || search.has("runId")) {
-      return respond({ error: "Provide one exact workflow branch group." }, 400);
+      return privateError("Provide one exact workflow branch group.", 400);
     }
     return readJoinSelection(visible.root, branchGroupId.data, signal);
   }
   if (search.has("joinId") && !search.has("runId")) {
     const joinId = uuid.safeParse(search.get("joinId"));
-    if (!joinId.success) return respond({ error: "Repository delivery not found." }, 404);
+    if (!joinId.success) return privateError("Repository delivery not found.", 404);
     return readRepositoryDelivery(visible.root, joinId.data, signal);
   }
   const parsed = conflictQuery.safeParse({
     joinId: search.get("joinId"),
     runId: search.get("runId"),
   });
-  if (!parsed.success) return respond({ error: "Workflow join conflict not found." }, 404);
+  if (!parsed.success) return privateError("Workflow join conflict not found.", 404);
   try {
     const conflict = await readAuthorizedJoinConflict({
       user: visible.userClient,
@@ -262,9 +256,9 @@ export async function GET(request: Request, params: Params) {
       },
       signal,
     });
-    if (!conflict) return respond({ error: "Workflow join conflict not found." }, 404);
-    return respond(conflict, 200);
+    if (!conflict) return privateError("Workflow join conflict not found.", 404);
+    return privateJson(conflict, 200);
   } catch {
-    return respond({ error: "Could not read the workflow join conflict." }, 500);
+    return privateError("Could not read the workflow join conflict.", 500);
   }
 }

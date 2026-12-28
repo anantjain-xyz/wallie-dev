@@ -6,14 +6,9 @@ import { loadFactorySettings, mutateFactorySettings } from "@/lib/factory-defini
 import { factorySettingsCommandSchema } from "@/lib/factory-definitions/settings-contracts";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { selectFactory } from "@/lib/factory-definitions/storage";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
-
-const headers = { "Cache-Control": "private, no-store" };
-
-function respond(body: unknown, status = 200) {
-  return Response.json(body, { status, headers });
-}
 
 /**
  * Without a factory id this reads the workspace default factory (Workspace →
@@ -25,41 +20,41 @@ function respond(body: unknown, status = 200) {
  */
 export async function GET(_request: Request, { params }: FactoryDefinitionRouteContext) {
   const parsed = factoryDefinitionRouteParamsSchema.safeParse(await params);
-  if (!parsed.success) return respond({ error: "Invalid workspace id." }, 400);
+  if (!parsed.success) return privateError("Invalid workspace id.", 400);
 
   try {
     const access = await requireWorkspaceAccessById(parsed.data.workspaceId);
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
     const { currentMember, supabase, workspace } = access.context;
     const includeDraft = currentMember.role === "owner" || currentMember.role === "admin";
     const { factoryId } = parsed.data;
     if (factoryId) {
       const { data: factory, error } = await selectFactory(supabase, workspace.id, factoryId);
       if (error) throw error;
-      if (!factory) return respond({ error: "Selected factory unavailable." }, 404);
+      if (!factory) return privateError("Selected factory unavailable.", 404);
     }
     const snapshot = await loadFactorySettings(supabase, workspace.id, includeDraft, factoryId);
-    return respond({ snapshot });
+    return privateJson({ snapshot });
   } catch {
-    return respond({ error: "Could not load the factory configuration." }, 500);
+    return privateError("Could not load the factory configuration.", 500);
   }
 }
 
 export async function POST(request: Request, { params }: FactoryDefinitionRouteContext) {
   const parsed = factoryDefinitionRouteParamsSchema.safeParse(await params);
-  if (!parsed.success) return respond({ error: "Invalid workspace id." }, 400);
+  if (!parsed.success) return privateError("Invalid workspace id.", 400);
 
   try {
     const access = await requireWorkspaceAccessById(parsed.data.workspaceId, {
       requireManager: true,
     });
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
     const body = parseFactoryDefinitionJson(await request.text().catch(() => ""));
-    if (!body.ok) return respond({ error: body.message }, 400);
+    if (!body.ok) return privateError(body.message, 400);
     const command = factorySettingsCommandSchema.safeParse(body.value);
     if (!command.success) {
-      return respond(
-        { error: command.error.issues[0]?.message ?? "Invalid factory configuration command." },
+      return privateError(
+        command.error.issues[0]?.message ?? "Invalid factory configuration command.",
         400,
       );
     }
@@ -72,9 +67,9 @@ export async function POST(request: Request, { params }: FactoryDefinitionRouteC
       command: command.data,
     });
     return result.ok
-      ? respond({ snapshot: result.snapshot })
-      : respond({ error: result.error, diagnostics: result.diagnostics }, result.status);
+      ? privateJson({ snapshot: result.snapshot })
+      : privateJson({ error: result.error, diagnostics: result.diagnostics }, result.status);
   } catch {
-    return respond({ error: "Could not update the factory configuration." }, 500);
+    return privateError("Could not update the factory configuration.", 500);
   }
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   answerSessionSpecification,
@@ -15,34 +16,29 @@ import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 type Context = { params: Promise<{ sessionId: string }> };
 
 const sessionIdSchema = z.string().uuid();
-const headers = { "Cache-Control": "private, no-store" };
-
-function json(body: unknown, status = 200) {
-  return Response.json(body, { status, headers });
-}
 
 async function loadContext(context: Context) {
   const parsed = sessionIdSchema.safeParse((await context.params).sessionId);
   if (!parsed.success)
-    return { ok: false, response: json({ error: "Session not found." }, 404) } as const;
+    return { ok: false, response: privateError("Session not found.", 404) } as const;
   const reader = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(reader);
-  if (!user) return { ok: false, response: json({ error: "Unauthorized." }, 401) } as const;
+  if (!user) return { ok: false, response: privateError("Unauthorized.", 401) } as const;
 
   const session = await findSpecificationSession(reader, parsed.data);
   return session
     ? ({ ok: true, reader, user, session } as const)
-    : ({ ok: false, response: json({ error: "Specification not found." }, 404) } as const);
+    : ({ ok: false, response: privateError("Specification not found.", 404) } as const);
 }
 
 export async function GET(_request: Request, context: Context) {
   try {
     const access = await loadContext(context);
     return access.ok
-      ? json(await readSessionSpecification(access.reader, access.session))
+      ? privateJson(await readSessionSpecification(access.reader, access.session))
       : access.response;
   } catch {
-    return json({ error: "Could not load the specification." }, 500);
+    return privateError("Could not load the specification.", 500);
   }
 }
 
@@ -54,7 +50,7 @@ export async function POST(request: Request, context: Context) {
 
     const parsed = answerSpecificationSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
-      return json({ error: parsed.error.issues[0]?.message ?? "Invalid answer." }, 400);
+      return privateError(parsed.error.issues[0]?.message ?? "Invalid answer.", 400);
     }
 
     const [gated, member] = await Promise.all([
@@ -68,12 +64,9 @@ export async function POST(request: Request, context: Context) {
         .eq("is_active", true)
         .maybeSingle(),
     ]);
-    if (gated.response) {
-      gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-      return gated.response;
-    }
+    if (gated.response) return gated.response;
     if (member.error) throw member.error;
-    if (!member.data) return json({ error: "Active workspace membership is required." }, 403);
+    if (!member.data) return privateError("Active workspace membership is required.", 403);
 
     const receipt = await answerSessionSpecification({
       admin: createSupabaseAdminClient(),
@@ -82,18 +75,17 @@ export async function POST(request: Request, context: Context) {
       answer: parsed.data,
       wake: wakeWorkerAfterResponse,
     });
-    return json(receipt);
+    return privateJson(receipt);
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-    if (code === "42501") return json({ error: "You do not have access to answer." }, 403);
-    if (code === "P0002" || code === "PT404")
-      return json({ error: "Clarification not found." }, 404);
+    if (code === "42501") return privateError("You do not have access to answer.", 403);
+    if (code === "P0002" || code === "PT404") return privateError("Clarification not found.", 404);
     if (code === "P0005")
-      return json({ error: "This request was already used for a different answer." }, 409);
+      return privateError("This request was already used for a different answer.", 409);
     if (["P0003", "40001", "55000", "PT409", "PT412"].includes(code)) {
-      return json({ error: "The specification changed. Refresh before answering." }, 409);
+      return privateError("The specification changed. Refresh before answering.", 409);
     }
-    if (code === "22023" || code === "22001") return json({ error: "Invalid answer." }, 400);
-    return json({ error: "Could not submit the answer. Please retry." }, 500);
+    if (code === "22023" || code === "22001") return privateError("Invalid answer.", 400);
+    return privateError("Could not submit the answer. Please retry.", 500);
   }
 }
