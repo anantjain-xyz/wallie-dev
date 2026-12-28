@@ -95,11 +95,9 @@ create function pg_temp.send(p_slot integer, rework text, land text, event text)
 declare session public.sessions; result text; artifact uuid := gen_random_uuid();
 begin
   begin
-    -- The first factory is the default one: its targets also stay on the old workspace columns.
+    -- The first factory is the default one. Its targets must not reach another factory.
     perform public.save_factory_linear_stage_routing(pg_temp.st_id(4), (select id from factory where slot = 1),
       pg_temp.st_id(1), 'plan', case when p_slot % 2 = 0 then 'land' end);
-    update public.workspace_linear_routing set rework_stage_slug = 'plan', land_stage_slug = case when p_slot % 2 = 0 then 'land' end
-    where workspace_id = pg_temp.st_id(4);
     if rework is null then
       delete from public.factory_linear_stage_routing where factory_id = (select id from factory where slot = p_slot);
     else

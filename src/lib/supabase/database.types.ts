@@ -9440,7 +9440,6 @@ export type Database = {
       }
       session_review_repairs: {
         Row: {
-          actor_kind: string
           artifact_id: string
           artifact_version: number
           checkpoint_run_id: string
@@ -9470,7 +9469,6 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
-          actor_kind?: string
           artifact_id: string
           artifact_version: number
           checkpoint_run_id: string
@@ -9500,7 +9498,6 @@ export type Database = {
           workspace_id: string
         }
         Update: {
-          actor_kind?: string
           artifact_id?: string
           artifact_version?: number
           checkpoint_run_id?: string
@@ -11201,10 +11198,6 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          land_stage_id: string | null
-          land_stage_slug: string | null
-          rework_stage_id: string | null
-          rework_stage_slug: string
           status_mappings: Json
           updated_at: string
           workspace_id: string
@@ -11212,10 +11205,6 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
-          land_stage_id?: string | null
-          land_stage_slug?: string | null
-          rework_stage_id?: string | null
-          rework_stage_slug?: string
           status_mappings?: Json
           updated_at?: string
           workspace_id: string
@@ -11223,10 +11212,6 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          land_stage_id?: string | null
-          land_stage_slug?: string | null
-          rework_stage_id?: string | null
-          rework_stage_slug?: string
           status_mappings?: Json
           updated_at?: string
           workspace_id?: string
@@ -20289,10 +20274,6 @@ export type Database = {
         Returns: {
           created_at: string
           id: string
-          land_stage_id: string | null
-          land_stage_slug: string | null
-          rework_stage_id: string | null
-          rework_stage_slug: string
           status_mappings: Json
           updated_at: string
           workspace_id: string
