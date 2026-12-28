@@ -102,6 +102,9 @@ select ok(receipt->>'status' = 'admitted' and receipt->>'sessionId' is not null,
   'a selected authenticated GitHub issue admits one session after a same-second open') from admitted_issue;
 select is(pg_temp.deliver_request(210, 15, 20), receipt || '{"replayed":true}'::jsonb,
   'the original exact delivery and session are replayed') from admitted_issue;
+select is((select attribution.source from internal.factory_request_attribution attribution
+  where attribution.session_id = (receipt->>'sessionId')::uuid), 'github',
+  'a labeled GitHub request names GitHub as the source of its session') from admitted_issue;
 select throws_ok($$select pg_temp.deliver_request(210, 15, 20, p_sender => 99)$$,
   'PT409', null, 'a reused delivery ID cannot change the signed actor');
 select throws_ok($$select pg_temp.deliver_request(210, 15, 20, p_body => 'Replacement text')$$,

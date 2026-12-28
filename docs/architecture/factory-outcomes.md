@@ -114,6 +114,9 @@ producing run’s exact manifest for agent, model, harness, and definition.
 - Each PR belongs to one bucket per dimension. Complete evidence with
   distinct producing values uses the mixed bucket. Known values with incomplete
   producer evidence use the partial bucket. Drilldowns keep each contributing run.
+- The request surface names what started the session: the browser, API, MCP, an
+  automation, a Sentry incident, a Linear issue, a GitHub label, a Slack
+  mention, or the bot. A bot card the member confirms counts as the browser.
 - The request surface retains its creation receipt even after the command
   admission is pruned. The invoking actor, credential owner, and budget payer
   each keep their own identity. Factory managers can inspect the credential
