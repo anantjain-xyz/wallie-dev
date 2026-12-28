@@ -148,9 +148,13 @@ explicit cancellation, generation failure, stall recovery, and some Linear
 reroutes can all place a session there.
 
 `approved` ends review and generation, with one intended exception. Final
-approval archives the session unless it is Linear-linked and its factory's
-Linear stage routing has no land stage. Those sessions stay unarchived
-until Linear Done, and the reconciler keeps observing them. Unless the pipeline
+approval archives the session unless it is Linear-linked and Linear Done can
+close it: its factory's Linear stage routing has no land stage, or names one by
+slug alone that the session does not include
+(`internal.session_has_landing_stage`). Those sessions stay unarchived
+until Linear Done, and the reconciler keeps observing them. A route that names
+the land stage by ID, and any pinned session, cannot be closed that way when the
+stage is missing (`missing_stage`), so approval archives them. Unless the pipeline
 opts out, that final approval also queues a squash merge of the session's PR
 ([Merge on approval](#merge-on-approval)); the merge never changes the session's
 `approved` state. If the issue moves to
@@ -609,9 +613,13 @@ canonical PR synchronizes. See
 Approving the final stage of a code session squash-merges its canonical PR. The
 setting is per pipeline (`pipeline_merge_on_approval_settings`, saved through
 `save_pipeline_merge_on_approval` by owners and admins) and on when no row
-exists. Sessions with an `analysis` delivery policy, factories whose Linear
-stage routing has a land stage (the agent lands those), and evaluation sessions
-never merge.
+exists. Sessions with an `analysis` delivery policy, sessions that include the
+land stage of their factory's Linear stage routing (the agent lands those), and
+evaluation sessions never merge. The test is on the session, not the factory: a
+session that left the land stage out, or whose pipeline or admitted definition
+has none, merges. A route slug that names no stage in the factory, such as one
+left behind by a rename, counts as included, so nothing merges until the route
+is saved again.
 
 - **Enqueue.** `internal.approve_session_stage` calls
   `internal.enqueue_session_pr_merge_request` after writing the approval
