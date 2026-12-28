@@ -82,7 +82,7 @@ const mocked = vi.hoisted(() => ({
     .mockResolvedValue({ kind: "unchanged", baseSha: "a".repeat(40), headSha: "a".repeat(40) }),
   prepareSourceDelivery: vi.fn(),
   publishSessionCheckpoint: vi.fn(),
-  checkoutPinnedGitInput: vi.fn().mockResolvedValue(undefined),
+  checkoutSandboxCheckpoint: vi.fn().mockResolvedValue(undefined),
   restoreRetryInput: vi.fn().mockResolvedValue(false),
   saveRetryCheckpoint: vi.fn().mockResolvedValue(true),
   persistRetryCheckpoint: vi.fn().mockResolvedValue(true),
@@ -124,7 +124,10 @@ vi.mock("@/lib/factory-mcp/credentials", async (importOriginal) => ({
   resolveFactoryMcpCredentials: mocked.resolveFactoryMcpCredentials,
 }));
 
-vi.mock("./git-input", () => ({ checkoutPinnedGitInput: mocked.checkoutPinnedGitInput }));
+vi.mock("@/lib/sandbox/checkout", async (original) => ({
+  ...(await original<typeof import("@/lib/sandbox/checkout")>()),
+  checkoutSandboxCheckpoint: mocked.checkoutSandboxCheckpoint,
+}));
 vi.mock("./retry-checkpoint", () => ({
   persistRetryCheckpoint: mocked.persistRetryCheckpoint,
   restoreRetryInput: mocked.restoreRetryInput,
@@ -232,7 +235,8 @@ vi.mock("@octokit/app", () => ({
 }));
 
 import { followUpSessionCommand } from "@/lib/sessions/follow-up-command";
-import { handleApproval, processPipelineJob } from "./processor";
+import { handleApproval } from "./approval";
+import { processPipelineJob } from "./processor";
 
 function baseJob(overrides: Partial<Tables<"agent_jobs">> = {}): Tables<"agent_jobs"> {
   return {
@@ -3517,10 +3521,10 @@ describe("processPipelineJob (generic stage runner)", () => {
         p_observed_sha: pinnedSha,
       }),
     );
-    expect(mocked.checkoutPinnedGitInput).toHaveBeenCalledWith(
-      expect.objectContaining({ sha: pinnedSha }),
+    expect(mocked.checkoutSandboxCheckpoint).toHaveBeenCalledWith(
+      expect.objectContaining({ checkpoint: { sha: pinnedSha } }),
     );
-    expect(mocked.checkoutPinnedGitInput.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocked.checkoutSandboxCheckpoint.mock.invocationCallOrder[0]).toBeLessThan(
       mocked.createAgentRunner.mock.invocationCallOrder[0]!,
     );
     expect(mocked.captureSourceCheckpoint).toHaveBeenCalledWith(
@@ -3585,13 +3589,13 @@ describe("processPipelineJob (generic stage runner)", () => {
         p_observed_sha: sha,
       }),
     );
-    expect(mocked.checkoutPinnedGitInput).toHaveBeenCalledWith(
-      expect.objectContaining({ sha, ref }),
+    expect(mocked.checkoutSandboxCheckpoint).toHaveBeenCalledWith(
+      expect.objectContaining({ checkpoint: { sha, ref } }),
     );
     expect(mocked.createSessionSandbox.mock.invocationCallOrder[0]).toBeLessThan(
-      mocked.checkoutPinnedGitInput.mock.invocationCallOrder[0],
+      mocked.checkoutSandboxCheckpoint.mock.invocationCallOrder[0],
     );
-    expect(mocked.checkoutPinnedGitInput.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocked.checkoutSandboxCheckpoint.mock.invocationCallOrder[0]).toBeLessThan(
       mocked.createAgentRunner.mock.invocationCallOrder[0],
     );
     expect(mocked.captureSourceCheckpoint).toHaveBeenCalledWith(
@@ -3636,8 +3640,8 @@ describe("processPipelineJob (generic stage runner)", () => {
         p_observed_sha: sha,
       }),
     );
-    expect(mocked.checkoutPinnedGitInput).toHaveBeenCalledWith(
-      expect.objectContaining({ sha, ref }),
+    expect(mocked.checkoutSandboxCheckpoint).toHaveBeenCalledWith(
+      expect.objectContaining({ checkpoint: { sha, ref } }),
     );
     expect(mocked.captureSourceCheckpoint).toHaveBeenCalledWith(
       expect.objectContaining({ baseSha: sha }),
@@ -3665,7 +3669,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       "pin_session_job_git_input",
       expect.objectContaining({ p_observed_sha: wrongSha }),
     );
-    expect(mocked.checkoutPinnedGitInput).not.toHaveBeenCalled();
+    expect(mocked.checkoutSandboxCheckpoint).not.toHaveBeenCalled();
     expect(mocked.createAgentRunner).not.toHaveBeenCalled();
     expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
     expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
@@ -3699,8 +3703,8 @@ describe("processPipelineJob (generic stage runner)", () => {
         mode: { kind: "checkpoint", sha, ref },
       }),
     );
-    expect(mocked.checkoutPinnedGitInput).toHaveBeenCalledWith(
-      expect.objectContaining({ sha, ref }),
+    expect(mocked.checkoutSandboxCheckpoint).toHaveBeenCalledWith(
+      expect.objectContaining({ checkpoint: { sha, ref } }),
     );
     expect(mocked.prepareSourceDelivery).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -3826,7 +3830,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     });
     const result = await processPipelineJob({ admin, job: baseJob() });
     expect(result.result).not.toBe("success");
-    expect(mocked.checkoutPinnedGitInput).not.toHaveBeenCalled();
+    expect(mocked.checkoutSandboxCheckpoint).not.toHaveBeenCalled();
     expect(mocked.createAgentRunner).not.toHaveBeenCalled();
     expect(insertedArtifacts).toEqual([]);
     expect((await mocked.createSessionSandbox.mock.results[0].value).stop).toHaveBeenCalledOnce();
@@ -3838,7 +3842,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       session: baseSession(),
       priorGitInput: { pinned_run_id: null, pinned_attempt_count: null },
     });
-    mocked.checkoutPinnedGitInput.mockImplementationOnce(async () => {
+    mocked.checkoutSandboxCheckpoint.mockImplementationOnce(async () => {
       controller.abort(new Error("Execution ownership canceled"));
       controller.signal.throwIfAborted();
     });
@@ -3854,7 +3858,7 @@ describe("processPipelineJob (generic stage runner)", () => {
   it.each(["Pinned commit unavailable", "The attempt checkout contains uncommitted changes"])(
     "stops before agent execution when exact checkpoint checkout fails: %s",
     async (message) => {
-      mocked.checkoutPinnedGitInput.mockRejectedValueOnce(new Error(message));
+      mocked.checkoutSandboxCheckpoint.mockRejectedValueOnce(new Error(message));
       const { admin, insertedArtifacts } = buildAdminMock({ session: baseSession() });
       expect(await processPipelineJob({ admin, job: baseJob() })).toMatchObject({
         result: "error",
@@ -4537,7 +4541,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(mocked.restoreRetryInput).toHaveBeenCalledWith(
       expect.objectContaining({ baseSha: pinnedSha, jobId: "job-1", runId: "run-1" }),
     );
-    expect(mocked.checkoutPinnedGitInput).toHaveBeenCalledBefore(mocked.restoreRetryInput);
+    expect(mocked.checkoutSandboxCheckpoint).toHaveBeenCalledBefore(mocked.restoreRetryInput);
     expect(mocked.restoreRetryInput).toHaveBeenCalledBefore(vi.mocked(runner.start));
     expect(rpc).toHaveBeenCalledWith(
       "pin_session_attempt_manifest",

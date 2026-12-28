@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { checkoutPinnedGitInput } from "@/lib/pipeline/git-input";
+import { checkoutSandboxCheckpoint } from "@/lib/sandbox/checkout";
 import { readSourceBase } from "@/lib/pipeline/source-checkpoint";
 import { runBufferedSandboxCommand } from "@/lib/sandbox/command";
 import { createSessionSandbox, createUtilitySandbox } from "@/lib/sandbox";
@@ -113,7 +113,11 @@ it("initializes, checks out, bootstraps, and rechecks the accepted Retry input w
   const sandbox = await acquisition({ onSandboxCreated });
   try {
     expect(await readSourceBase(sandbox)).toBe(SHA);
-    await checkoutPinnedGitInput({ sandbox, branch: BRANCH, sha: SHA, ref: REF });
+    await checkoutSandboxCheckpoint({
+      sandbox,
+      branch: BRANCH,
+      checkpoint: { sha: SHA, ref: REF },
+    });
   } finally {
     await sandbox.stop();
   }

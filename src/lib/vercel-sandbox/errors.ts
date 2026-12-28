@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getErrorMessage } from "@/lib/error-message";
 import { redactSecrets } from "@/lib/sandbox/command";
 
 /** Persisted response bodies stay around 2KB after redaction. */
@@ -147,6 +148,13 @@ export function formatVercelSandboxError(
 
   const summary = `Vercel Sandbox request failed (${status}${request ? ` ${request}` : ""}${safeCode ? `; ${safeCode}` : ""}): ${safeMessage}`;
   return safeBody ? `${summary}\nbody: ${safeBody}` : summary;
+}
+
+/** The error's message, with a Vercel API failure formatted and redacted. */
+export function getSandboxErrorMessage(error: unknown, fallback: string): string {
+  return isVercelSandboxApiError(error)
+    ? formatVercelSandboxError(error)
+    : getErrorMessage(error, fallback);
 }
 
 /** Text stored for a failed sandbox check or agent run. */

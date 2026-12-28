@@ -15,7 +15,7 @@ vi.mock("@/lib/wallie/service", () => ({
   },
   WallieActionError: class extends Error {},
 }));
-vi.mock("@/lib/pipeline/processor", () => ({
+vi.mock("@/lib/pipeline/approval", () => ({
   handleApproval: async () => {
     mocked.startWork();
     return { success: false, errorCode: "PT412" };

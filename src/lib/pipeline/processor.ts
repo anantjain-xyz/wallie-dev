@@ -102,9 +102,10 @@ import { createCodexChatGptAuthStore, getCodexCredentialForSession } from "@/lib
 import { getCursorCredentialForSession, markCursorReconnectRequired } from "@/lib/cursor/tokens";
 import { getOpenCodeAuthForSession, getPiCredentialForSession } from "@/lib/opencode/tokens";
 import { resolveSandboxImplementation, stopSandboxById } from "@/lib/sandbox";
+import { checkoutSandboxCheckpoint } from "@/lib/sandbox/checkout";
 import { redactSecrets } from "@/lib/sandbox/command";
 import { isSandboxKillUnconfirmedError } from "@/lib/sandbox/lifecycle";
-import { formatVercelSandboxError, isVercelSandboxApiError } from "@/lib/vercel-sandbox/errors";
+import { getSandboxErrorMessage } from "@/lib/vercel-sandbox/errors";
 import {
   createWorkspaceSessionSandbox,
   settleWorkspaceResource,
@@ -171,7 +172,6 @@ import {
   sourcePreservationDiagnostic,
   type SourcePreservationStage,
 } from "./source-delivery";
-import { checkoutPinnedGitInput } from "./git-input";
 import { materializeFactoryRepositoryContext } from "./repository-context";
 import { loadRepositorySetup } from "./repository-setup";
 import { persistRetryCheckpoint, restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
@@ -187,11 +187,7 @@ import {
   recordSessionRunUsage,
 } from "./execution-budget";
 
-import { handleApproval, type PipelinePhaseActionResult } from "./approval";
 import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
-
-export { handleApproval };
-export type { PipelinePhaseActionResult };
 
 type AdminClient = SupabaseClient<Database>;
 type SessionRow = Tables<"sessions">;
@@ -276,7 +272,11 @@ export async function processPipelineJob(input: {
     }
   } catch (error) {
     throwIfAborted(input.signal);
-    const result = await failPipelineJob(admin, job, getErrorMessage(error, "Pipeline job failed"));
+    const result = await failPipelineJob(
+      admin,
+      job,
+      getSandboxErrorMessage(error, "Pipeline job failed"),
+    );
     return { jobId: job.id, processed: true, result, runId: null };
   }
   throwIfAborted(input.signal);
@@ -377,7 +377,7 @@ async function runStage(input: {
         await handle.stop();
       } catch (stopError) {
         console.error("Failed to stop stage sandbox", {
-          error: redactSecrets(getErrorMessage(stopError, "Sandbox could not be stopped."), [
+          error: redactSecrets(getSandboxErrorMessage(stopError, "Sandbox could not be stopped."), [
             ...checkpointSensitiveValues,
           ]),
           sessionId: session.id,
@@ -845,11 +845,14 @@ async function runStage(input: {
       signal,
     });
     if (!gitInput) throw new ExecutionOwnershipLostError();
-    await checkoutPinnedGitInput({
+    // Restore the fixed generation input, verifying its retained ref when present.
+    await checkoutSandboxCheckpoint({
       sandbox,
       branch,
-      sha: gitInput.input_sha,
-      ...(gitInput.input_ref ? { ref: gitInput.input_ref } : {}),
+      checkpoint: {
+        sha: gitInput.input_sha,
+        ...(gitInput.input_ref ? { ref: gitInput.input_ref } : {}),
+      },
       signal,
     });
     const sourceBase = gitInput.input_sha;
@@ -1910,7 +1913,7 @@ async function runStage(input: {
     if (error instanceof Error && error.name === "ExecutionOwnershipLostError") {
       return { jobId: job.id, processed: true, result: "idle", runId };
     }
-    const failureMessage = redactSecrets(getErrorMessage(error, "Stage generation failed"), [
+    const failureMessage = redactSecrets(getSandboxErrorMessage(error, "Stage generation failed"), [
       installationToken,
       ...checkpointSensitiveValues,
     ]);
@@ -2054,22 +2057,6 @@ async function publishArtifact(input: {
   });
 
   return "published";
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (isVercelSandboxApiError(error)) return formatVercelSandboxError(error);
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
-  }
-  return fallback;
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -2340,7 +2327,7 @@ async function persistRunFailureDiagnostic(
     });
   } catch (error) {
     console.error("Failed to persist run failure diagnostic", {
-      error: getErrorMessage(error, "Unknown diagnostic persistence error"),
+      error: getSandboxErrorMessage(error, "Unknown diagnostic persistence error"),
       runId: input.runId,
     });
   }
