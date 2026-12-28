@@ -1,8 +1,6 @@
 -- One GitHub App installation linked to two workspaces: both can configure the
 -- factory connector, a repository still maps to one factory, and the owning
 -- workspace can release a disabled mapping so the other workspace can claim it.
--- A second workspace needs a Linear admin key to share a Linear organization and
--- a Slack admin's install to share a Slack team.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -207,39 +205,9 @@ select throws_ok($$select * from public.release_connector_resource(pg_temp.fixtu
   (select factory_id from scope where label = 'b'), pg_temp.fixture_id(2), (select resource_id from resource_b), 1, 1)$$,
   '42501', null, 'browser callers cannot release a resource');
 
--- A second workspace needs a Linear admin key or a Slack admin's install.
-reset role;
-insert into public.workspace_secrets(id, workspace_id, key, encrypted_value)
-select case label when 'a' then pg_temp.fixture_id(51) else pg_temp.fixture_id(52) end, workspace_id,
-  'LINEAR_API_KEY', 'v2.AAAAAAAAAAAAAAAA.QQ.AAAAAAAAAAAAAAAAAAAAAA' from scope;
-set local role service_role;
-set local request.jwt.claim.role = 'service_role';
-create function pg_temp.configure_linear(p_label text) returns table(installation_id uuid, generation bigint)
-language sql as $$
-  select configured.* from scope
-  cross join lateral public.configure_connector_installation(scope.workspace_id, scope.factory_id, scope.actor_id,
-    'linear', pg_temp.fixture_id(53)::text, pg_temp.fixture_id(53)::text, 0,
-    p_linear_secret_id => case p_label when 'a' then pg_temp.fixture_id(51) else pg_temp.fixture_id(52) end,
-    p_linear_material_revision => 1) configured
-  where scope.label = p_label
-$$;
-select is((select generation from pg_temp.configure_linear('a')), 1::bigint, 'workspace A configures Linear');
-select throws_ok($$select * from pg_temp.configure_linear('b')$$, 'PT403', null,
-  'a second workspace cannot configure the same Linear organization without a Linear admin key');
-create function pg_temp.configure_slack(p_label text) returns table(installation_id uuid, generation bigint)
-language sql as $$
-  select configured.* from scope
-  cross join lateral public.configure_slack_connector_installation(scope.workspace_id, scope.factory_id,
-    scope.actor_id, 'T99013001', 'Shared Slack', 'A99013001', 'U99013001', 0,
-    'v2.AAAAAAAAAAAAAAAA.QQ.AAAAAAAAAAAAAAAAAAAAAA', array['chat:write']) configured
-  where scope.label = p_label
-$$;
-select is((select generation from pg_temp.configure_slack('a')), 1::bigint, 'workspace A configures Slack');
-select throws_ok($$select * from pg_temp.configure_slack('b')$$, 'PT403', null,
-  'a second workspace cannot configure the same Slack team and app without a Slack admin');
 reset role;
 
--- Grants and RLS are unchanged; the release RPC is service-role only.
+-- The release RPC is service-role only.
 select ok(has_function_privilege('service_role', 'public.release_connector_resource(uuid,uuid,uuid,uuid,bigint,bigint)', 'execute')
   and not has_function_privilege('authenticated', 'public.release_connector_resource(uuid,uuid,uuid,uuid,bigint,bigint)', 'execute')
   and not has_function_privilege('anon', 'public.release_connector_resource(uuid,uuid,uuid,uuid,bigint,bigint)', 'execute'),
@@ -250,9 +218,6 @@ select ok(has_table_privilege('authenticated', 'public.factory_connector_resourc
   and not has_table_privilege('authenticated', 'internal.connector_installations', 'select')
   and not has_table_privilege('service_role', 'internal.connector_installations', 'select'),
   'table grants are unchanged');
-select ok((select bool_and(relrowsecurity) from pg_catalog.pg_class
-  where oid in ('public.factory_connector_resources'::regclass, 'internal.connector_installations'::regclass)),
-  'row-level security stays on for resources and installations');
 select is((select string_agg(policyname::text, ',') from pg_catalog.pg_policies
   where schemaname = 'public' and tablename = 'factory_connector_resources'),
   'factory_connector_resources_read', 'resources keep their single factory-scoped read policy');

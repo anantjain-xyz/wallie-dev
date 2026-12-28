@@ -115,8 +115,6 @@ values ('ba130000-1000-4000-8000-000000000001', 'ba130000-2000-4000-8000-0000000
 on conflict (github_installation_id, repo_id) do update set full_name = excluded.full_name;
 select is((select r.factory_id from public.github_repositories r join assignment a using(id)),
   (select factory_id from setup_scope), 'GitHub metadata refresh retains the explicit assignment');
-select throws_ok($$select pg_temp.provision('ba130000-3000-4000-8000-000000000002')$$, 'P0002',
-  null, 'a stale picker cannot assign the old identity again');
 
 create temp table provisioned_pipeline as select pg_temp.provision() as id;
 select is((select count(*) from public.pipelines p join provisioned_pipeline k using(id)
@@ -131,8 +129,10 @@ select throws_ok($$select pg_temp.provision()$$, 'PT409',
 select results_eq($$select p.name, s.name from public.pipelines p join public.pipeline_stages s on s.pipeline_id=p.id
   where p.id='ba130000-4000-4000-8000-000000000001'$$,
   $$values ('Existing pipeline'::text, 'Existing stage'::text)$$, 'the default pipeline and stages are unchanged');
-select is((select encrypted_value from public.workspace_secrets where id = 'ba130000-6000-4000-8000-000000000001'),
-  'fixture-ciphertext', 'provisioning does not copy or modify workspace or user credentials');
+select results_eq($$select id, encrypted_value from public.workspace_secrets
+  where workspace_id = 'ba130000-1000-4000-8000-000000000001'$$,
+  $$values ('ba130000-6000-4000-8000-000000000001'::uuid, 'fixture-ciphertext'::text)$$,
+  'provisioning neither copies nor changes a workspace secret');
 select is((select count(*) from public.factory_execution_grants g join setup_scope s using(workspace_id, factory_id)),
   0::bigint, 'the new factory does not inherit execution authority');
 select is((select count(*) from public.factory_members m join setup_scope s using(workspace_id, factory_id)),

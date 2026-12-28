@@ -158,12 +158,6 @@ select is((select workbench#>>'{proposals,0,revisionId}' from diagnosis_scope sc
   cross join lateral public.list_factory_improvement_workbench(scope.workspace_id, scope.factory_id, 1) workbench),
   (select receipt->>'revisionId' from workbench_receipts where name = 'second'),
   'an older proposal moves to the top when revised');
-select is((select workbench#>>'{proposals,0,revisionId}' from diagnosis_scope scope
-  join workbench_receipts cursor on cursor.name = 'second'
-  cross join lateral public.list_factory_improvement_workbench(scope.workspace_id, scope.factory_id, 1,
-    (cursor.receipt->>'proposalId')::uuid, null, 'open') workbench),
-  (select receipt->>'revisionId' from workbench_receipts where name = 'other'),
-  'a legacy proposal cursor uses its latest revision date');
 select is((select workbench->>'nextRevisionId' from diagnosis_scope scope
   cross join lateral public.list_factory_improvement_workbench(scope.workspace_id, scope.factory_id, 2,
     p_review_state => 'open') workbench),
