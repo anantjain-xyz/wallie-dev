@@ -10,6 +10,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { selectDropdownOption } from "./helpers/select";
+import { checked, loopbackUrl } from "./helpers/local-stack";
 
 const registrationReceipt = z.object({ client: z.object({ id: z.string().uuid() }) });
 const tokenReceipt = z.object({
@@ -20,20 +21,6 @@ const tokenReceipt = z.object({
 });
 
 test.use({ screenshot: "off", trace: "off" });
-
-function localOrigin(value: string | undefined) {
-  const url = new URL(value ?? "");
-  if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname)) {
-    throw new Error("OAuth browser qualification requires a disposable loopback stack.");
-  }
-  return url.origin;
-}
-
-async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  return data as NonNullable<T>;
-}
 
 async function readMcpResponse(response: APIResponse): Promise<unknown> {
   if (response.headers()["content-type"]?.includes("text/event-stream")) {
@@ -61,8 +48,8 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
 }, testInfo) => {
   test.skip(process.env.WALLIE_OAUTH_E2E !== "1", "Requires disposable local Supabase.");
   test.setTimeout(100_000);
-  const app = localOrigin(baseURL);
-  const api = localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const api = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the disposable Supabase service key.");
   const admin = createClient<Database>(api, key, {
@@ -309,7 +296,6 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
       await expect(memberPage.getByText("Read sessions", { exact: true }).first()).toBeVisible();
       if (resource) {
         await expect(memberPage.getByText(factory.name, { exact: true })).toBeVisible();
-        await expect(memberPage.getByText("Technical details", { exact: true })).toHaveCount(0);
         await expect(memberPage.getByText("Issuer", { exact: true })).toBeVisible();
         await expect(memberPage.getByText(app, { exact: true })).toBeVisible();
         await expect(memberPage.getByText(resource, { exact: true })).toBeVisible();

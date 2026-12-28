@@ -161,17 +161,16 @@ it("qualifies signed GitHub and scoped Linear conversation continuity through Wa
   assertLoopback(db, ["postgresql:", "postgres:"]);
 
   const namespace = String(env.GITHUB_APP_ID);
-  const numericNamespace = Number(namespace);
   const linearApiKey = `synthetic-m13-${randomBytes(32).toString("hex")}`;
   const scope = await seedConnectorConformance(db, {
     namespace,
     github: {
-      installationId: numericNamespace + 33,
-      repositoryId: numericNamespace + 34,
+      installationId: env.GITHUB_APP_ID + 33,
+      repositoryId: env.GITHUB_APP_ID + 34,
       repositoryName: "connector-fixture/conversation-qualification",
-      tenantId: numericNamespace + 90,
-      actorId: numericNamespace + 91,
-      labelId: numericNamespace + 92,
+      tenantId: env.GITHUB_APP_ID + 90,
+      actorId: env.GITHUB_APP_ID + 91,
+      labelId: env.GITHUB_APP_ID + 92,
     },
     linear: {
       tenantId: randomUUID(),
@@ -457,7 +456,7 @@ it("qualifies signed GitHub and scoped Linear conversation continuity through Wa
       });
     }
 
-    await revokeConnectorConformanceActor(db, scope, "github");
+    await revokeConnectorConformanceActor(db, scope);
     const revokedId = await request("issue_comment", comment("edited", unauthorizedBody, 5_000));
     const revoked = await witness();
     assert.equal(revoked.github.actorRevoked, true);

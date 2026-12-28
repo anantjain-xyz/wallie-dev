@@ -15,10 +15,7 @@ const threadTs = slackTs(-86_400);
 const replyTs = slackTs(-55);
 const correlationId = "67900000-0000-4000-8000-000000000001";
 const redirected = (body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status: 302,
-    headers: { "Content-Type": "application/json", Location: "https://example.test/elsewhere" },
-  });
+  Response.json(body, { status: 302, headers: { Location: "https://example.test/elsewhere" } });
 
 /** Build a real Request, as the runtime's fetch does, so workerd validates its options. */
 function slack(...responses: Response[]) {

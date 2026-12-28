@@ -39,8 +39,7 @@ import {
 } from "./factory-improvement-loop-contract";
 import { assertImprovementLoopProject } from "./factory-improvement-loop-project";
 import { improvementLoopFixtureJudge } from "./factory-improvement-loop-replay-contract";
-
-export { assertImprovementLoopProject } from "./factory-improvement-loop-project";
+import { checked } from "./factory-m05-inputs";
 
 const runnerModel = "gpt-4.1-2025-04-14";
 const baselinePrompt = "Implement {{session.prompt}}.";
@@ -75,15 +74,6 @@ function sourceSql(env: NodeJS.ProcessEnv, input: string, variables: Record<stri
       env,
     },
   ).trim();
-}
-
-async function receipt<T>(
-  request: PromiseLike<{ data: T | null; error: unknown }>,
-  action: string,
-) {
-  const { data, error } = await request;
-  if (error || data === null) throw new Error(action, { cause: error });
-  return data;
 }
 
 function authenticatedReader(context: ImprovementLoopContext, userId: string) {
@@ -341,7 +331,7 @@ export async function prepareImprovementLoopSource(
   const saved = z
     .object({ id: z.uuid(), definition_json: z.string(), canonical_digest: z.string() })
     .parse(
-      await receipt(
+      await checked(
         admin
           .from("factory_definition_revisions")
           .select("id,definition_json,canonical_digest")
@@ -373,7 +363,7 @@ export async function prepareImprovementLoopSource(
   try {
     const identity = await readValidationIdentity(sandbox, signal);
     for (const number of [1, 2, 3]) {
-      const [created] = await receipt(
+      const [created] = await checked(
         admin.rpc("create_session_with_first_job", {
           target_workspace_id: workspaceId,
           creator_member_id: memberId,
@@ -411,7 +401,7 @@ export async function prepareImprovementLoopSource(
       assert.equal(evidence.records[0]?.exitCode, 1);
       await persistValidationEvidence({ admin, workspaceId, runId, evidence, signal });
       assert.equal(
-        await receipt(
+        await checked(
           admin.rpc("fail_session_job_attempt", {
             p_job_id: created.job_id,
             p_attempt_count: 1,
@@ -432,7 +422,7 @@ export async function prepareImprovementLoopSource(
 
   for (let processed = 1; processed > 0; ) {
     signal.throwIfAborted();
-    processed = await receipt(
+    processed = await checked(
       admin.rpc("process_factory_failure_cohorts", { p_batch_size: 100 }).abortSignal(signal),
       "Could not process failure cohorts.",
     );
@@ -450,7 +440,7 @@ export async function prepareImprovementLoopSource(
   assert.deepEqual(new Set(cohort.members.map((member) => member.run_id)), new Set(sourceRunIds));
   assert.equal(new Set(cohort.members.map((member) => member.session_id)).size, 3);
   const queued = diagnosisReceiptSchema.parse(
-    await receipt(
+    await checked(
       admin.rpc("request_factory_diagnosis", {
         ...actor,
         p_cohort_id: cohortId,
@@ -464,7 +454,7 @@ export async function prepareImprovementLoopSource(
   assert(queued.evidence?.every((member) => member.producing_agent_id === builder.agent_id));
   await runSyntheticDiagnosis(context, databaseEnv, queued);
   const diagnosed = diagnosisReceiptSchema.parse(
-    await receipt(
+    await checked(
       reader.rpc("get_factory_diagnosis", { ...scope, p_diagnosis_id: queued.diagnosis_id }),
       "Could not read the completed scoped diagnosis.",
     ),
@@ -519,7 +509,7 @@ export async function prepareImprovementLoopSource(
   const active = z
     .object({ activation_number: z.number(), revision_id: z.uuid() })
     .parse(
-      await receipt(
+      await checked(
         admin
           .from("factory_definition_activations")
           .select("activation_number,revision_id")

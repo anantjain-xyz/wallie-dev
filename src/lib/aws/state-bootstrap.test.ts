@@ -1,23 +1,16 @@
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-const script = fileURLToPath(new URL("../../../scripts/prepare-aws-state.mjs", import.meta.url));
+import { array, runOffline } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const bucket = `wallie-staging-tfstate-${account}-${region}`;
 const bucketArn = `arn:aws:s3:::${bucket}`;
 
-function render(command: string, args = ["--account-id", account, "--region", region]) {
-  return spawnSync(process.execPath, [script, command, ...args], {
-    encoding: "utf8",
-    timeout: 5_000,
-    // Rendering must work without AWS binaries, profiles, credentials, or network access.
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (command: string, args = ["--account-id", account, "--region", region]) =>
+  runOffline("prepare-aws-state.mjs", [command, ...args]);
 
 type Statement = {
   Effect: string;
@@ -25,7 +18,6 @@ type Statement = {
   Resource: string | string[];
   Condition: { StringEquals: Record<string, string> };
 };
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
 
 describe("AWS state preparation", () => {
   it.each(["bootstrap-policy", "access-policy"])("renders %s offline", (command) => {

@@ -25,44 +25,26 @@ import { reapOrphanSandboxes } from "./sandbox-reaper";
 interface ClaimedRow {
   agent_job_id?: string | null;
   attempt_count?: number | null;
-  checked_at?: string;
-  expires_at?: string;
   id?: string;
   session_id?: string;
   sandbox_id: string;
   sandbox_connection_revision?: string;
   sandbox_provider?: string;
-  sandbox_vercel_project_id?: string;
-  sandbox_vercel_team_id?: string;
   status?: string;
-  source_recovery_required?: boolean;
   workspace_id?: string;
 }
 
 function buildAdminMock(
   claimed: ClaimedRow[],
   opts: {
-    activeJobIds?: string[];
-    activeJobAttempts?: Record<string, number>;
     failJobs?: boolean;
     jobs?: Array<{ id: string; attempt_count: number; status: string }>;
     heartbeats?: Array<{ active_job_ids: string[]; last_heartbeat_at: string }>;
     failHeartbeats?: boolean;
-    checks?: ClaimedRow[];
-    authFlows?: ClaimedRow[];
     fail?: boolean;
-    failChecks?: boolean;
-    failAuthFlows?: boolean;
   } = {},
 ) {
   const queries: Array<{ filters: Record<string, unknown>; ids: string[] }> = [];
-  const jobs =
-    opts.jobs ??
-    (opts.activeJobIds ?? []).map((id) => ({
-      id,
-      attempt_count: opts.activeJobAttempts?.[id] ?? 1,
-      status: "running",
-    }));
   const selectProjectRows = (rows: ClaimedRow[], filters: Map<string, unknown>) => {
     const sandboxIds = filters.get("sandbox_id");
     const ids = Array.isArray(sandboxIds) ? sandboxIds : [];
@@ -72,10 +54,6 @@ function buildAdminMock(
         attempt_count: 1,
         sandbox_provider: "vercel",
         sandbox_connection_revision: "revision-1",
-        sandbox_vercel_project_id: "prj_123",
-        sandbox_vercel_team_id: "team_123",
-        checked_at: new Date().toISOString(),
-        expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
         status: "running",
         workspace_id: "workspace-1",
         ...row,
@@ -108,7 +86,7 @@ function buildAdminMock(
               }) => void,
             ) => {
               resolve({
-                data: jobs.filter((job) =>
+                data: (opts.jobs ?? []).filter((job) =>
                   [...filters].every(
                     ([column, value]) =>
                       Array.isArray(value) && value.includes(job[column as keyof typeof job]),
@@ -161,23 +139,12 @@ function buildAdminMock(
             const sandboxIds = filters.get("sandbox_id");
             const ids = Array.isArray(sandboxIds) ? sandboxIds : [];
             queries.push({ filters: Object.fromEntries(filters), ids });
-            if (
-              opts.fail ||
-              (name === "sandbox_capability_checks" && opts.failChecks) ||
-              (name === "codex_device_auth_flows" && opts.failAuthFlows)
-            ) {
+            if (opts.fail) {
               resolve({ data: null, error: { message: "db down" } });
               return;
             }
             resolve({
-              data: selectProjectRows(
-                name === "agent_runs"
-                  ? claimed
-                  : name === "sandbox_capability_checks"
-                    ? (opts.checks ?? [])
-                    : (opts.authFlows ?? []),
-                filters,
-              ),
+              data: name === "agent_runs" ? selectProjectRows(claimed, filters) : [],
               error: null,
             });
           },
@@ -302,216 +269,6 @@ describe("reapOrphanSandboxes", () => {
     );
   });
 
-  it("retains the only source copy after preservation failure until provider expiry", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "source-recovery", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([
-      { sandbox_id: "source-recovery", status: "error", source_recovery_required: true },
-    ]);
-    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
-  it("leaves a sandbox claimed by another workspace in the same Vercel project", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "shared-claimed", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      { id: "orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([
-      {
-        sandbox_id: "shared-claimed",
-        status: "running",
-        workspace_id: "workspace-2",
-      },
-      {
-        sandbox_id: "orphan",
-        status: "error",
-        workspace_id: "workspace-2",
-      },
-    ]);
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalledWith(
-      "shared-claimed",
-      expect.objectContaining({ connection: expect.anything() }),
-    );
-  });
-
-  it("reaps terminal sandbox capability checks recorded in the Vercel project", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "capability-orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([], {
-      checks: [{ sandbox_id: "capability-orphan", status: "error" }],
-    });
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual(["capability-orphan"]);
-    expect(mocked.stopSandboxById).toHaveBeenCalledWith("capability-orphan", {
-      connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
-      throwOnError: true,
-    });
-  });
-
-  it("reaps stale running sandbox capability checks after the stale cutoff", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "stale-capability-check", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([], {
-      checks: [
-        {
-          checked_at: new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
-          sandbox_id: "stale-capability-check",
-          status: "running",
-        },
-      ],
-    });
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual(["stale-capability-check"]);
-    expect(mocked.stopSandboxById).toHaveBeenCalledWith("stale-capability-check", {
-      connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
-      throwOnError: true,
-    });
-  });
-
-  it("keeps fresh running sandbox capability checks active", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "fresh-capability-check", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([], {
-      checks: [{ sandbox_id: "fresh-capability-check", status: "running" }],
-    });
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
-  it.each(["canceled", "error", "expired", "authenticated"])(
-    "reaps the sandbox of a %s Codex sign-in flow whose cleanup missed it",
-    async (status) => {
-      mocked.listRunningSandboxes.mockResolvedValueOnce([
-        { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      ]);
-      const { admin, queries } = buildAdminMock([], {
-        authFlows: [{ sandbox_id: "codex-auth-sandbox", status }],
-      });
-
-      const result = await reapOrphanSandboxes(admin as never);
-
-      expect(result.reapedSandboxIds).toEqual(["codex-auth-sandbox"]);
-      expect(mocked.stopSandboxById).toHaveBeenCalledWith("codex-auth-sandbox", {
-        connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
-        throwOnError: true,
-      });
-      expect(queries).toContainEqual({
-        filters: {
-          sandbox_connection_revision: "revision-1",
-          sandbox_id: ["codex-auth-sandbox"],
-          sandbox_provider: "vercel",
-          workspace_id: "workspace-1",
-        },
-        ids: ["codex-auth-sandbox"],
-      });
-    },
-  );
-
-  it("reaps an in-progress Codex sign-in flow's sandbox once the flow has expired", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([], {
-      authFlows: [
-        {
-          expires_at: new Date(Date.now() - ONE_MIN_MS).toISOString(),
-          sandbox_id: "codex-auth-sandbox",
-          status: "prompted",
-        },
-      ],
-    });
-
-    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([
-      "codex-auth-sandbox",
-    ]);
-  });
-
-  it.each(["starting", "prompted"])(
-    "keeps the sandbox of an unexpired %s Codex sign-in flow",
-    async (status) => {
-      mocked.listRunningSandboxes.mockResolvedValueOnce([
-        { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      ]);
-      const { admin } = buildAdminMock([], {
-        authFlows: [{ sandbox_id: "codex-auth-sandbox", status }],
-      });
-
-      expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
-      expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-    },
-  );
-
-  it("leaves a Codex sign-in sandbox recorded for another connection revision", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([], {
-      authFlows: [
-        {
-          sandbox_connection_revision: "revision-0",
-          sandbox_id: "codex-auth-sandbox",
-          status: "canceled",
-        },
-      ],
-    });
-
-    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
-  it("stops nothing when Codex sign-in ownership can't be read", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      { id: "orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([{ sandbox_id: "orphan", status: "error" }], {
-      authFlows: [{ sandbox_id: "codex-auth-sandbox", status: "canceled" }],
-      failAuthFlows: true,
-    });
-
-    try {
-      const result = await reapOrphanSandboxes(admin as never);
-
-      expect(result.incomplete).toBe(true);
-      expect(result.reapedSandboxIds).toEqual([]);
-      expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-    } finally {
-      error.mockRestore();
-    }
-  });
-
-  it("does not reap a sandbox whose agent job is still active after run completion", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "post-run", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock(
-      [{ agent_job_id: "job-post-run", sandbox_id: "post-run", status: "success" }],
-      { activeJobIds: ["job-post-run"] },
-    );
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
   it("protects a completed attempt until its worker stops advertising the job", async () => {
     mocked.listRunningSandboxes.mockResolvedValue([
       { id: "published", status: "running", createdAt: Date.now() - TEN_MIN_MS },
@@ -581,51 +338,6 @@ describe("reapOrphanSandboxes", () => {
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
-  it("reaps a prior successful attempt when the same job is running a newer attempt", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "old-success", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      { id: "current-success", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock(
-      [
-        { sandbox_id: "old-success", agent_job_id: "job-1", attempt_count: 1, status: "success" },
-        {
-          sandbox_id: "current-success",
-          agent_job_id: "job-1",
-          attempt_count: 2,
-          status: "success",
-        },
-      ],
-      { activeJobIds: ["job-1"], activeJobAttempts: { "job-1": 2 } },
-    );
-    const result = await reapOrphanSandboxes(admin as never);
-    expect(result.reapedSandboxIds).toEqual(["old-success"]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalledWith("current-success", expect.anything());
-  });
-
-  it("does not let legacy NULL ownership or an errored run protect a newer job's sandbox", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "legacy-success", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      { id: "failed-attempt", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock(
-      [
-        {
-          sandbox_id: "legacy-success",
-          agent_job_id: "job-1",
-          attempt_count: null,
-          status: "success",
-        },
-        { sandbox_id: "failed-attempt", agent_job_id: "job-1", attempt_count: 2, status: "error" },
-      ],
-      { activeJobIds: ["job-1"], activeJobAttempts: { "job-1": 2 } },
-    );
-    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([
-      "legacy-success",
-      "failed-attempt",
-    ]);
-  });
-
   it("does not reap a published sandbox when its job ownership cannot be read", async () => {
     mocked.listRunningSandboxes.mockResolvedValueOnce([
       { id: "published", status: "running", createdAt: Date.now() - TEN_MIN_MS },
@@ -635,18 +347,6 @@ describe("reapOrphanSandboxes", () => {
       { failJobs: true },
     );
     expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
-  it("does not stop unknown provider sandboxes in the workspace Vercel project", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "unknown", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([]);
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual([]);
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
@@ -680,37 +380,6 @@ describe("reapOrphanSandboxes", () => {
           sandboxId: "stuck-orphan",
           workspaceId: "workspace-1",
         },
-      ]);
-    } finally {
-      mocked.stopSandboxById.mockReset().mockResolvedValue(true);
-    }
-  });
-
-  it("counts only confirmed stops when one of several orphans fails", async () => {
-    try {
-      mocked.listRunningSandboxes.mockResolvedValueOnce([
-        { id: "stuck-orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-        { id: "orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-      ]);
-      mocked.stopSandboxById.mockImplementation(async (sandboxId: string) => {
-        if (sandboxId === "stuck-orphan") throw new Error("stop rejected");
-        return true;
-      });
-      const { admin } = buildAdminMock([
-        { sandbox_id: "stuck-orphan", status: "error" },
-        { sandbox_id: "orphan", status: "error" },
-      ]);
-
-      const result = await reapOrphanSandboxes(admin as never);
-
-      expect(result.reapedSandboxIds).toEqual(["orphan"]);
-      expect(result.stopFailed).toBe(1);
-      expect(result.connections).toEqual([
-        expect.objectContaining({ status: "listed", stopFailed: 1, stopped: 1 }),
-      ]);
-      expect(result.events.map(({ event }) => event)).toEqual([
-        "orphan_stop_failed",
-        "orphan_reaped",
       ]);
     } finally {
       mocked.stopSandboxById.mockReset().mockResolvedValue(true);

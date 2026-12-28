@@ -75,7 +75,6 @@ test.describe("sessions ledger 50-row fixture", () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // Open overflow and archive via shared toast flow (no confirm dialog).
     await page.getByRole("button", { name: "Actions for session #1", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Archive session" })).toBeVisible();
   });

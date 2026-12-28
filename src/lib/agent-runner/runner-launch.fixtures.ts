@@ -1,6 +1,10 @@
 import fc from "fast-check";
 
-import type { ChatGptCodexCredential, CodexCredential } from "@/lib/codex/contracts";
+import type {
+  ChatGptCodexCredential,
+  CodexCredential,
+  CodexCredentialType,
+} from "@/lib/codex/contracts";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import { FakeSandbox, type FakeExecCall } from "@/lib/sandbox/fake";
 import type { SandboxLogEntry } from "@/lib/sandbox/types";
@@ -109,14 +113,8 @@ export function stdout(
     .map((end, index) => ({ data: text.slice(points[index], end), stream: "stdout" as const }));
 }
 
-export const CODEX_CREDENTIAL_TYPES = [
-  "platform_api_key",
-  "codex_access_token",
-  "chatgpt_auth_json",
-] as const;
-
 export function codexCredential(
-  type: (typeof CODEX_CREDENTIAL_TYPES)[number],
+  type: CodexCredentialType,
   secret = "codex-credential",
 ): CodexCredential {
   if (type !== "chatgpt_auth_json") return { expiresAt: null, secret, type };

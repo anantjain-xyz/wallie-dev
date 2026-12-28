@@ -1,8 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
-
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { holdSupabaseSdk } from "./helpers/supabase-sdk-gate";
 
 const sessionsPath = "/w/acme-corp/sessions";
 const sessionPath = `${sessionsPath}/1001`;
@@ -22,26 +21,7 @@ async function holdSdk(browser: Browser, authPage: Page) {
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const sdkChunks = new Set(
-    readdirSync(".next/static/chunks").filter(
-      (file) =>
-        file.endsWith(".js") &&
-        readFileSync(`.next/static/chunks/${file}`, "utf8").includes("GoTrueClient"),
-    ),
-  );
-  expect(sdkChunks.size).toBeGreaterThan(0);
-  let releaseSdk!: () => void;
-  const sdkGate = new Promise<void>((resolve) => {
-    releaseSdk = resolve;
-  });
-  let requested = false;
-  await page.route("**/_next/static/chunks/*.js", async (route) => {
-    if (sdkChunks.has(new URL(route.request().url()).pathname.split("/").at(-1)!)) {
-      requested = true;
-      await sdkGate;
-    }
-    await route.continue();
-  });
+  const sdk = await holdSupabaseSdk(page);
 
   const joins: Array<{ topic: string; authenticated: boolean }> = [];
   const subscribed = new Set<string>();
@@ -72,11 +52,10 @@ async function holdSdk(browser: Browser, authPage: Page) {
     errors,
     joins,
     leaves,
-    releaseSdk,
-    requested: () => requested,
+    sdk,
     waitForSubscriptions,
     close: async () => {
-      releaseSdk();
+      sdk.release();
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await context.close();
     },
@@ -104,10 +83,7 @@ test("review and activity work while the SDK loads, then authenticated recovery 
 }) => {
   const fixture = await holdSdk(browser, authPage);
   const { page } = fixture;
-  let releaseApproval!: () => void;
-  const approvalGate = new Promise<void>((resolve) => {
-    releaseApproval = resolve;
-  });
+  const { promise: approvalGate, resolve: releaseApproval } = Promise.withResolvers<void>();
   let approvalRequested = false;
   await page.route(
     /\/api\/sessions\/[^/]+\/approval-review\?include=blockingTarget$/,
@@ -122,7 +98,7 @@ test("review and activity work while the SDK loads, then authenticated recovery 
     await page.goto(sessionsPath);
     await page.getByRole("link", { name: `Open session #1001: ${sessionTitle}` }).click();
     await expectArtifact(page);
-    await expect.poll(fixture.requested).toBe(true);
+    await expect.poll(fixture.sdk.requested).toBe(true);
     await expect.poll(() => approvalRequested).toBe(true);
     await expect(page.getByRole("button", { name: "Approve Plan", exact: true })).toBeDisabled();
     const approval = page.waitForResponse((response) =>
@@ -159,7 +135,7 @@ test("review and activity work while the SDK loads, then authenticated recovery 
     const capabilities = page.waitForResponse((response) =>
       /\/api\/sessions\/[^/]+\/review-capabilities$/.test(new URL(response.url()).pathname),
     );
-    fixture.releaseSdk();
+    fixture.sdk.release();
     const [snapshotResponse, capabilitiesResponse] = await Promise.all([
       snapshot,
       capabilities,
@@ -194,12 +170,12 @@ test("leaving before SDK completion does not retain the previous session subscri
   try {
     await page.goto(sessionPath, { waitUntil: "commit" });
     await expectReviewReady(page);
-    await expect.poll(fixture.requested).toBe(true);
+    await expect.poll(fixture.sdk.requested).toBe(true);
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
     ).toBeVisible();
-    fixture.releaseSdk();
+    fixture.sdk.release();
 
     await page.getByRole("link", { name: "Sessions", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();

@@ -41,7 +41,6 @@ async function download(page: Page, locator: Locator, directory: string) {
 
 export async function browseBenchmarkQualification(input: {
   witness: QualificationWitness;
-  workspaceSlug: string;
   appUrl: string;
   supabaseUrl: string;
   publishableKey: string;
@@ -86,7 +85,7 @@ export async function browseBenchmarkQualification(input: {
     const page = await context.newPage();
     page.setDefaultTimeout(25_000);
     page.setDefaultNavigationTimeout(45_000);
-    const comparison = `/w/${input.workspaceSlug}/benchmarks/${witness.suiteId}/comparisons/${witness.experimentId}`;
+    const comparison = `/w/${witness.workspaceSlug}/benchmarks/${witness.suiteId}/comparisons/${witness.experimentId}`;
     const query = `?factory=${witness.factoryId}`;
     assert.equal(
       (await page.goto(comparison + query, { waitUntil: "domcontentloaded" }))?.status(),

@@ -163,10 +163,7 @@ async function provePaginationRecovers(page: Page, panel: Locator, endpoint: str
     url.pathname === endpoint && url.searchParams.get("lane") === "ingress";
   const failure = "Couldn’t load more deliveries. Try again.";
   let pageAttempts = 0;
-  let releaseRetry: () => void = () => {};
-  const heldRetry = new Promise<void>((resolve) => {
-    releaseRetry = resolve;
-  });
+  const { promise: heldRetry, resolve: releaseRetry } = Promise.withResolvers<void>();
   async function handlePage(route: Route) {
     const url = new URL(route.request().url());
     if (!url.searchParams.has("cursor")) {

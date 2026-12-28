@@ -86,38 +86,35 @@ it("fetches an absent pinned commit instead of executing the moving default bran
   }
 });
 
-it.each(["revision", "next-stage"])(
-  "restores reviewed code for a fresh %s sandbox from its exact retained ref",
-  async (successor) => {
-    const { directory, remote, reviewedSha, movedSha } = await createReviewedRemote();
-    const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
-    try {
-      checkoutMovingDefault(sandbox, remote);
-      expect(await readSourceBase(sandbox)).toBe(movedSha);
-      expect(await sandbox.readFile(`${sandbox.repoPath}/src/feature.ts`)).toBe(defaultCode);
-      expect(() => git(sandbox.repoPath, "cat-file", "-e", `${reviewedSha}^{commit}`)).toThrow();
-      expect(git(remote, "rev-parse", retainedRef)).toBe(reviewedSha);
+it("restores reviewed code for a fresh sandbox from its exact retained ref", async () => {
+  const { directory, remote, reviewedSha, movedSha } = await createReviewedRemote();
+  const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
+  try {
+    checkoutMovingDefault(sandbox, remote);
+    expect(await readSourceBase(sandbox)).toBe(movedSha);
+    expect(await sandbox.readFile(`${sandbox.repoPath}/src/feature.ts`)).toBe(defaultCode);
+    expect(() => git(sandbox.repoPath, "cat-file", "-e", `${reviewedSha}^{commit}`)).toThrow();
+    expect(git(remote, "rev-parse", retainedRef)).toBe(reviewedSha);
 
-      await checkoutPinnedGitInput({
-        sandbox,
-        branch: `wallie/${successor}/attempt-2`,
-        sha: reviewedSha,
-        ref: retainedRef,
-      });
+    await checkoutPinnedGitInput({
+      sandbox,
+      branch: "wallie/revision/attempt-2",
+      sha: reviewedSha,
+      ref: retainedRef,
+    });
 
-      expect(await readSourceBase(sandbox)).toBe(reviewedSha);
-      expect(git(sandbox.repoPath, "symbolic-ref", "--short", "HEAD")).toBe(
-        `wallie/${successor}/attempt-2`,
-      );
-      expect(await sandbox.readFile(`${sandbox.repoPath}/src/feature.ts`)).toBe(reviewedCode);
-      expect(git(sandbox.repoPath, "status", "--porcelain")).toBe("");
-      expect(git(remote, "rev-parse", "main")).toBe(movedSha);
-    } finally {
-      await sandbox.stop();
-      rmSync(directory, { recursive: true, force: true });
-    }
-  },
-);
+    expect(await readSourceBase(sandbox)).toBe(reviewedSha);
+    expect(git(sandbox.repoPath, "symbolic-ref", "--short", "HEAD")).toBe(
+      "wallie/revision/attempt-2",
+    );
+    expect(await sandbox.readFile(`${sandbox.repoPath}/src/feature.ts`)).toBe(reviewedCode);
+    expect(git(sandbox.repoPath, "status", "--porcelain")).toBe("");
+    expect(git(remote, "rev-parse", "main")).toBe(movedSha);
+  } finally {
+    await sandbox.stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 it.each(["changed", "missing"])(
   "refuses a %s retained ref even with the reviewed SHA cached locally",

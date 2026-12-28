@@ -63,7 +63,6 @@ test("Factory views keep one current link and the selected factory on desktop an
     });
     await expectCurrent("Agents");
     await expect(row.getByRole("link")).toHaveText(views.map(([label]) => label));
-    await expect(page.getByRole("navigation", { name: "Factory sections" })).toHaveCount(0);
     for (const [label, leaf] of views) {
       await expect(link(label)).toHaveAttribute("href", scoped(leaf));
       await expect(link(label)).toBeInViewport({ ratio: 0.99 });

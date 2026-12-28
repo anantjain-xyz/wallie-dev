@@ -25,7 +25,6 @@ const fixture = z.object({
   mergeObservationId: z.uuid(),
   requestObservationId: z.uuid(),
   deploymentObservationId: z.uuid(),
-  prUrl: z.url(),
   ownerMemberId: z.uuid(),
   pipelineId: z.uuid(),
   stageId: z.uuid(),
@@ -88,6 +87,7 @@ export async function seedFactoryAnalytics(baseURL: string | undefined, windowDa
       | "factory-analytics-seed.sql"
       | "factory-benchmark-comparison-seed.sql"
       | "factory-benchmark-frontier-seed.sql"
+      | "factory-benchmark-live-seed.sql"
       | "factory-benchmark-results-seed.sql"
       | "factory-benchmark-trial-media-seed.sql"
       | "factory-failure-groups-seed.sql"
@@ -141,6 +141,7 @@ export async function seedFactoryAnalytics(baseURL: string | undefined, windowDa
 
     return {
       ...data,
+      admin,
       app: app.origin,
       ownerId,
       viewerId,
@@ -164,6 +165,17 @@ export async function seedFactoryAnalytics(baseURL: string | undefined, windowDa
           p_role: "manager",
         });
         if (error) throw error;
+        return member.data.id;
+      },
+      async readActivations() {
+        const { data: activations, error } = await admin
+          .from("factory_definition_activations")
+          .select("activation_number,revision_id")
+          .eq("workspace_id", data.workspaceId)
+          .eq("factory_id", data.factoryId)
+          .order("activation_number");
+        if (error) throw error;
+        return activations;
       },
       async archiveFactory() {
         const { error } = await admin.rpc("archive_factory", {

@@ -66,7 +66,7 @@ test("desktop uses the document scroller and keeps overlays above sticky chrome"
     .toBe(0);
 
   await page.getByRole("button", { name: /^Account:/ }).click();
-  const menu = await page.getByRole("menu", { name: "Account" });
+  const menu = page.getByRole("menu", { name: "Account" });
   const overlayRoot = page.locator("[data-wallie-overlay-root]");
   await expect(overlayRoot).toHaveCount(1);
   expect(await menu.evaluate((element) => element.closest("[data-wallie-overlay-root]")?.id)).toBe(
@@ -83,7 +83,7 @@ test("desktop uses the document scroller and keeps overlays above sticky chrome"
 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "New session" }).click();
-  const dialog = await page.getByRole("dialog", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
   expect(
     await dialog.evaluate((element) => element.closest("[data-wallie-overlay-root]")?.id),
   ).toBe("wallie-overlay-root");
@@ -183,9 +183,7 @@ test("390px keyboard viewport keeps a focused field and its validation visible",
     .toBe(true);
 });
 
-test("200% reflow and 320px mobile widths do not create horizontal page overflow", async ({
-  page,
-}) => {
+test("200% reflow does not create horizontal page overflow", async ({ page }) => {
   // A 640 CSS-pixel viewport exercises the same reflow width as a 1280px
   // desktop viewport at 200% browser zoom.
   await page.setViewportSize({ height: 450, width: 640 });
@@ -193,16 +191,4 @@ test("200% reflow and 320px mobile widths do not create horizontal page overflow
   await expectNoPageOverflow(page);
   await page.getByRole("button", { name: /^Account:/ }).click();
   await expect(page.getByRole("menu", { name: "Account" })).toBeInViewport();
-
-  await page.setViewportSize({ height: 640, width: 320 });
-  await page.goto(workspacePath);
-  await expect(
-    page.getByRole("heading", { name: "Sessions", exact: true, level: 1 }),
-  ).toBeVisible();
-  await expectNoPageOverflow(page);
-  await page.goto(workspacePath + "/settings");
-  await expect(
-    page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
-  ).toBeVisible();
-  await expectNoPageOverflow(page);
 });

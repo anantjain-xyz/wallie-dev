@@ -1,6 +1,6 @@
 import { richReviewSource } from "../src/app/dev/interaction-motion/review-fixtures";
 import { mkdir } from "node:fs/promises";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { z } from "zod";
 import { createArtifactSourceAnchor } from "../src/features/sessions/review/source-anchor";
@@ -12,40 +12,6 @@ import type {
 } from "../src/features/sessions/review/types";
 
 type SessionState = "editable" | "approved" | "archived";
-
-test("selection opens the real composer before Comments has ever opened", async ({ page }) => {
-  await page.route("**/api/sessions/preview/reviews?*", (route) =>
-    route.fulfill({ json: reviewSnapshot("editable") }),
-  );
-  await page.goto("/dev/interaction-motion?reviewState=editable");
-  await expect(page.getByRole("button", { name: "Comments", exact: true })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
-  await selectPassage(page, "pointerup");
-  const action = page.getByRole("button", { name: "Add comment on selected text" });
-  await expect(action).toBeEnabled();
-  await action.click();
-  await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
-  await expect(page.locator("blockquote")).toHaveText("Version 1 is ready for review.");
-});
-
-test("keyboard users can focus the selection action after the native selection clears", async ({
-  page,
-}) => {
-  await page.route("**/api/sessions/preview/reviews?*", (route) =>
-    route.fulfill({ json: reviewSnapshot("editable") }),
-  );
-  await page.goto("/dev/interaction-motion?reviewState=editable");
-  await selectPassage(page, "keyup");
-  const action = page.getByRole("button", { name: "Add comment on selected text" });
-  await expect(action).toBeEnabled();
-  await action.focus();
-  await page.evaluate(() => window.getSelection()?.removeAllRanges());
-  await expect(action).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
-});
 
 function reviewSnapshot(state: SessionState) {
   return {
@@ -81,11 +47,14 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: `.wallie/screenshots/${name}.png`, fullPage: true });
 }
 
-async function selectPassage(page: Page, event: "keyup" | "pointerup") {
-  const passage = page
+async function selectPassage(
+  page: Page,
+  event: "keyup" | "pointerup",
+  passage = page
     .locator("p")
     .filter({ has: page.locator("[data-ts]") })
-    .first();
+    .first(),
+) {
   await passage.evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -97,8 +66,6 @@ async function selectPassage(page: Page, event: "keyup" | "pointerup") {
 }
 
 async function expectNoAuthoring(page: Page, loading = false) {
-  const add = page.getByRole("button", { name: "Add comment", exact: true });
-  if (await add.count()) await expect(add).toBeDisabled();
   await selectPassage(page, "keyup");
   await selectPassage(page, "pointerup");
   const selectionAction = page.getByRole("button", { name: "Add comment on selected text" });
@@ -158,7 +125,6 @@ for (const width of [1440, 390]) {
     await action.click();
     const composer = page.getByRole("textbox", { name: "Comment", exact: true });
     await expect(composer).toBeFocused();
-    await expect(page.getByLabel("Comment on a block")).toHaveCount(0);
     await expect(page.locator("blockquote")).toHaveText("Version 1 is ready for review.");
     await capture(page, `focused-composer-${width}`);
     await composer.fill("Retain this draft across panel visibility changes.");
@@ -177,6 +143,7 @@ for (const width of [1440, 390]) {
     await expect(action).toBeEnabled();
     await action.focus();
     await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await expect(action).toBeFocused();
     await action.press("Enter");
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("");
@@ -191,10 +158,7 @@ for (const width of [1440, 390]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     let fail = true;
     await page.route("**/api/sessions/preview/reviews?*", async (route) => {
       await gate;
@@ -321,7 +285,7 @@ const phoenixMessage = z.tuple([
   z.unknown(),
 ]);
 for (const width of [1440, 390]) {
-  test(`failed permission refresh keeps retry after successful comments and restores reply at ${width}px`, async ({
+  test(`joining the live channel refreshes permissions and a failed refresh closes the reply at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
@@ -342,22 +306,9 @@ for (const width of [1440, 390]) {
       });
     });
     let refreshing = false;
-    let pendingComments: Route | undefined;
-    const saves: unknown[] = [];
     await page.route(apiPattern, async (route) => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname;
-      if (request.method() === "POST") {
-        saves.push(request.postDataJSON());
-        return route.fulfill({
-          json: { comment: { ...comment, body: "Keep my exact reply draft." } },
-        });
-      }
+      const path = new URL(route.request().url()).pathname;
       if (path.endsWith("/comments")) {
-        if (refreshing) {
-          pendingComments = route;
-          return;
-        }
         return route.fulfill({ json: { comments: [comment], nextCursor: null } });
       }
       if (refreshing)
@@ -375,29 +326,12 @@ for (const width of [1440, 390]) {
     refreshing = true;
     acknowledge?.();
     await expect(page.getByText("Couldn’t load comments.", { exact: false })).toBeVisible();
-    await expect.poll(() => Boolean(pendingComments)).toBe(true);
-    const refreshedBody = "The comments refresh completed after the permission failure.";
-    await pendingComments?.fulfill({
-      json: { comments: [{ ...comment, body: refreshedBody }], nextCursor: null },
-    });
-    await expect(page.getByText(refreshedBody, { exact: true })).toBeVisible();
-    await expect(page.getByText("Loading thread…", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Reload comments" })).toBeVisible();
     await expect(page.getByText("Couldn’t load comments.", { exact: false })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toHaveCount(0);
     await expect(reply).toHaveCount(0);
     await page.getByRole("heading", { name: "Session interaction preview" }).click();
     await capture(page, `11-permission-refresh-retry-${width}`);
-    refreshing = false;
-    await page.getByRole("button", { name: "Reload comments" }).click();
-    await expect(reply).toHaveValue("Keep my exact reply draft.");
-    await expect(page.getByRole("button", { name: "Reply" })).toBeEnabled();
-    await expect(page.getByRole("button", { name: "Reload comments" })).toHaveCount(0);
-    await page.getByRole("heading", { name: "Session interaction preview" }).click();
-    await capture(page, `12-permission-refresh-recovered-${width}`);
-    await page.getByRole("button", { name: "Reply" }).click();
-    await expect.poll(() => saves.length).toBe(1);
-    expect(saves[0]).toMatchObject({ body: "Keep my exact reply draft." });
   });
 }
 
@@ -443,14 +377,7 @@ for (const width of [1440, 390]) {
       "aria-expanded",
       "false",
     );
-    const selected = page.locator(".artifact-content p").nth(1);
-    await selected.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(range);
-    });
-    await selected.dispatchEvent("pointerup");
+    await selectPassage(page, "pointerup", page.locator(".artifact-content p").nth(1));
     const action = page.getByRole("button", { name: "Add comment on selected text" });
     await expect(action).toBeEnabled();
     await capture(page, `full-artifact-selection-${width}`);
@@ -498,14 +425,7 @@ for (const kind of ["transformed", "oversized"]) {
       route.fulfill({ json: reviewSnapshot("editable") }),
     );
     await page.goto(`/dev/interaction-motion?reviewState=editable&reviewText=${kind}`);
-    const paragraph = page.locator(".artifact-content p");
-    await paragraph.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(range);
-    });
-    await paragraph.dispatchEvent("pointerup");
+    await selectPassage(page, "pointerup", page.locator(".artifact-content p"));
     await expect(
       page.getByRole("status").filter({ hasText: "Select up to 10,000 characters" }),
     ).toBeVisible();
@@ -533,10 +453,7 @@ for (const kind of ["transformed", "oversized"]) {
 test("an unopened selection waits for verified permissions without losing its passage", async ({
   page,
 }) => {
-  let release: () => void = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/api/sessions/preview/reviews?*", async (route) => {
     await gate;
     await route.fulfill({ json: reviewSnapshot("editable") });

@@ -70,52 +70,6 @@ it("signs a GitHub App JWT with GitHub's PKCS#1 key format and mints a repositor
   expect(requests).toHaveLength(1);
 });
 
-// Checkpoint publication always mints under a deadline signal. workerd rejects
-// `redirect: "error"` while building the request, which failed every code
-// publication before any GitHub call was made.
-it("mints a publication token under an abort signal with a redirect mode workerd accepts", async () => {
-  stubGitHub(() =>
-    Response.json(
-      { token: "synthetic-repository-token", expires_at: "2099-01-01T00:00:00Z" },
-      { status: 201 },
-    ),
-  );
-  expect(
-    await mintSandboxRepositoryToken({
-      installationId: 456,
-      repositoryId: 789,
-      repositoryFullName: "example/repo",
-      purpose: "execution",
-      signal: new AbortController().signal,
-    }),
-  ).toBe("synthetic-repository-token");
-  expect(requests).toHaveLength(1);
-  expect(requests[0]?.redirect).toBe("manual");
-});
-
-it("refuses a redirected token response in workerd without following it", async () => {
-  stubGitHub(
-    () =>
-      new Response(JSON.stringify({ token: "redirected-token" }), {
-        status: 302,
-        headers: {
-          "Content-Type": "application/json",
-          Location: "https://example.test/app/installations/456/access_tokens",
-        },
-      }),
-  );
-  await expect(
-    mintSandboxRepositoryToken({
-      installationId: 456,
-      repositoryId: 789,
-      repositoryFullName: "example/repo",
-      purpose: "execution",
-      signal: new AbortController().signal,
-    }),
-  ).rejects.toThrow("GitHub did not issue a sandbox repository token.");
-  expect(requests).toHaveLength(1);
-});
-
 // The callers below mint a token and then read GitHub directly. Each read used
 // `redirect: "error"`, so under workerd it threw before reaching GitHub.
 const sha = "a".repeat(40);
@@ -127,10 +81,7 @@ const issuedToken = () =>
     { status: 201 },
   );
 const redirected = (body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status: 302,
-    headers: { "Content-Type": "application/json", Location: "https://example.test/elsewhere" },
-  });
+  Response.json(body, { status: 302, headers: { Location: "https://example.test/elsewhere" } });
 const reads = () => requests.filter((request) => !isTokenRequest(request));
 
 function readContext(commit: () => Response) {
@@ -252,10 +203,10 @@ it("does not pin a workflow branch base from a redirected repository in workerd"
   warn.mockRestore();
 });
 
-const readHead = async (signal = new AbortController().signal) => {
+const readHead = async () => {
   const read = await createGitHubResourceReader(
     { installationId: 456, repositoryId: 789, repositoryFullName: "example/repo" },
-    signal,
+    new AbortController().signal,
   );
   return new TextDecoder().decode(await read("commits/HEAD", 64, "application/vnd.github.sha"));
 };

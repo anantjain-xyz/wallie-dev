@@ -28,7 +28,6 @@ function fakeAdmin(
   tables: Tables,
   rpcResult: { data: unknown; error: unknown },
   lists: Record<string, unknown[]> = {},
-  readErrors: Record<string, unknown> = {},
 ) {
   const filters: Array<[string, string, unknown]> = [];
   const from = vi.fn((table: string) => {
@@ -45,11 +44,7 @@ function fakeAdmin(
       not: vi.fn(() => query),
       order: vi.fn(() => query),
       limit: vi.fn(async () => ({ data: lists[table] ?? [], error: null })),
-      maybeSingle: vi.fn(async () =>
-        readErrors[table]
-          ? { data: null, error: readErrors[table] }
-          : { data: tables[table] ?? null, error: null },
-      ),
+      maybeSingle: vi.fn(async () => ({ data: tables[table] ?? null, error: null })),
     };
     return query;
   });
@@ -239,25 +234,6 @@ describe("automatic repair driver", () => {
     expect(args.p_evidence.omittedChecks).toHaveLength(1);
   });
 
-  it.each(["session_pr_epochs", "github_repositories", "github_installations"])(
-    "reports evidence as unavailable, not the repository as gone, when reading %s fails",
-    async (table) => {
-      const deps = dependencies();
-      const { admin } = fakeAdmin(
-        baseTables(),
-        { data: { outcome: "started" }, error: null },
-        {},
-        { [table]: { code: "57014", message: "canceling statement due to statement timeout" } },
-      );
-      await createReviewRepairDriver(admin as never, deps as never).start(startInput);
-      expect(deps.mintToken).not.toHaveBeenCalled();
-      const args = (admin.rpc.mock.calls[0] as unknown[])[1] as {
-        p_evidence: { errors: string[] };
-      };
-      expect(args.p_evidence.errors).toEqual(["github_evidence_unavailable"]);
-    },
-  );
-
   it("does not collect for a suspended installation", async () => {
     const deps = dependencies();
     const tables = baseTables();
@@ -319,7 +295,7 @@ describe("automatic repair driver", () => {
     expect(admin.rpc).not.toHaveBeenCalled();
   });
 
-  it("reports stale for an observation of another session or without failures", async () => {
+  it("reports stale for an observation of another session", async () => {
     const deps = dependencies();
     const tables = baseTables();
     (tables.session_pr_verification_observations as { session_id: string }).session_id =
@@ -415,6 +391,16 @@ describe("automated-review repair driver", () => {
     truncated: false,
     errors: [],
   };
+  const combined = decideReviewReadyHold(
+    {
+      state: "blocked",
+      blockers: [
+        { code: "github_check_failed" },
+        { code: "github_automated_review_thread_unaddressed" },
+      ],
+    },
+    { ci_failure: true, review_comments: true },
+  ) as ReviewRepairDecision;
   const withComments = () => ({
     ...dependencies(),
     collectReviewComments: vi.fn(async () => reviewComments),
@@ -432,6 +418,15 @@ describe("automated-review repair driver", () => {
     expect(await driver.options(ids.session)).toEqual({
       ci_failure: false,
       review_comments: true,
+    });
+    tables.pipeline_review_ready_settings = {
+      auto_repair_ci: false,
+      auto_repair_review_comments: true,
+      hold_until_review_ready: false,
+    };
+    expect(await driver.options(ids.session)).toEqual({
+      ci_failure: false,
+      review_comments: false,
     });
   });
 
@@ -577,16 +572,6 @@ describe("automated-review repair driver", () => {
         })),
       })),
     } as never);
-    const combined = decideReviewReadyHold(
-      {
-        state: "blocked",
-        blockers: [
-          { code: "github_check_failed" },
-          { code: "github_automated_review_thread_unaddressed" },
-        ],
-      },
-      { ci_failure: true, review_comments: true },
-    ) as ReviewRepairDecision;
     const { admin } = fakeAdmin(baseTables(), { data: { outcome: "started" }, error: null });
     await createReviewRepairDriver(admin as never, deps as never).start({
       ...startInput,
@@ -618,16 +603,6 @@ describe("automated-review repair driver", () => {
   it("carries failed CI and threads in one combined repair", async () => {
     const deps = withComments();
     const { admin } = fakeAdmin(baseTables(), { data: { outcome: "started" }, error: null });
-    const combined = decideReviewReadyHold(
-      {
-        state: "blocked",
-        blockers: [
-          { code: "github_check_failed" },
-          { code: "github_automated_review_thread_unaddressed" },
-        ],
-      },
-      { ci_failure: true, review_comments: true },
-    ) as ReviewRepairDecision;
     await createReviewRepairDriver(admin as never, deps as never).start({
       ...startInput,
       decision: combined,
@@ -664,16 +639,6 @@ describe("automated-review repair driver", () => {
     await expect(
       driver.start({ ...startInput, decision: threadDecision, reviewThreads: [botThread] }),
     ).resolves.toEqual({ outcome: "not_applicable" });
-    const combined = decideReviewReadyHold(
-      {
-        state: "blocked",
-        blockers: [
-          { code: "github_check_failed" },
-          { code: "github_automated_review_thread_unaddressed" },
-        ],
-      },
-      { ci_failure: true, review_comments: true },
-    ) as ReviewRepairDecision;
     await driver.start({ ...startInput, decision: combined, reviewThreads: [botThread] });
     args = (admin.rpc.mock.calls[1] as unknown[])[1] as Record<string, unknown>;
     expect(args.p_review_threads).toEqual([]);

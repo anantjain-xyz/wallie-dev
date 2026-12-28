@@ -1,21 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentEvent } from "@/lib/agent-runner/types";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { SandboxHandle } from "@/lib/sandbox/types";
-import type { Database, Tables } from "@/lib/supabase/database.types";
 
 import { processPipelineJob } from "./processor";
+import { PipelineWorld, type Row } from "./processor-world.fixtures";
 
-type Row = Record<string, unknown>;
 type Response = { data: unknown; error: { code?: string; message: string } | null };
 type SandboxRequest = {
   mode?: { kind: string; sha?: string };
@@ -85,200 +82,41 @@ vi.mock("./source-checkpoint", async (importOriginal) => ({
 }));
 vi.mock("./auto-approve-plan", () => ({ maybeAutoApprovePlanStage: async () => undefined }));
 
-const workspace = { workspace_id: "workspace" };
-const agentPrompt = "Follow the house style.";
-const agentId = "00000000-0000-4000-8000-000000000001";
-const promptId = "00000000-0000-4000-8000-000000000002";
-
-const job = (attempt: number): Tables<"agent_jobs"> => ({
-  ...workspace,
-  attempt_count: attempt,
-  claimed_worker_runtime: null,
-  created_at: "2026-12-10T10:00:00.000Z",
-  dedupe_key: "pipeline:session:active",
-  finished_at: null,
-  git_continuity_release_revision: null,
-  id: "job",
-  is_repair: false,
-  last_error: null,
-  requested_by_member_id: null,
-  scheduled_at: null,
-  session_id: "session",
-  stage_id: "stage",
-  stage_name: "Build",
-  stage_slug: "build",
-  started_at: null,
-  status: "running",
-  trigger_type: "manual_run",
-  updated_at: "2026-12-10T10:00:00.000Z",
-});
-
-/** The rows one attempt reads. `gitInputs` outlives an attempt, as the job's pinned input does. */
-function tables(attempt: number, gitInputs: Row[] = []): Record<string, Row[]> {
-  return {
-    agent_runs: [
-      {
-        ...workspace,
-        agent_id: agentId,
-        agent_prompt_revision_id: promptId,
-        attempt_count: attempt,
-        id: `run-${attempt}`,
-        sandbox_id: null,
-        session_id: "session",
-        status: "running",
-      },
-    ],
-    factory_agent_prompt_revisions: [
-      {
-        ...workspace,
-        agent_id: agentId,
-        factory_id: "factory",
-        id: promptId,
-        prompt_md: agentPrompt,
-        prompt_sha256: createHash("sha256").update(agentPrompt).digest("hex"),
-      },
-    ],
-    github_installations: [
-      { ...workspace, id: "installation", installation_id: 42, suspended: false },
-    ],
-    github_repositories: [
-      {
-        ...workspace,
-        default_branch: "main",
-        default_programming_language: null,
-        factory_id: "factory",
-        full_name: "acme/app",
-        github_installation_id: "installation",
-        github_installations: { suspended: false, ...workspace },
-        html_url: "https://github.com/acme/app",
-        id: "repository",
-        is_archived: false,
-        private: true,
-      },
-    ],
-    pipeline_stages: [
-      {
-        ...workspace,
-        anyone_can_approve: true,
-        approver_member_ids: [],
-        archived_at: null,
-        description: "",
-        id: "stage",
-        name: "Build",
-        pipeline_id: "pipeline",
-        position: 1,
-        prompt_template_md: "Build {{session.title}}",
-        slug: "build",
-      },
-    ],
-    pipelines: [{ ...workspace, id: "pipeline", operating_rules_md: "" }],
-    session_job_git_inputs: gitInputs,
-    sessions: [
-      {
-        ...workspace,
-        archived_at: null,
-        creator_member_id: "member",
-        current_artifact_version: 0,
-        current_stage_id: "stage",
-        execute_pinned_definition: false,
-        execution_purpose: "production",
-        factory_definition_revision_id: null,
-        factory_id: "factory",
-        github_repository_id: "repository",
-        id: "session",
-        phase_status: "in_progress",
-        pipeline_id: "pipeline",
-        prompt_md: "Add single sign-on",
-        rejection_count: 0,
-        specification_stage_id: null,
-        title: "Sign-on",
-      },
-    ],
-    workspace_agent_config: [
-      { ...workspace, key: "agent_provider", value_json: "claude-code" },
-      { ...workspace, key: "max_retries", value_json: 3 },
-    ],
-  };
-}
-
-/** A lazily run PostgREST request over in-memory rows. */
-function select(rows: Row[]) {
-  let patch: Row | undefined;
-  let single = false;
-  let matches = rows;
-  const value = (row: Row, column: string) =>
-    column.split(".").reduce<unknown>((part, key) => (part as Row | undefined)?.[key], row);
-  const keep = (test: (row: Row) => boolean) => ((matches = matches.filter(test)), query);
-  const query = {
-    abortSignal: () => query,
-    eq: (column: string, expected: unknown) => keep((row) => value(row, column) === expected),
-    in: (column: string, expected: unknown[]) =>
-      keep((row) => expected.includes(value(row, column))),
-    insert: () => query,
-    limit: () => query,
-    lt: () => keep(() => false),
-    maybeSingle: () => ((single = true), query),
-    neq: (column: string, expected: unknown) => keep((row) => value(row, column) !== expected),
-    order: () => query,
-    select: () => query,
-    single: () => ((single = true), query),
-    then: (resolve: (value: Response) => unknown, reject: (error: unknown) => unknown) => {
-      if (patch) for (const row of matches) Object.assign(row, patch);
-      const copies = matches.map((row) => ({ ...row }));
-      return Promise.resolve({ data: single ? (copies[0] ?? null) : copies, error: null }).then(
-        resolve,
-        reject,
-      );
-    },
-    update: (row: Row) => ((patch = row), query),
-  };
-  return query;
-}
-
 type Rpc = (args: Row, signal: () => AbortSignal | undefined) => unknown;
 
-/** Runs one real attempt against in-memory rows; an RPC a test does not model answers `true`. */
+/** Runs one real attempt of a job; `rpc` replaces database functions, and may see each call's signal. */
 function runAttempt(input: {
   attempt?: number;
   deadlineAt?: string;
+  /** Outlives an attempt, as the job's pinned input does. */
   gitInputs?: Row[];
   rpc: Record<string, Rpc>;
 }) {
-  const attempt = input.attempt ?? 1;
-  const store = tables(attempt, input.gitInputs);
-  const functions: Record<string, Rpc> = {
-    fail_session_job_attempt: () => "error",
-    fail_stalled_session_job_attempt: () => "error",
-    get_session_execution_budget: () => [],
-    get_session_retry_checkpoint: () => [],
-    load_attempt_predecessor_approvals: () => [],
-    record_session_run_usage: () => [{ accepted: true, exhaustion_code: null }],
-    start_session_job_attempt: () => `run-${attempt}`,
-    ...input.rpc,
+  const { database, job } = new PipelineWorld();
+  job.attempt_count = input.attempt ?? 1;
+  database.tables.session_job_git_inputs = input.gitInputs ?? [];
+  const { client } = database;
+  const rpc = (name: string, args: Row = {}) => {
+    if (!input.rpc[name]) return (client.rpc as (name: string, args: Row) => unknown)(name, args);
+    let signal: AbortSignal | undefined;
+    const call = async (): Promise<Response> => {
+      try {
+        return { data: await input.rpc[name](args, () => signal), error: null };
+      } catch (error) {
+        return { data: null, error: { code: "23514", message: String(error) } };
+      }
+    };
+    const query = {
+      abortSignal: (value: AbortSignal) => ((signal = value), query),
+      maybeSingle: () => query,
+      single: () => query,
+      then: (resolve: (value: Response) => unknown, reject: (error: unknown) => unknown) =>
+        call().then(resolve, reject),
+    };
+    return query;
   };
-  const admin = {
-    from: (table: string) => select((store[table] ??= [])),
-    rpc: (name: string, args: Row = {}) => {
-      let signal: AbortSignal | undefined;
-      const call = async (): Promise<Response> => {
-        try {
-          return { data: await (functions[name] ?? (() => true))(args, () => signal), error: null };
-        } catch (error) {
-          return { data: null, error: { code: "23514", message: String(error) } };
-        }
-      };
-      const query = {
-        abortSignal: (value: AbortSignal) => ((signal = value), query),
-        maybeSingle: () => query,
-        single: () => query,
-        then: (resolve: (value: Response) => unknown, reject: (error: unknown) => unknown) =>
-          call().then(resolve, reject),
-      };
-      return query;
-    },
-    storage: { from: () => ({ upload: async () => ({ data: {}, error: null }) }) },
-  } as unknown as SupabaseClient<Database>;
-  return processPipelineJob({ admin, job: job(attempt), deadlineAt: input.deadlineAt });
+  const admin = { ...client, rpc } as unknown as typeof client;
+  return processPipelineJob({ admin, job, deadlineAt: input.deadlineAt });
 }
 
 beforeEach(() => {
@@ -363,14 +201,14 @@ describe("the source of a job's attempts", () => {
                 // One immutable input per job; another observation is refused.
                 pin_session_job_git_input: (args) => {
                   gitInputs[0] ??= {
-                    ...workspace,
+                    workspace_id: "ws-1",
                     base_branch: args.p_base_branch,
                     input_ref: null,
                     input_sha: args.p_observed_sha,
-                    job_id: "job",
-                    repository_full_name: "acme/app",
-                    repository_id: "repository",
-                    session_id: "session",
+                    job_id: "job-1",
+                    repository_full_name: "acme/widgets",
+                    repository_id: "repo-1",
+                    session_id: "sess-1",
                   };
                   if (gitInputs[0].input_sha !== args.p_observed_sha) throw new Error("mismatch");
                   return gitInputs;
@@ -402,7 +240,7 @@ const idleSandbox = async (): Promise<SandboxHandle> => ({
   writeFile: async () => undefined,
 });
 const pinnedInput: Rpc = () => [
-  { base_branch: "main", input_ref: null, input_sha: sha, repository_id: "repository" },
+  { base_branch: "main", input_ref: null, input_sha: sha, repository_id: "repo-1" },
 ];
 
 describe("an agent that is still working when time to save its work must begin", () => {
@@ -505,6 +343,8 @@ describe("the execution budget calls of an attempt", () => {
           const attempt = runAttempt({
             deadlineAt: new Date(Date.now() + lifetimeMs).toISOString(),
             rpc: {
+              // The mocked publication does not settle the run it would complete.
+              complete_session_job_attempt: () => true,
               get_session_execution_budget: budgetCall([]),
               pin_session_job_git_input: pinnedInput,
               record_session_run_usage: budgetCall([{ accepted: true, exhaustion_code: null }]),

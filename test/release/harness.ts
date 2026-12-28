@@ -37,12 +37,8 @@ vi.mock("@/features/github/sandbox-token", () => ({ mintSandboxRepositoryToken: 
 
 const exec = promisify(execFile);
 export type Admin = SupabaseClient<Database>;
-export type ReleaseState = {
-  enabled: boolean;
-  revision: number;
-  reason: string;
-  updated_at: string;
-};
+export type ReleaseState =
+  Database["public"]["Functions"]["get_git_continuity_release_state"]["Returns"][number];
 export type ProviderPr = {
   number: number;
   html_url: string;
@@ -137,14 +133,6 @@ export async function claimJob(admin: Admin, expectedJobId: string): Promise<Tab
   return rows[0];
 }
 
-export function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((complete) => {
-    resolve = complete;
-  });
-  return { promise, resolve };
-}
-
 /** Local adapters replace external transport only; pipeline and Git algorithms remain real. */
 export async function configureTransport(input: {
   root: string;
@@ -160,12 +148,10 @@ export async function configureTransport(input: {
     await import("@/lib/pipeline/source-delivery-git-core");
   const state = {
     blockedCheckpointPush: false,
-    blockedCanonicalPush: false,
     prs: input.initialPrs ? structuredClone(input.initialPrs) : ([] as ProviderPr[]),
     createCount: 0,
     runnerStarts: 0,
     sandboxes: [] as InstanceType<typeof FakeSandbox>[],
-    initialHeads: [] as string[],
   };
   const canonicalUrl = `https://github.com/${input.repositoryName}.git`;
   const dependencies = () => ({
@@ -181,11 +167,6 @@ export async function configureTransport(input: {
           args.some((arg) => arg.includes(":refs/wallie/checkpoints/"))
         )
           throw new Error("Controlled checkpoint transport outage.");
-        if (
-          state.blockedCanonicalPush &&
-          args.some((arg) => arg.includes(":refs/heads/wallie/sessions/"))
-        )
-          throw new Error("Controlled canonical transport outage.");
       }
       return exec("git", mapped, { ...options, encoding: "utf8" });
     }) satisfies GitExecutor,
@@ -207,7 +188,6 @@ export async function configureTransport(input: {
     start: async function* (start: AgentRunnerStartInput) {
       state.runnerStarts++;
       assert(start.sandbox, "Runner must receive a real local sandbox.");
-      state.initialHeads.push(await git(start.sandbox.repoPath, "rev-parse", "HEAD"));
       yield* input.run(start);
     },
   }));

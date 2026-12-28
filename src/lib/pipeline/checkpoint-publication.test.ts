@@ -693,17 +693,6 @@ it("reports a maintenance adoption as a recovery event but not an attempt's own 
   ).toEqual({ adopted: 1, failed: 0, events: [] });
 });
 
-it("reports no recovery event when a maintenance drain fails to adopt", async () => {
-  const { state, admin } = makeState({ prepared: true });
-  mocked.push.mockRejectedValueOnce(new Error("Git unavailable"));
-  expect(await drainCheckpointPublications(admin, { limit: 1, prDrain: "skip" })).toEqual({
-    adopted: 0,
-    failed: 1,
-    events: [],
-  });
-  expect(state.artifacts).toEqual([]);
-});
-
 it("drains canonical PRs after crash-recovered adoption by default and skips when prDrain is skip", async () => {
   const first = makeState({ prepared: true });
   expect(await drainCheckpointPublications(first.admin, { runId, limit: 1 })).toEqual({

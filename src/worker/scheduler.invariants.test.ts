@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Tables } from "@/lib/supabase/database.types";
 
-import type { WorkerConfig } from "./config";
+import { testWorkerConfig } from "./config.fixtures";
 import type { ClaimNextResult } from "./loop";
 
 const mocked = vi.hoisted(() => ({
@@ -25,18 +25,7 @@ type Job = Tables<"agent_jobs">;
 type ReadyJob = { id: string; attempt: number; benchmark: boolean };
 type Pending = { label: string; finish: () => void };
 
-const config: WorkerConfig = {
-  jobTimeoutMs: 1_800_000,
-  defaultConcurrencyLimit: 2,
-  defaultStallTimeoutMs: 900_000,
-  heartbeatIntervalMs: 10_000,
-  maxConcurrentJobs: 3,
-  pollIntervalMs: 2_000,
-  reconcileIntervalMs: 60_000,
-  sandboxReapIntervalMs: 60_000,
-  stallSweepIntervalMs: 30_000,
-  workerId: "worker-test",
-};
+const config = { ...testWorkerConfig, maxConcurrentJobs: 3 };
 
 /** Lets every queued microtask run; nothing in these tests waits on a clock. */
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));

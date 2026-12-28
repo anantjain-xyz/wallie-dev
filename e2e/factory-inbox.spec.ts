@@ -6,28 +6,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { selectWorkspaceFactory, workspaceFactoryPicker } from "./helpers/select";
+import { checked, loopbackUrl, row } from "./helpers/local-stack";
 
 type Admin = SupabaseClient<Database>;
-
-function localOrigin(value: string | undefined) {
-  if (!value) throw new Error("Set a disposable local app and Supabase URL.");
-  const url = new URL(value);
-  if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-    throw new Error("Inbox qualification requires loopback services.");
-  return url.origin;
-}
-
-async function read<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  if (data == null) throw new Error("Inbox fixture row is missing.");
-  return data;
-}
-
-async function write(operation: PromiseLike<{ error: unknown }>) {
-  const { error } = await operation;
-  if (error) throw error;
-}
 
 async function publishFixture(
   admin: Admin,
@@ -36,7 +17,7 @@ async function publishFixture(
   version: number,
   body: string,
 ) {
-  const artifact = await read(
+  const artifact = await row(
     admin
       .from("session_artifacts")
       .insert({
@@ -50,7 +31,7 @@ async function publishFixture(
       .select("id")
       .single(),
   );
-  await write(
+  await checked(
     admin
       .from("sessions")
       .update({
@@ -74,14 +55,14 @@ async function seedReview(
     restricted?: boolean;
   },
 ) {
-  const pipeline = await read(
+  const pipeline = await row(
     admin
       .from("pipelines")
       .insert({ workspace_id: input.workspaceId, factory_id: input.factoryId, name: input.title })
       .select("id")
       .single(),
   );
-  const stage = await read(
+  const stage = await row(
     admin
       .from("pipeline_stages")
       .insert({
@@ -95,7 +76,7 @@ async function seedReview(
       .select("id,slug")
       .single(),
   );
-  const session = await read(
+  const session = await row(
     admin
       .from("sessions")
       .insert({
@@ -109,7 +90,7 @@ async function seedReview(
       .select("id,workspace_id")
       .single(),
   );
-  await write(
+  await checked(
     admin
       .from("session_selected_stages")
       .upsert(
@@ -129,8 +110,8 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
 }, testInfo) => {
   test.skip(process.env.WALLIE_INBOX_E2E !== "1", "Requires a disposable local Supabase stack.");
   test.setTimeout(90_000);
-  const app = localOrigin(baseURL);
-  const supabaseUrl = localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabaseUrl = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the disposable Supabase service key.");
   const admin = createClient<Database>(supabaseUrl, key, {
@@ -151,7 +132,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
   try {
     const owner = await createUser(ownerEmail);
     const reviewer = await createUser(memberEmail);
-    const workspace = await read(
+    const workspace = await row(
       admin.rpc("create_workspace", {
         actor_user_id: owner,
         actor_email: ownerEmail,
@@ -160,7 +141,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
       }),
     );
     workspaceId = workspace.id;
-    const member = await read(
+    const member = await row(
       admin
         .from("workspace_members")
         .insert({
@@ -174,7 +155,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
         .select("id")
         .single(),
     );
-    const primary = await read(
+    const primary = await row(
       admin
         .from("factories")
         .select("id")
@@ -183,7 +164,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
         .single(),
     );
     const createFactory = (name: string, factorySlug: string) =>
-      read(
+      row(
         admin.rpc("create_factory", {
           p_workspace_id: workspace.id,
           p_actor_user_id: owner,
@@ -199,8 +180,8 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
       p_actor_user_id: owner,
       p_member_id: member.id,
     };
-    await write(admin.rpc("grant_factory_membership", { ...membership, p_role: "member" }));
-    await write(
+    await checked(admin.rpc("grant_factory_membership", { ...membership, p_role: "member" }));
+    await checked(
       admin
         .from("workspace_onboarding")
         .update({
@@ -405,7 +386,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     ).toBeVisible();
     await expect(main.getByRole("button", { name: /refresh/i })).toHaveCount(0);
     await expect(main.getByText(delegatedTitle, { exact: true })).toHaveCount(0);
-    await write(admin.rpc("revoke_factory_membership", membership));
+    await checked(admin.rpc("revoke_factory_membership", membership));
     await Promise.all([
       page.waitForResponse(
         (response) =>
@@ -423,7 +404,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await expect(factory).toHaveCount(0);
     await expect(main.getByRole("link", { name: "View Inbox across factories" })).toHaveCount(0);
   } finally {
-    if (workspaceId) await write(admin.from("workspaces").delete().eq("id", workspaceId));
-    for (const user of users) await write(admin.auth.admin.deleteUser(user));
+    if (workspaceId) await checked(admin.from("workspaces").delete().eq("id", workspaceId));
+    for (const user of users) await checked(admin.auth.admin.deleteUser(user));
   }
 });

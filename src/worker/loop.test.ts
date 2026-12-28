@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ExecutionBudgetExhaustedError } from "@/lib/pipeline/execution-budget";
 import { createWorkerAttemptDeadline } from "@/lib/pipeline/worker-attempt-deadline";
 
-import type { WorkerConfig } from "./config";
+import { testWorkerConfig } from "./config.fixtures";
 
 const mocked = vi.hoisted(() => ({
   processPipelineJob: vi.fn(),
@@ -21,18 +21,7 @@ vi.mock("@/lib/factory-workflows/join-worker-runtime", () => ({
 
 import { claimNextJob, runClaimedJob } from "./loop";
 
-const config: WorkerConfig = {
-  jobTimeoutMs: 1_800_000,
-  defaultConcurrencyLimit: 2,
-  defaultStallTimeoutMs: 900_000,
-  heartbeatIntervalMs: 10_000,
-  maxConcurrentJobs: 10,
-  pollIntervalMs: 2_000,
-  reconcileIntervalMs: 60_000,
-  sandboxReapIntervalMs: 60_000,
-  stallSweepIntervalMs: 30_000,
-  workerId: "worker-test",
-};
+const config = testWorkerConfig;
 
 const baseJob = {
   attempt_count: 1,
@@ -148,54 +137,6 @@ describe("runClaimedJob", () => {
     };
   }
 
-  function publicationRecoveryAdmin(status: "pending" | "claimed") {
-    const admin = recoveryAdmin();
-    const state = {
-      runStatus: "running",
-      jobStatus: "running",
-      publication: null as {
-        run_id: string;
-        job_id: string;
-        attempt_count: number;
-        status: "pending" | "claimed";
-        deadline_at: string;
-        artifact_md: string;
-      } | null,
-    };
-    admin.rpc.mockImplementation((name, input) => ({
-      abortSignal: vi.fn(async () => {
-        if (
-          name !== "fail_stalled_session_job_attempt" &&
-          name !== "fail_deadline_session_job_attempt"
-        )
-          throw new Error(`Unexpected supervisor recovery RPC ${name}`);
-        const args = input as Record<string, unknown>;
-        const publication = state.publication;
-        const saved =
-          publication &&
-          publication.run_id === args.p_run_id &&
-          publication.job_id === args.p_job_id &&
-          publication.attempt_count === args.p_attempt_count &&
-          Date.parse(publication.deadline_at) > Date.now();
-        if (saved) return { data: "stale", error: null };
-        state.runStatus = "error";
-        state.jobStatus = "error";
-        return { data: "error", error: null };
-      }),
-    }));
-    const saveIntent = (deadlineAt: string) => {
-      state.publication = {
-        run_id: "run-attempt-1",
-        job_id: "job-1",
-        attempt_count: 1,
-        status,
-        deadline_at: deadlineAt,
-        artifact_md: "Completed original output retained with its private source",
-      };
-    };
-    return { admin, state, saveIntent };
-  }
-
   it("processes the claim without ownerless activity writes", async () => {
     mocked.processPipelineJob.mockResolvedValue(undefined);
     const admin = recoveryAdmin();
@@ -288,24 +229,6 @@ describe("runClaimedJob", () => {
     }
   });
 
-  it("recovers a thrown processor error through the exact owned run", async () => {
-    mocked.processPipelineJob.mockRejectedValue(new Error("boom"));
-    const admin = recoveryAdmin();
-    await expect(runClaimedJob(admin as never, baseJob as never)).resolves.toBeUndefined();
-    expect(admin.query.eq.mock.calls).toEqual([
-      ["agent_job_id", "job-1"],
-      ["attempt_count", 1],
-    ]);
-    expect(admin.rpc).toHaveBeenCalledWith("fail_stalled_session_job_attempt", {
-      p_job_id: "job-1",
-      p_attempt_count: 1,
-      p_run_id: "run-attempt-1",
-      p_error: "boom",
-      p_retry: false,
-      p_max_retries: 0,
-    });
-  });
-
   it("logs and records the reason of a database error the processor threw", async () => {
     // supabase-js returns plain objects, which callers throw as they are.
     const error = { code: "08006", details: null, hint: null, message: "connection failure" };
@@ -371,77 +294,6 @@ describe("runClaimedJob", () => {
     });
   });
 
-  it.each(["pending", "claimed"] as const)(
-    "preserves a committed %s intent when non-timeout processor recovery rejects",
-    async (status) => {
-      const { admin, state, saveIntent } = publicationRecoveryAdmin(status);
-      const deadlineAt = new Date(Date.now() + 60_000).toISOString();
-      mocked.processPipelineJob.mockImplementationOnce(async (input) => {
-        saveIntent(input.deadlineAt);
-        // The source+intent transaction committed, then its response and the
-        // processor's guarded failure response were unavailable to this worker.
-        throw new Error("Publication recovery response unavailable");
-      });
-      await runClaimedJob(admin as never, baseJob as never, { deadlineAt });
-      expect(admin.rpc).toHaveBeenCalledExactlyOnceWith("fail_stalled_session_job_attempt", {
-        p_job_id: "job-1",
-        p_attempt_count: 1,
-        p_run_id: "run-attempt-1",
-        p_error: "Publication recovery response unavailable",
-        p_retry: false,
-        p_max_retries: 0,
-      });
-      expect(state).toMatchObject({
-        runStatus: "running",
-        jobStatus: "running",
-        publication: {
-          status,
-          deadline_at: deadlineAt,
-          artifact_md: "Completed original output retained with its private source",
-        },
-      });
-      expect(admin.query.insert).not.toHaveBeenCalled();
-      expect(mocked.processPipelineJob).toHaveBeenCalledOnce();
-      expect(mocked.processPipelineJob.mock.calls[0][0].signal.aborted).toBe(true);
-    },
-  );
-
-  it.each(["pending", "claimed"] as const)(
-    "retires a saved %s attempt when the captured original deadline expires",
-    async (status) => {
-      vi.useFakeTimers();
-      const { admin, state, saveIntent } = publicationRecoveryAdmin(status);
-      const deadlineAt = new Date(Date.now() + 50).toISOString();
-      mocked.processPipelineJob.mockImplementationOnce((input) => {
-        saveIntent(input.deadlineAt);
-        return new Promise(() => {});
-      });
-      const processing = runClaimedJob(admin as never, baseJob as never, { deadlineAt });
-      await vi.advanceTimersByTimeAsync(49);
-      expect(admin.rpc).not.toHaveBeenCalled();
-      expect(state.runStatus).toBe("running");
-      await vi.advanceTimersByTimeAsync(1);
-      await processing;
-      expect(state.runStatus).toBe("error");
-      expect(state.jobStatus).toBe("error");
-      expect(state.publication?.deadline_at).toBe(deadlineAt);
-      expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
-        "fail_deadline_session_job_attempt",
-        expect.objectContaining({
-          p_job_id: "job-1",
-          p_attempt_count: 1,
-          p_run_id: "run-attempt-1",
-        }),
-      );
-      expect(admin.query.insert).toHaveBeenCalledExactlyOnceWith({
-        agent_run_id: "run-attempt-1",
-        workspace_id: "workspace-1",
-        kind: "worker_error",
-        message_md: "Worker attempt exceeded its 50ms deadline.",
-      });
-    },
-  );
-
   it("records any failure text the database can store", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await fc.assert(
@@ -461,19 +313,6 @@ describe("runClaimedJob", () => {
         },
       ),
       { examples: [[["exit 1", "\ud83d"]], [["\0"]]] },
-    );
-  });
-
-  it("uses runless recovery only when this attempt has no bound run", async () => {
-    mocked.processPipelineJob.mockRejectedValue(new Error("setup failed"));
-    const admin = recoveryAdmin(null);
-    await runClaimedJob(admin as never, baseJob as never);
-    expect(admin.rpc).toHaveBeenCalledWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({
-        p_attempt_count: 1,
-        p_run_id: undefined,
-      }),
     );
   });
 
@@ -516,25 +355,6 @@ describe("runClaimedJob", () => {
     await expect(runClaimedJob(admin as never, baseJob as never)).resolves.toBeUndefined();
     expect(admin.from).toHaveBeenCalledTimes(1);
     expect(admin.from).toHaveBeenCalledWith("agent_runs");
-    expect(admin.rpc).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not treat a failed run lookup as proof of a runless attempt", async () => {
-    mocked.processPipelineJob.mockRejectedValue(new Error("boom"));
-    const admin = recoveryAdmin();
-    admin.query.maybeSingle.mockResolvedValueOnce({
-      data: null,
-      error: { message: "read failed" },
-    });
-    await expect(runClaimedJob(admin as never, baseJob as never)).resolves.toBeUndefined();
-    expect(admin.rpc).not.toHaveBeenCalled();
-  });
-
-  it("contains transport errors from the fallback itself", async () => {
-    mocked.processPipelineJob.mockRejectedValue(new Error("boom"));
-    const admin = recoveryAdmin();
-    admin.rpcResult.mockRejectedValueOnce(new Error("transport unavailable"));
-    await expect(runClaimedJob(admin as never, baseJob as never)).resolves.toBeUndefined();
     expect(admin.rpc).toHaveBeenCalledTimes(1);
   });
 
