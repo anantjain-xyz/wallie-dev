@@ -13,6 +13,17 @@ export function activeFactoryOptions(factories: readonly FactorySelectionOption[
   return factories.filter(({ status }) => status === "active");
 }
 
+/** A factory's name, with its slug when another listed factory has the same name. */
+export function factoryNameLabel(
+  factory: FactorySelectionOption,
+  options: readonly FactorySelectionOption[],
+) {
+  return factory.slug &&
+    options.some((option) => option.id !== factory.id && option.name === factory.name)
+    ? `${factory.name} · ${factory.slug}`
+    : factory.name;
+}
+
 export type FactorySelection =
   | { kind: "factory"; factory: FactorySelectionOption }
   | { kind: "all" }

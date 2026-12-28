@@ -4,12 +4,12 @@ import { useRef } from "react";
 
 import {
   activeFactoryOptions,
+  factoryNameLabel,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
 
 import { useScorerDraftGuard } from "./scorer-draft-guard";
-import { scorerFactoryLabel } from "./scorer-factory-label";
 
 export function ScorerFactorySelector({
   factories,
@@ -31,7 +31,7 @@ export function ScorerFactorySelector({
     <FactorySelector
       factories={active.map((factory) => ({
         ...factory,
-        name: `${scorerFactoryLabel(factory, active)}${factory.isDefault ? " · Default" : ""}`,
+        name: `${factoryNameLabel(factory, active)}${factory.isDefault ? " · Default" : ""}`,
       }))}
       manageDisabled={draft?.busy}
       onManage={guardFromPicker}

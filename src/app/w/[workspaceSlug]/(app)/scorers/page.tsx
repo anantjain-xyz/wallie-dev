@@ -9,8 +9,8 @@ import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components
 import { BlockedNote, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
+import { factoryNameLabel } from "@/features/factories/factory-selection";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
-import { scorerFactoryLabel } from "@/features/factory-scorers/scorer-factory-label";
 import { ScorerFactorySelector } from "@/features/factory-scorers/scorer-factory-selector";
 import { ScorerForm } from "@/features/factory-scorers/scorer-form";
 import {
@@ -82,7 +82,7 @@ async function ScorersPage({
     typeof query.q === "string" ? query.q.trim().slice(0, 120).replaceAll("\0", "") : "";
   const libraryQuery = { ...factoryQuery, q: search || undefined };
   const draftQuery = { ...libraryQuery, after: after.data };
-  const factoryLabel = scorerFactoryLabel(factory, factories);
+  const factoryLabel = factoryNameLabel(factory, factories);
   const selector = <ScorerFactorySelector factories={factories} selectedValue={factory.id} />;
 
   if (canEdit && (preset || query.preset === "blank")) {

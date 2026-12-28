@@ -229,11 +229,7 @@ export function ShellHeader({
     location?.route === "automations" ? scopeChoices.length : currentFactories.length;
   const manageFactoriesHref = scopeChoices.length ? snapshot?.manageFactoriesHref : undefined;
   const scoped = useMemo(() => snapshot?.scope ?? { kind: "global" as const }, [snapshot?.scope]);
-  const factoryLabel = workspaceFactoryScopeLabel(
-    scoped,
-    visibleFactoryCount,
-    scopeChoices.length > 0,
-  );
+  const factoryLabel = workspaceFactoryScopeLabel(scoped, visibleFactoryCount, scopeChoices);
   const isArchivedScope =
     snapshot?.picker === "locked" &&
     scoped.kind === "factory" &&

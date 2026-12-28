@@ -15,8 +15,8 @@ import {
   ScorerRevisionText,
   ScorerVerdictRules,
 } from "@/features/factory-scorers/scorer-definition-view";
+import { factoryNameLabel } from "@/features/factories/factory-selection";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
-import { scorerFactoryLabel } from "@/features/factory-scorers/scorer-factory-label";
 import { ScorerForm } from "@/features/factory-scorers/scorer-form";
 import {
   loadScorerGovernanceData,
@@ -96,7 +96,7 @@ export default async function ScorerDetailPage({
         revisionId: published.data,
       })))
     : null;
-  const factoryLabel = scorerFactoryLabel(factory, factories);
+  const factoryLabel = factoryNameLabel(factory, factories);
   const trendQuery = parseScorerTrendQuery(query);
   const revisionFilters = { ...factoryQuery, from: trendQuery?.from, to: trendQuery?.to };
   const revisionHref = (revisionId: string) =>
