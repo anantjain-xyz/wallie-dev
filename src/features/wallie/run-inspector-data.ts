@@ -10,6 +10,7 @@ import {
   type WorkspaceRunCatalogItem,
 } from "@/features/wallie/run-catalog";
 import { runCatalogItemParamsSchema } from "@/features/wallie/run-catalog-contracts";
+import type { RepairReason } from "@/features/wallie/required-input-label";
 import { loadRunInspectorNames } from "@/features/wallie/run-inspector-names";
 import {
   loadRunTranscript,
@@ -280,8 +281,16 @@ export async function loadRunInspectorArtifact(input: {
   };
 }
 
+const REPAIR_KEY_PREFIX = "feedback/ci-repair/";
+const repairReasonSchema = z.enum(["ci_failure", "review_comments"]);
+
 export type RunInspectorContext =
-  | { kind: "recorded"; context: z.infer<typeof runContextInspectionSchema> }
+  | {
+      kind: "recorded";
+      context: z.infer<typeof runContextInspectionSchema>;
+      /** Set when the attempt was given automatic repair evidence whose record can be read. */
+      repairReason?: RepairReason;
+    }
   | { kind: "unrecorded" | "unavailable" };
 
 export async function loadRunInspectorContext({
@@ -291,7 +300,7 @@ export async function loadRunInspectorContext({
 }: {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   workspaceId: string;
-  run: Pick<WorkspaceRunCatalogItem, "id" | "attemptCount">;
+  run: Pick<WorkspaceRunCatalogItem, "id" | "sessionId" | "attemptCount">;
 }): Promise<RunInspectorContext> {
   if (run.attemptCount === null) return { kind: "unrecorded" };
   const { data, error } = await supabase.rpc("get_run_context_inputs", {
@@ -302,7 +311,20 @@ export async function loadRunInspectorContext({
   if (error) return { kind: "unavailable" };
   if (data === null) return { kind: "unrecorded" };
   const parsed = runContextInspectionSchema.safeParse(data);
-  return parsed.success ? { kind: "recorded", context: parsed.data } : { kind: "unavailable" };
+  if (!parsed.success) return { kind: "unavailable" };
+  const context = parsed.data;
+  const repairKey = context.manifest.required.find(({ key }) => key.startsWith(REPAIR_KEY_PREFIX));
+  if (!repairKey) return { kind: "recorded", context };
+  // The label stays neutral if the reason cannot be read.
+  const repair = await supabase
+    .from("session_review_repairs")
+    .select("reason")
+    .eq("workspace_id", workspaceId)
+    .eq("session_id", run.sessionId)
+    .eq("id", repairKey.key.slice(REPAIR_KEY_PREFIX.length))
+    .maybeSingle();
+  const reason = repairReasonSchema.safeParse(repair.data?.reason);
+  return { kind: "recorded", context, ...(reason.success ? { repairReason: reason.data } : {}) };
 }
 
 const BUDGET_RUN_LIMIT = 500;
