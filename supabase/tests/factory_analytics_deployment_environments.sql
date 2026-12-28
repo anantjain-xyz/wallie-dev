@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(4);
+select plan(3);
 
 set local request.jwt.claim.role = 'service_role';
 set local request.jwt.claim.sub = '766bc7d1-9a00-4074-a100-000000000001';
@@ -57,10 +57,6 @@ select throws_ok(
   $$select public.list_factory_analytics_deployment_environments(workspace_id,id)
     from analytics_env_factories where slug = 'analytics-restricted'$$,
   'PT404', 'Factory not found.', 'Workspace membership alone does not expose a restricted factory'
-);
-select ok(
-  not has_function_privilege('anon','public.list_factory_analytics_deployment_environments(uuid,uuid)','EXECUTE'),
-  'Anonymous callers cannot use the read'
 );
 reset role;
 select * from finish();

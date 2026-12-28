@@ -21,7 +21,7 @@ delete from public.pipelines where id in ('50500000-0000-4000-8000-000000000101'
 drop function if exists public.test_op508_refresh(uuid,text);
 
 \ir fixtures/canonical_pr.psql
-create function pg_temp.pr_fixture(label text,pipeline_id uuid)
+create function pg_temp.gated_pr_fixture(label text,pipeline_id uuid)
 returns uuid language plpgsql as $$
 declare fixture record; started uuid;
 begin
@@ -115,7 +115,7 @@ create function pg_temp.final_fixture(label text,pipeline_id uuid)
 returns uuid language plpgsql as $$
 declare session uuid;
 begin
-  session:=pg_temp.pr_fixture(label,pipeline_id);
+  session:=pg_temp.gated_pr_fixture(label,pipeline_id);
   perform pg_temp.advance(session,repeat('c',40));
   perform pg_temp.sync_canonical(session,505);
   perform pg_temp.refresh_github(session,repeat('c',40));
@@ -160,7 +160,7 @@ select is(pg_temp.pr_two_stage_pipeline('50500000-0000-4000-8000-000000000201','
 
 -- Generic pipeline compatibility: with no configured delivery policy, final
 -- approval proceeds without any readiness decision.
-create temp table ungated_fixture as select pg_temp.pr_fixture('Readiness ungated final stage',
+create temp table ungated_fixture as select pg_temp.gated_pr_fixture('Readiness ungated final stage',
   '50500000-0000-4000-8000-000000000501') as session_id;
 select pg_temp.advance((select session_id from ungated_fixture),repeat('c',40));
 select is(pg_temp.approve_final((select session_id from ungated_fixture)),'approved',
@@ -308,7 +308,7 @@ create temp table analysis_policy as select * from public.save_delivery_policy(
   'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','analysis',
   'requiredChecks','[]'::jsonb,'minimumApprovals',0,'requireCodeOwnerReview',false,'requireResolvedThreads',false,
   'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,'requireArtifactApprovalForDelivery',true));
-create temp table analysis_fixture as select pg_temp.pr_fixture('Readiness analysis policy',
+create temp table analysis_fixture as select pg_temp.gated_pr_fixture('Readiness analysis policy',
   '50500000-0000-4000-8000-000000000201') as session_id;
 select pg_temp.advance((select session_id from analysis_fixture),repeat('c',40));
 select is(pg_temp.approve_final((select session_id from analysis_fixture)),'approved',

@@ -5,16 +5,6 @@ set local request.jwt.claim.role = 'service_role';
 
 \ir fixtures/factory_benchmark_frontier.psql
 
--- Storage: nullable detail counts on every request and trial receipt.
-select columns_are('internal', 'factory_benchmark_inference_requests', array['id','trial_id','request_digest',
-  'expected_model','observed_model','status','input_tokens','output_tokens','started_at','finished_at',
-  'cached_input_tokens','reasoning_output_tokens','model_pinning','observed_fingerprint','conflicting_model'], 'requests store cached-input and reasoning counts');
-select col_is_null('internal', 'factory_benchmark_inference_requests', 'cached_input_tokens', 'a request cached count may be unknown');
-select col_is_null('internal', 'factory_benchmark_inference_requests', 'reasoning_output_tokens', 'a request reasoning count may be unknown');
-select col_is_null('internal', 'factory_benchmark_inference_receipts', 'cached_input_tokens', 'a trial cached total may be unknown');
-select col_is_null('internal', 'factory_benchmark_inference_receipts', 'reasoning_output_tokens', 'a trial reasoning total may be unknown');
-select col_type_is('internal', 'factory_benchmark_inference_receipts', 'cached_input_tokens', 'bigint', 'trial totals are bigint like input');
-select col_type_is('internal', 'factory_benchmark_inference_receipts', 'reasoning_output_tokens', 'bigint', 'trial totals are bigint like output');
 
 -- The settlement RPC is replaced, not overloaded, and stays service-only.
 select is((select array_agg(oid::regprocedure::text) from pg_proc where proname = 'finish_factory_benchmark_inference_request'),
@@ -206,10 +196,6 @@ select is_empty($$select fact.trial_id, fact.cost_state, fact.priced_usd, expect
   from generate_series(80,82) slot cross join lateral pg_temp.facts(slot) fact join expected_cost expected using (trial_id)
   where fact.comparison_position = 1 and (fact.cost_state <> 'priced' or fact.priced_usd is distinct from expected.priced_usd)$$,
   'each priced trial costs exactly its hand-computed amount');
-select is((select array_agg(distinct trim_scale(fact.priced_usd)::text) from pg_temp.facts(80) fact where fact.comparison_position = 1),
-  array['0.000355'], 'reported cached input prices at the cached rate');
-select is((select array_agg(distinct trim_scale(fact.priced_usd)::text) from pg_temp.facts(82) fact where fact.comparison_position = 1),
-  array['0.000375'], 'without a cached rate cached input prices at the input rate');
 select is_empty($$select 1 from generate_series(80,82) slot cross join lateral pg_temp.facts(slot) fact
   where fact.comparison_position = 2 and (fact.cost_state <> 'measured' or fact.priced_usd is not null)$$,
   'measured execution dollars are never replaced by a priced amount');

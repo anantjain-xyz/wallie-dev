@@ -2,8 +2,11 @@
 --
 -- Each rule below holds for every table, column, policy, or function in those
 -- schemas, not just the ones a feature test happens to touch, so a new object
--- that skips RLS, tenant scoping, a pinned search_path, or a membership check
--- fails here even when `supabase db reset` and review pass.
+-- that skips tenant scoping or a membership check fails here even when
+-- `supabase db reset` and review pass. tenant_isolation_invariants.sql checks
+-- that every table has RLS enabled and anon can execute no public function;
+-- catalog_access_invariants.sql checks that every definer has an empty
+-- search_path.
 --
 -- Where today's schema does not meet a rule, the current exceptions are listed
 -- in a temp table with a reason. Each check compares the live catalog with that
@@ -30,8 +33,7 @@ create temp view app_tables as
 select relation.oid,
   namespace.nspname as schema_name,
   relation.relname as table_name,
-  namespace.nspname || '.' || relation.relname as qualified_name,
-  relation.relrowsecurity
+  namespace.nspname || '.' || relation.relname as qualified_name
 from pg_catalog.pg_class relation
 join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
 where namespace.nspname in ('public', 'internal')
@@ -46,9 +48,7 @@ where namespace.nspname in ('public', 'internal')
 create temp view app_functions as
 select procedure.oid,
   namespace.nspname as schema_name,
-  pg_temp.signature(procedure.oid::regprocedure) as signature,
-  procedure.prosecdef,
-  procedure.proconfig
+  pg_temp.signature(procedure.oid::regprocedure) as signature
 from pg_catalog.pg_proc procedure
 join pg_catalog.pg_namespace namespace on namespace.oid = procedure.pronamespace
 where namespace.nspname in ('public', 'internal')
@@ -60,17 +60,7 @@ where namespace.nspname in ('public', 'internal')
   );
 
 -- ===========================================================================
--- 1. Row level security is enabled on every table.
--- ===========================================================================
--- No exceptions today. Add none: a service-only table still enables RLS and
--- simply has no policy for browser roles.
-select is_empty(
-  $$select qualified_name from app_tables where not relrowsecurity$$,
-  'every public and internal table has row level security enabled'
-);
-
--- ===========================================================================
--- 2. Every public table is tenant scoped by a workspace_id column.
+-- 1. Every public table is tenant scoped by a workspace_id column.
 -- ===========================================================================
 -- Tables without one, each with the reason it is still isolated. Child tables
 -- reach their workspace through a foreign key; prefer adding workspace_id to a
@@ -104,8 +94,6 @@ select set_eq(
 );
 
 -- ===========================================================================
--- 3. Every SECURITY DEFINER function pins an empty search_path.
--- ===========================================================================
 -- No exceptions today. Add none: a definer uses search_path = '' and
 -- schema-qualifies every reference.
 select is_empty(
@@ -116,6 +104,8 @@ select is_empty(
 
 -- ===========================================================================
 -- 4. The public functions browser roles can execute match a reviewed snapshot.
+=======
+-- 2. The public functions browser roles can execute match a reviewed snapshot.
 -- ===========================================================================
 -- PostgREST exposes the public schema, so every entry here is callable over
 -- the API by any signed-in user. An entry marked [invoker] runs under the
@@ -246,13 +236,6 @@ select set_eq(
   'authenticated can execute exactly the reviewed public functions'
 );
 
--- The anon snapshot is empty. If an anonymous RPC is ever needed, replace this
--- with set_eq and a list.
-select is_empty(
-  $$select signature from app_functions
-    where schema_name = 'public' and has_function_privilege('anon', oid, 'EXECUTE')$$,
-  'anon can execute no public function'
-);
 select ok(
   not has_schema_privilege('anon', 'public', 'CREATE')
     and not has_schema_privilege('authenticated', 'public', 'CREATE'),
@@ -261,7 +244,7 @@ select ok(
 select ok(not has_schema_privilege('anon', 'internal', 'USAGE'), 'anon has no USAGE on schema internal');
 
 -- ===========================================================================
--- 5. Browser roles cannot read secret material.
+-- 3. Browser roles cannot read secret material.
 -- ===========================================================================
 -- A text-like column whose name marks ciphertext, a secret, a token, a key, a
 -- password, or a nonce must not be readable by authenticated or anon, through
@@ -303,7 +286,7 @@ select set_eq(
 );
 
 -- ===========================================================================
--- 6. Every policy that applies to authenticated checks workspace membership.
+-- 4. Every policy that applies to authenticated checks workspace membership.
 -- ===========================================================================
 -- A policy applies to authenticated when its roles include authenticated or
 -- PUBLIC. It must either deny outright (USING and WITH CHECK each false or

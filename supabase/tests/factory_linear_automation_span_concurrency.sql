@@ -9,7 +9,6 @@ create function pg_temp.linear_page_id(slot integer) returns uuid language sql i
 $$;
 
 -- A stopped run can leave its committed fixtures before the final cleanup.
-drop function if exists public.test_commit_linear_span_race(uuid, uuid, uuid, text);
 drop function if exists public.test_commit_linear_span_race(uuid, uuid, uuid, text, boolean);
 delete from public.workspaces where id = pg_temp.linear_page_id(1);
 delete from auth.users where id = pg_temp.linear_page_id(6);

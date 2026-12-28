@@ -5,15 +5,6 @@ select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
 \ir fixtures/pipeline_invariants.psql
 
-create function pg_temp.observe(target uuid, span integer, status text) returns text language sql as $$
-  select applied.outcome from public.sessions session cross join lateral public.apply_linear_session_transition(session.id,
-    session.workspace_id, session.linear_issue_id, session.updated_at,
-    (select updated_at from public.workspace_linear_routing where workspace_id = session.workspace_id), 'span-' || span,
-    session.created_at + span * interval '1 second', 'state-' || status, session.created_at + span * interval '1 second',
-    status, 'codex', 'gpt-5.5', 'project') applied
-  where session.id = target
-$$;
-
 -- Every way the rework of a rejected artifact ended, and what Wallie last saw of the issue.
 create temp table repeated(shape text, outcome text, active bigint, stage_kept boolean);
 do $$

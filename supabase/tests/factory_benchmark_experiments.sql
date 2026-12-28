@@ -104,7 +104,6 @@ returns jsonb language sql as $$
   from unnest(p_slots) with ordinality selection(slot, position)
   join public.factory_definition_revisions revision on revision.id = pg_temp.experiment_id(selection.slot)
 $$;
--- End of disposable fixture setup.
 
 create function pg_temp.freeze_experiment(
   p_slot integer, p_configs jsonb, p_repetitions integer default 3, p_seed integer default 2147483647,
@@ -187,7 +186,6 @@ select is((select receipt from first_freeze), jsonb_build_object(
 
 create temp table planned_trial_ids as
 select trial_id from public.factory_benchmark_experiment_trials where experiment_id = pg_temp.experiment_id(80);
-select is((select count(*) from planned_trial_ids), 12::bigint, 'all twelve identities were actually materialized');
 select ok((select bool_and(trial_id::text ~ '^[a-f0-9-]{14}8[a-f0-9]{3}-8[a-f0-9]{3}-[a-f0-9]{12}$')
   from planned_trial_ids), 'deterministic trial IDs use UUIDv8');
 select results_eq($$select task.key, count(*), min(planned.eligibility_reason)

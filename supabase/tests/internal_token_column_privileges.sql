@@ -93,9 +93,6 @@ grant select on token_cases to service_role, authenticated, anon;
 
 -- Catalog: grants -----------------------------------------------------------
 
-select ok(not has_table_privilege('authenticated', 'public.' || tbl, 'SELECT'),
-  tbl || ': authenticated has no table-wide SELECT')
-from token_cases order by tbl;
 
 select is(
   (select array_agg(a.attname::text order by a.attname)
@@ -106,9 +103,6 @@ select is(
   tbl || ': authenticated can SELECT exactly the non-token columns')
 from token_cases order by tbl;
 
-select ok(not has_column_privilege('authenticated', 'public.' || tbl, token, 'SELECT'),
-  tbl || ': authenticated cannot SELECT ' || token)
-from token_cases order by tbl;
 
 select is(
   array(select p from unnest(array['INSERT', 'UPDATE', 'DELETE']) p

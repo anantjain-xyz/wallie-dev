@@ -147,7 +147,7 @@ select ok(receipt->>'status' = 'admitted' and exists (
 select public.ingest_factory_github_automation_pr(67410033, 67410034, pg_temp.op651_id(230), 67000024,
   24, 'closed', 'closed', false, pg_temp.github_request_time(32), 'main', 'changes/fixture', repeat('a',40), 67410034);
 select is(pg_temp.deliver_request(231, 24, 31, 'pull_request')->>'status', 'denied',
-  'a newer independent M12 PR normalization also fences stale connector requests');
+  'a newer independent PR normalization also fences stale connector requests');
 
 create temp table old_rule as
 select draft.value from op651_scope scope cross join lateral (select pg_temp.create_dry_run_automation(101,
