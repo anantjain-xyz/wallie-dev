@@ -151,7 +151,7 @@ function memoryAdmin(loseAnswer: (patch: Row) => boolean = () => false) {
 
 const start = (admin: never) =>
   startSandboxCapabilityCheck({ admin, repositoryId: repository.id, workspaceId });
-const complete = (admin: never, checkId: string | null) =>
+const complete = (admin: never, checkId: string) =>
   completeSandboxCapabilityCheck({ admin, checkId, repository, userId: "user-1", workspaceId });
 const readState = (admin: never, model: string) =>
   readSandboxCapabilityCheckState({

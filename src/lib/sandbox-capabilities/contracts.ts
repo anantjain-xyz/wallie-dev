@@ -25,7 +25,7 @@ export type SandboxCapabilityCheckState = {
   checkedAt: string;
   errorText: string | null;
   githubRepositoryId: string | null;
-  id: string | null;
+  id: string;
   sandboxConnectionRevision?: string | null;
   sandboxProvider: "vercel" | "e2b" | "daytona" | "fake" | null;
   sandboxVercelProjectId: string | null;

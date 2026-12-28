@@ -157,14 +157,9 @@ export function getSandboxErrorMessage(error: unknown, fallback: string): string
     : getErrorMessage(error, fallback);
 }
 
-/** Text stored for a failed sandbox check or agent run. */
-export function sandboxFailureText(
-  error: unknown,
-  secrets: Array<string | undefined> = [],
-): string {
-  if (error instanceof Error) {
-    return formatVercelSandboxError(error, secrets);
-  }
-  if (typeof error === "string" && error.trim()) return redactPersistedText(error, secrets);
+/** Text stored for a failed sandbox check. */
+export function sandboxFailureText(error: unknown): string {
+  if (error instanceof Error) return formatVercelSandboxError(error);
+  if (typeof error === "string" && error.trim()) return redactPersistedText(error, []);
   return "Vercel Sandbox request failed.";
 }
