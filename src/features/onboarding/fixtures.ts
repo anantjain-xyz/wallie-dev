@@ -224,7 +224,6 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
       agentConfig: {
         configured: true,
         configuredKeys: ["agent_model", "agent_provider"],
-        status: "present",
         values: {
           agent_model: "gpt-5.6-sol",
           agent_provider: "codex",
@@ -243,36 +242,26 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
       claudeCodeConnection: {
         checkedAt: "2026-05-16T18:00:01.000Z",
         connected: false,
-        status: "missing",
         updatedAt: null,
       },
       openCodeConnection: {
         checkedAt: "2026-05-16T18:00:01.000Z",
         connected: false,
         providers: [],
-        status: "missing",
         updatedAt: null,
       },
       defaultPipeline: pipeline
         ? {
             configured: true,
-            pipelineId: pipeline.id,
             stageCount: pipeline.stages.length,
-            status: "ready",
           }
         : {
             configured: false,
-            pipelineId: null,
             stageCount: 0,
-            status: "missing",
           },
       githubInstallation: {
         connected: true,
-        installationId: 123,
-        status: "present",
-        suspended: false,
         targetName: "wallie",
-        updatedAt: "2026-05-16T18:00:00.000Z",
       },
       latestSandboxCapabilityCheck: null,
       sandboxConnection: deriveActiveSandboxConnectionHealth(sandboxSettings),
@@ -280,18 +269,14 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
         configured: false,
         fullName: null,
         repositoryId: null,
-        status: "missing",
       },
-      linearKey: { configured: false, status: "missing", updatedAt: null },
-      workspaceSecrets: { configuredKeys: [] },
+      linearKey: { configured: false },
       primaryRepositoryProfile: {
         configured: false,
         fullName: null,
         repositoryId: null,
-        status: "missing",
       },
       repositorySetup: {
-        configured: false,
         repositoryId: null,
         status: "placeholder",
       },
@@ -338,11 +323,9 @@ export function verificationData(): WorkspaceOnboardingData {
     configured: true,
     fullName: repo.fullName,
     repositoryId: repo.id,
-    status: "ready",
   };
   data.setupHealth.selectedRepository = { ...data.setupHealth.primaryRepositoryProfile };
   data.setupHealth.repositorySetup = {
-    configured: true,
     repositoryId: repo.id,
     status: "ready",
   };

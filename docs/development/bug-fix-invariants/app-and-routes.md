@@ -672,7 +672,7 @@ How to read this: [README](README.md).
 ### bd0903ad-4: Blocking feedback on another stage or version could not be reached from the approval footer
 
 - Fix: [`bd0903ad`](https://github.com/anantjain-xyz/wallie-dev/commit/bd0903adf7c0aef7b734ca66c3429685e0b37fac) ([#822](https://github.com/anantjain-xyz/wallie-dev/pull/822))
-- Invariant: With include=blockingTarget the approval review names the oldest open blocking thread of the session (by created_at, then id) with its own id, artifact, version and stage, or null when none is open, and the approval footer offers to open exactly that thread.
+- Invariant: The approval review names the oldest open blocking thread of the session (by created_at, then id) with its own id, artifact, version and stage, or null when none is open, and the approval footer offers to open exactly that thread.
 - Root cause: blocked-without-location
 - Test: `src/app/api/sessions/[sessionId]/approval-review/route.invariants.test.ts`, “GET /api/sessions/[sessionId]/approval-review > names the oldest open blocking thread by its own id, artifact, version and stage, or null when none is open”
   - With the bug back: `Counterexample: [[]]`

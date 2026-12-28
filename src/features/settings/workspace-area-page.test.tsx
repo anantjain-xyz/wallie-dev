@@ -79,6 +79,7 @@ function loaderResult(role: Role) {
     setupData: pending(),
     usage: pending(),
     workspaceInvitations: pending(),
+    workspaceMembers: pending(),
   };
   mocked.loadSettingsPageData.mockResolvedValue(data);
   return { data, initialData };
@@ -153,7 +154,7 @@ describe("WorkspaceAreaPageView", () => {
     expect(find(mocked.WorkspaceMemberSettings)?.props).toEqual({
       initialData,
       invitations: data.workspaceInvitations,
-      setup: data.setupData,
+      members: data.workspaceMembers,
     });
   });
 

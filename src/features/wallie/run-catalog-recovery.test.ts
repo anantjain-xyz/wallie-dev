@@ -47,9 +47,6 @@ const publication = (run: Row, changes: Record<string, unknown> = {}) => ({
   attempt_count: run.attempt_count,
   status: "pending",
   deadline_at: future,
-  next_attempt_at: now,
-  publication_attempt_count: 2,
-  lease_expires_at: null,
   ...changes,
 });
 const pinnedSession = (run: Row, revision: string, changes: Record<string, unknown> = {}) => ({
@@ -110,9 +107,6 @@ describe("loadRunCatalogRecovery", () => {
     const { supabase, requests } = fixture({
       agent_jobs: [job(run)],
       session_checkpoint_publications: [publication(run)],
-      session_retry_checkpoints: [
-        { source_run_id: run.run_id, source_attempt_count: 1, workspace_id: workspaceId },
-      ],
       worker_dispatches: [dispatch(run)],
       workspace_agent_config: [{ value_json: 60_000 }],
     });
@@ -124,16 +118,13 @@ describe("loadRunCatalogRecovery", () => {
       queue: { state: "current", status: "running", attemptCount: 1 },
       publication: {
         status: "pending",
-        deadlineAt: future,
         deadlineExpired: false,
-        attemptCount: 2,
       },
       sourceRecoveryRequired: true,
-      retryCheckpointAvailable: true,
       activity: { state: "stale", observedAt: old, thresholdMs: 60_000 },
-      worker: { state: "execution_started", executionStartedAt: now },
+      worker: { state: "execution_started" },
     });
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(5);
     for (const request of requests) {
       expect(request.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
       expect(request.searchParams.get("select")).not.toMatch(
@@ -216,9 +207,6 @@ describe("loadRunCatalogRecovery", () => {
         job(run),
       ],
       session_checkpoint_publications: [publication(legacy, { attempt_count: 1 })],
-      session_retry_checkpoints: [
-        { source_run_id: run.run_id, source_attempt_count: 2, workspace_id: workspaceId },
-      ],
       worker_dispatches: [dispatch(run, { attempt_count: 2 })],
     });
     const result = await loadRunCatalogRecovery({
@@ -232,7 +220,6 @@ describe("loadRunCatalogRecovery", () => {
     });
     expect(result.get(foreign.run_id)?.queue.state).toBe("unknown");
     expect(result.get(run.run_id)).toMatchObject({
-      retryCheckpointAvailable: false,
       worker: { state: "unobserved" },
     });
   });
@@ -240,7 +227,6 @@ describe("loadRunCatalogRecovery", () => {
   it.each([
     "agent_jobs",
     "session_checkpoint_publications",
-    "session_retry_checkpoints",
     "workspace_agent_config",
     "sessions",
     "worker_dispatches",
@@ -252,8 +238,6 @@ describe("loadRunCatalogRecovery", () => {
     );
     expect(result).toMatchObject({ metadataAvailable: false, sourceRecoveryRequired: true });
     expect(JSON.stringify(result)).not.toContain("private backend error");
-    if (failedTable === "session_retry_checkpoints")
-      expect(result?.retryCheckpointAvailable).toBeNull();
     if (failedTable === "workspace_agent_config" || failedTable === "sessions")
       expect(result?.activity.state).toBe("unknown");
     if (failedTable === "agent_jobs" || failedTable === "worker_dispatches")

@@ -197,25 +197,6 @@ describe("list run-status payload compatibility", () => {
     expect(data.queryState).toMatchObject({ cursor, stageSlug: null, status: "failed" });
   });
 
-  it("normalizes older payloads and preserves latest run states", async () => {
-    mocked.rpc.mockResolvedValue({
-      data: {
-        sessions: [
-          { id: "old", number: 1 },
-          { id: "failed", number: 2, latestRunStatus: "error" },
-          { id: "retry", number: 3, latestRunStatus: "running" },
-        ],
-      },
-      error: null,
-    });
-    const data = await loadSessionListPageData("acme", {}, [primary]);
-    expect(data.sessions.map((session) => session.latestRunStatus)).toEqual([
-      null,
-      "error",
-      "running",
-    ]);
-  });
-
   it("defaults scope counts to zero when the payload omits them", async () => {
     mocked.rpc.mockResolvedValue({ data: { sessions: [] }, error: null });
     const withoutFacets = await loadSessionListPageData("acme", {}, [primary]);

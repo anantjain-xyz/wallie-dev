@@ -237,8 +237,6 @@ export default async function SettingsPreviewPage({
     ];
     data.setupHealth.linearKey = {
       configured: true,
-      status: "present",
-      updatedAt: "2026-05-16T18:00:00.000Z",
     };
   }
   if (state === "linear-undecided") {
@@ -272,7 +270,8 @@ export default async function SettingsPreviewPage({
     state === "error"
       ? Promise.reject<SettingsPageData>(new Error("Preview setup unavailable"))
       : Promise.resolve(data);
-  void setupData.catch(() => undefined);
+  const members = setupData.then(({ workspaceMembers }) => workspaceMembers);
+  void members.catch(() => undefined);
 
   const workspaceSections = {
     general: (
@@ -297,7 +296,7 @@ export default async function SettingsPreviewPage({
       <WorkspaceMemberSettings
         initialData={data}
         invitations={Promise.resolve({ asOf: 0, invitations: workspaceInvitations })}
-        setup={setupData}
+        members={members}
       />
     ),
   };

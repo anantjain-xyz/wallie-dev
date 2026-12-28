@@ -38,7 +38,6 @@ export function deriveActiveSandboxConnectionHealth(
     provider,
     providerLabel,
     status: enabled ? (connection?.status ?? "missing") : "error",
-    updatedAt: connection?.updatedAt ?? null,
   };
 }
 

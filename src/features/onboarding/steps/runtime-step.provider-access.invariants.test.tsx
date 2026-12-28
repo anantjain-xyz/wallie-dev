@@ -86,7 +86,6 @@ describe("the Agent step's view of personal provider access", { timeout: 60_000 
             // Old enough that the panel checks access as soon as it opens.
             checkedAt: "2026-01-01T00:00:00.000Z",
             connected: loaded,
-            status: loaded ? "connected" : "missing",
             ...(credentialType && loaded ? { credentialType } : {}),
           });
           let data: WorkspaceOnboardingData = initial;
@@ -113,9 +112,6 @@ describe("the Agent step's view of personal provider access", { timeout: 60_000 
           const seesServer = () =>
             waitFor(() => {
               expect(data.setupHealth[health].connected).toBe(server.connected);
-              expect(data.setupHealth[health].status).toBe(
-                server.connected ? "connected" : "missing",
-              );
             });
           const removable = () => screen.queryByRole("button", { name: menu }) !== null;
           await waitFor(() => expect(screen.queryByText(/^(Checking|Loading) /)).toBeNull());

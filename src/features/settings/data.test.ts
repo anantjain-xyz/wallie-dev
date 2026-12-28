@@ -203,7 +203,7 @@ describe("loadSettingsPageData", () => {
     let setupSettled = false;
     let usageSettled = false;
     let invitationsSettled = false;
-    void loader.setupData.then(() => {
+    void loader.setupData?.then(() => {
       setupSettled = true;
     });
     void loader.usage.then(() => {
@@ -347,17 +347,8 @@ describe("loadSettingsPageData", () => {
     });
 
     await expect(loader.initialData).resolves.toEqual(ownerInitialData);
-    await expect(loader.setupData).resolves.toMatchObject({
-      setupHealth: {
-        sandboxConnection: {
-          connected: false,
-          connectionRevision: null,
-          provider: "vercel",
-          status: "missing",
-        },
-      },
-      workspaceMembers: [],
-    });
+    expect(loader.setupData).toBeUndefined();
+    await expect(loader.workspaceMembers).resolves.toEqual([]);
     await expect(loader.workspaceInvitations).resolves.toEqual({ asOf: 0, invitations: [] });
     await expect(loader.usage).resolves.toMatchObject({
       totalCostUsd: 2.5,
@@ -420,17 +411,16 @@ describe("loadSettingsPageData", () => {
     expect(supabase.rpc).not.toHaveBeenCalled();
 
     await expect(loader.initialData).resolves.toEqual(ownerInitialData);
-    await expect(loader.setupData).resolves.toMatchObject({
-      workspaceMembers: [
-        {
-          avatarUrl: "https://cdn.example.com/ada.png",
-          email: "ada@example.com",
-          fullName: "Ada Lovelace",
-          id: "member-1",
-          role: "owner",
-        },
-      ],
-    });
+    expect(loader.setupData).toBeUndefined();
+    await expect(loader.workspaceMembers).resolves.toEqual([
+      {
+        avatarUrl: "https://cdn.example.com/ada.png",
+        email: "ada@example.com",
+        fullName: "Ada Lovelace",
+        id: "member-1",
+        role: "owner",
+      },
+    ]);
     await expect(loader.workspaceInvitations).resolves.toEqual({
       asOf: expect.any(Number),
       invitations: [],
@@ -451,7 +441,7 @@ describe("loadSettingsPageData", () => {
 
     const loader = await loadSettingsPageData("acme", "workspace");
 
-    await expect(loader.setupData).rejects.toThrow(
+    await expect(loader.workspaceMembers).rejects.toThrow(
       "Failed to load workspace members: permission denied",
     );
     expect(loader.workspaceProfile).toBeUndefined();

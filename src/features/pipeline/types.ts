@@ -17,7 +17,6 @@ export type PipelineStatusFilter = (typeof PIPELINE_STATUS_FILTERS)[number];
 export type PipelineDashboardFilters = { query: string; status: PipelineStatusFilter };
 
 export type PipelineDashboardCard = {
-  createdAt: string;
   currentStageId: string;
   id: string;
   latestRunId: string | null;
@@ -31,7 +30,6 @@ export type PipelineDashboardCard = {
   rejectionCount: number;
   title: string;
   updatedAt: string;
-  workspaceId: string;
 };
 
 export type PipelineDashboardLane = {
@@ -42,7 +40,6 @@ export type PipelineDashboardLane = {
   cursor: string | null;
   description: string;
   factory?: BrowseFactory;
-  factoryName?: string;
   id: string;
   name: string;
   pipeline: {

@@ -134,7 +134,7 @@ export async function WorkspaceAreaPageView({
           <WorkspaceMemberSettings
             initialData={initialData}
             invitations={data.workspaceInvitations}
-            setup={data.setupData}
+            members={data.workspaceMembers}
           />
         );
         break;
@@ -150,7 +150,7 @@ export async function WorkspaceAreaPageView({
         );
         break;
       case "integrations":
-        sections = (
+        sections = data.setupData && (
           <WorkspaceIntegrationsSections
             defaultFactory={loadWorkspaceFactoryOptions(workspaceSlug)
               .then((factories) =>

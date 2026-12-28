@@ -84,7 +84,6 @@ const panel = (overrides: PanelProps = {}) =>
     emptyText: "No artifact recorded for this stage.",
     initialFormattedArtifact: createElement("div", null, "Latest formatted"),
     initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-    isDrafting: false,
     latestArtifact,
     loadLatest: true,
     sessionId: SESSION_ID,
@@ -726,61 +725,6 @@ describe("ArtifactPanel", () => {
     expect(await screen.findByText("Codex (gpt-5)")).toBeTruthy();
   });
 
-  it("delays authoritative metadata refetch until drafting ends", async () => {
-    vi.mocked(fetch)
-      .mockImplementationOnce(() =>
-        response({
-          artifacts: [
-            metadataRow({ createdAt: latestArtifact.createdAt, version: 2 }),
-            metadataRow({ version: 1 }),
-          ],
-        }),
-      )
-      .mockImplementationOnce(() =>
-        response({
-          artifacts: [
-            metadataRow({
-              authorLabel: "Codex (gpt-5)",
-              createdAt: "2026-06-07T12:00:00.000Z",
-              version: 3,
-            }),
-            metadataRow({ createdAt: latestArtifact.createdAt, version: 2 }),
-            metadataRow({ version: 1 }),
-          ],
-        }),
-      );
-
-    const view = renderPanel({ isDrafting: true });
-    fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
-    await screen.findByRole("button", { name: /Version 1/i });
-    fireEvent.click(screen.getByRole("tab", { name: "Rendered" }));
-
-    view.rerender(
-      panel({
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-        isDrafting: true,
-        latestArtifact: newestArtifact,
-      }),
-    );
-
-    fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
-    expect(await screen.findByRole("button", { name: /Version 3/i })).toBeTruthy();
-    expect(screen.getByText("Agent")).toBeTruthy();
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-
-    view.rerender(
-      panel({
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-        latestArtifact: newestArtifact,
-      }),
-    );
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("Codex (gpt-5)")).toBeTruthy();
-  });
-
   it("marks changes requested when rejectionCount increases", async () => {
     vi.mocked(fetch).mockImplementationOnce(() =>
       response({
@@ -836,7 +780,7 @@ describe("ArtifactPanel", () => {
     expect(await screen.findByText("Changes requested")).toBeTruthy();
   });
 
-  it("retries author metadata after drafting until the run success row appears", async () => {
+  it("retries author metadata after a new version until the run success row appears", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(fetch)
       .mockImplementationOnce(() =>
@@ -874,19 +818,9 @@ describe("ArtifactPanel", () => {
         }),
       );
 
-    const view = renderPanel({ isDrafting: true });
+    const view = renderPanel();
     fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
     await screen.findByRole("button", { name: /Version 1/i });
-
-    view.rerender(
-      panel({
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-        isDrafting: true,
-        latestArtifact: newestArtifact,
-      }),
-    );
-    expect(await screen.findByText("Agent")).toBeTruthy();
 
     view.rerender(
       panel({

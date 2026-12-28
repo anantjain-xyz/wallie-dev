@@ -28,7 +28,6 @@ function card(
   overrides: Partial<PipelineDashboardCard> = {},
 ): PipelineDashboardCard {
   return {
-    createdAt: "2026-07-17T00:00:00.000Z",
     currentStageId: STAGES[stage]!.stageId,
     id,
     latestRunId: null,
@@ -42,7 +41,6 @@ function card(
     rejectionCount: 0,
     title: id,
     updatedAt: "2026-07-17T00:00:00.000Z",
-    workspaceId: "workspace",
     ...overrides,
   };
 }

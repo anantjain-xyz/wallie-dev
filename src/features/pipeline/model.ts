@@ -97,7 +97,6 @@ function samePullRequests(left: SessionPullRequestLink[], right: SessionPullRequ
 
 function sameCard(left: PipelineDashboardCard, right: PipelineDashboardCard) {
   return (
-    left.createdAt === right.createdAt &&
     left.currentStageId === right.currentStageId &&
     left.id === right.id &&
     left.latestRunId === right.latestRunId &&
@@ -110,7 +109,6 @@ function sameCard(left: PipelineDashboardCard, right: PipelineDashboardCard) {
     left.rejectionCount === right.rejectionCount &&
     left.title === right.title &&
     left.updatedAt === right.updatedAt &&
-    left.workspaceId === right.workspaceId &&
     samePullRequests(left.pullRequests, right.pullRequests)
   );
 }
@@ -124,7 +122,6 @@ function sameLaneMetadata(left: PipelineBoardLane, right: PipelineBoardLane) {
     left.activeCount === right.activeCount &&
     left.cursor === right.cursor &&
     left.description === right.description &&
-    left.factoryName === right.factoryName &&
     left.factory?.id === right.factory?.id &&
     left.factory?.name === right.factory?.name &&
     left.id === right.id &&

@@ -6,30 +6,12 @@ import { RealtimeRecoveryProvider } from "@/features/wallie/realtime-recovery-co
 import type { SessionPhaseStatus } from "@/features/sessions/types";
 import type { WallieRun } from "@/features/wallie/types";
 import { newerStageExecution, type StageExecution } from "./stage-execution";
-import {
-  currentOperationLabel,
-  isRunActivityStalled,
-  lastActivityTimestamp,
-  type WallieRealtimeConnectionState,
-} from "@/features/wallie/activity-summary";
+import { isRunActivityStalled } from "@/features/wallie/activity-summary";
 
 export type ExecutionSnapshot = {
   sessionId: string;
-  run: Pick<
-    WallieRun,
-    | "id"
-    | "stageId"
-    | "status"
-    | "createdAt"
-    | "startedAt"
-    | "lastActivityAt"
-    | "updatedAt"
-    | "isActive"
-  > | null;
-  connection: WallieRealtimeConnectionState;
+  run: Pick<WallieRun, "id" | "stageId" | "status" | "createdAt" | "updatedAt" | "isActive"> | null;
   stalled: boolean;
-  retryConnection?: () => void;
-  activity?: string;
 };
 type PublishedExecution = ExecutionSnapshot | { unavailable: true } | null;
 const SnapshotContext = createContext<PublishedExecution>(null);
@@ -87,17 +69,13 @@ export function usePublishExecutionUnavailable() {
 export function usePublishExecution({
   sessionId,
   run,
-  connection,
   nowMs,
   stallTimeoutMs,
-  retryConnection,
 }: {
   sessionId: string;
   run: WallieRun | undefined;
-  connection: WallieRealtimeConnectionState;
   nowMs: number;
   stallTimeoutMs: number;
-  retryConnection?: () => void;
 }) {
   const publish = useContext(PublishContext);
   const stalled = run ? isRunActivityStalled({ ...run, nowMs, stallTimeoutMs }) : false;
@@ -110,18 +88,13 @@ export function usePublishExecution({
             stageId: run.stageId,
             status: run.status,
             createdAt: run.createdAt,
-            startedAt: run.startedAt,
-            lastActivityAt: lastActivityTimestamp(run),
             updatedAt: run.updatedAt,
             isActive: run.isActive,
           }
         : null,
-      connection,
-      retryConnection,
       stalled,
-      activity: run ? currentOperationLabel({ run, stalled }) : undefined,
     });
-  }, [publish, sessionId, run, connection, stalled, retryConnection]);
+  }, [publish, sessionId, run, stalled]);
   useEffect(() => () => publish?.(null), [publish, sessionId]);
 }
 

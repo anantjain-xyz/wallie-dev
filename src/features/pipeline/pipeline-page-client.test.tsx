@@ -130,7 +130,6 @@ function card(
 ): PipelineDashboardCard {
   const updatedAt = new Date(Date.UTC(2026, 6, 17) + number * 1_000).toISOString();
   return {
-    createdAt: updatedAt,
     currentStageId: stageId,
     id: `40000000-0000-4000-8000-${String(number).padStart(12, "0")}`,
     latestRunId: null,
@@ -144,7 +143,6 @@ function card(
     rejectionCount: 0,
     title: `Session ${number}`,
     updatedAt,
-    workspaceId: WORKSPACE_ID,
     ...overrides,
   };
 }
@@ -187,7 +185,7 @@ function initialData(
 function sessionRow(session: PipelineDashboardCard) {
   return {
     archived_at: null,
-    created_at: session.createdAt,
+    created_at: session.updatedAt,
     creator_member_id: null,
     current_artifact_version: 1,
     current_stage_id: session.currentStageId,
@@ -204,7 +202,7 @@ function sessionRow(session: PipelineDashboardCard) {
     search_text: null,
     title: session.title,
     updated_at: session.updatedAt,
-    workspace_id: session.workspaceId,
+    workspace_id: WORKSPACE_ID,
   };
 }
 

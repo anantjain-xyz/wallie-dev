@@ -9,12 +9,11 @@ import { resolveSandboxImplementation } from "@/lib/sandbox";
 import { RECOMMENDED_AGENT_CONFIG_DEFAULTS } from "@/lib/agent-config/contracts";
 import type { Tables } from "@/lib/supabase/database.types";
 import { olderRunFilter, splitRunPage } from "@/features/wallie/run-pagination";
-import { buildWallieSessionData } from "@/features/wallie/data";
+import { buildWallieRuns, buildWallieSessionData } from "@/features/wallie/data";
 import type {
   WallieSessionRepository,
   WallieRunCursor,
   WallieRunPage,
-  WallieVercelSandboxConnectionStatus,
 } from "@/features/wallie/types";
 import {
   buildWorkspaceMemberIndex,
@@ -102,11 +101,18 @@ async function loadAttemptOrdinalsByRunId(admin: AdminClient, sessionId: string)
   return computeAttemptOrdinalsFromRows(rows);
 }
 
-export async function loadWallieRunPage(input: {
+type RunPageInput = {
   cursor?: WallieRunCursor | null;
   sessionId: string;
   supabase: SupabaseServerClient;
-}): Promise<WallieRunPage> {
+};
+
+export async function loadWallieRunPage(input: RunPageInput): Promise<WallieRunPage> {
+  const { nextCursor, ...rows } = await loadRunPageRows(input);
+  return { nextCursor, runs: buildWallieRuns({ ...rows, memberIndex: new Map() }) };
+}
+
+async function loadRunPageRows(input: RunPageInput) {
   let query = input.supabase
     .from("agent_runs")
     .select(runSelect)
@@ -159,20 +165,15 @@ export async function loadWallieRunPage(input: {
     : { data: [], error: null };
   if (failures.error) throw failures.error;
   const serviceNames = await loadServiceRequesterNames(input.supabase, pageRows);
-  const runs = buildWallieSessionData({
-    sessionGithubRepositoryId: null,
-    memberIndex: new Map(),
+  return {
+    nextCursor,
     messages: failures.data ?? [],
-    repository: null,
-    requiresVercelSandbox: false,
     runs: pageRows.map((row) => ({
       ...row,
       attemptCount: attemptOrdinals.get(row.id) ?? 1,
       requesterServiceName: serviceNames.get(row.requester_service_principal_id ?? ""),
     })),
-    vercelSandboxConnection: missingVercelSandboxConnection,
-  }).runs;
-  return { nextCursor, runs };
+  };
 }
 
 /** RLS returns names to factory managers only; other viewers see a neutral label. */
@@ -198,7 +199,7 @@ export async function loadWallieSessionData(input: {
   workspaceId: string;
 }) {
   const admin = createSupabaseAdminClient();
-  const runPagePromise = loadWallieRunPage({
+  const runPagePromise = loadRunPageRows({
     sessionId: input.session.id,
     supabase: input.supabase,
   });
@@ -250,41 +251,11 @@ export async function loadWallieSessionData(input: {
   const activity = buildWallieSessionData({
     sessionGithubRepositoryId: pinnedRepositoryId ?? input.session.githubRepositoryId,
     memberIndex,
-    messages: [],
+    messages: runPage.messages,
     nextRunCursor: runPage.nextCursor,
     repository,
     requiresVercelSandbox: resolveSandboxImplementation() !== "fake",
-    runs: runPage.runs.map((run) => ({
-      attemptCount: run.attemptCount,
-      attempt_count: run.captureAttemptCount,
-      branch_name: run.branchName,
-      created_at: run.createdAt,
-      cost_provenance: run.usage.costProvenance,
-      finished_at: run.finishedAt,
-      failure: run.failure,
-      id: run.id,
-      input_tokens: run.usage.inputTokens,
-      output_tokens: run.usage.outputTokens,
-      total_cost_usd: run.usage.totalCostUsd,
-      token_provenance: run.usage.tokenProvenance,
-      usage_finalized_at: run.usage.finalized ? (run.finishedAt ?? run.updatedAt) : null,
-      last_activity_at: run.lastActivityAt,
-      model_name: run.modelName,
-      model_provider: run.modelProvider,
-      run_type: run.runType,
-      sandbox_id: run.sandboxId,
-      sandbox_provider: run.sandboxProvider,
-      stage_id: run.stageId,
-      stage_name: run.stageName,
-      stage_slug: run.stageSlug,
-      started_at: run.startedAt,
-      status: run.status,
-      requester_kind: run.requesterKind,
-      requester_service_principal_id: run.requesterServicePrincipalId,
-      requesterServiceName: run.requesterServiceName,
-      triggered_by_member_id: run.requestedByMemberId,
-      updated_at: run.updatedAt,
-    })),
+    runs: runPage.runs,
     stallTimeoutMs,
     vercelSandboxConnection,
     workspaceMembers: members,
@@ -303,7 +274,10 @@ async function loadWallieStallTimeoutMs(
     .eq("key", "stall_timeout_ms")
     .maybeSingle();
 
-  if (error || typeof data?.value_json !== "number" || !Number.isFinite(data.value_json)) {
+  if (error) {
+    console.error("Failed to load the workspace stall timeout", { error, workspaceId });
+  }
+  if (typeof data?.value_json !== "number" || !Number.isFinite(data.value_json)) {
     return RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms;
   }
 
@@ -345,9 +319,3 @@ type AgentRunRow = Pick<
   | "triggered_by_member_id"
   | "updated_at"
 >;
-
-const missingVercelSandboxConnection: WallieVercelSandboxConnectionStatus = {
-  connected: false,
-  lastValidationError: null,
-  status: "missing",
-};

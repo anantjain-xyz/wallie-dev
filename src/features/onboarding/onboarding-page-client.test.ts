@@ -19,7 +19,7 @@ import {
 } from "@/features/onboarding/steps/action-states";
 import { getSetupVerificationChecklist } from "@/features/onboarding/verification-presentation";
 import { isAgentConfigDraftDirty } from "@/features/onboarding/steps/runtime-step";
-import { applySavedRepositoryProfileToData } from "@/features/onboarding/steps/repository-step";
+import { applySavedRepositoryProfile } from "@/features/repository-profile/saved-profile";
 import VerifyStep, {
   updateSandboxCapabilityCheckInData,
 } from "@/features/onboarding/steps/verify-step";
@@ -248,20 +248,14 @@ function onboardingWithSelectedRepository(
     setupHealth: {
       githubInstallation: {
         connected: true,
-        installationId: 456,
-        status: "present",
-        suspended: false,
         targetName: "acme",
-        updatedAt: "2026-05-16T18:00:00.000Z",
       },
       selectedRepository: {
         configured: true,
         fullName: "acme/repo-a",
         repositoryId: "repo-a",
-        status: "ready",
       },
       repositorySetup: {
-        configured: setupStatus === "ready",
         repositoryId: "repo-a",
         status: setupStatus,
       },
@@ -329,7 +323,6 @@ describe("reduceOnboardingMutationData", () => {
             configured: true,
             fullName: "acme/repo-a",
             repositoryId: "repo-a",
-            status: "ready",
           },
         },
         updatedAt: "2026-05-16T18:02:00.000Z",
@@ -345,7 +338,6 @@ describe("reduceOnboardingMutationData", () => {
       configured: true,
       fullName: "acme/repo-a",
       repositoryId: "repo-a",
-      status: "ready",
     });
     expect(next.setupHealth.latestSandboxCapabilityCheck?.id).toBe("check-repo-a");
     expect(next.setupHealth.agentConfig).toBe(current.setupHealth.agentConfig);
@@ -469,7 +461,7 @@ describe("OnboardingPageClient", () => {
       sandboxVercelTeamId: "team-a",
       status: "success" as const,
     };
-    const nextData = applySavedRepositoryProfileToData(
+    const nextData = applySavedRepositoryProfile(
       currentData,
       savedProfile,
       latestSandboxCapabilityCheck,
@@ -514,9 +506,7 @@ describe("OnboardingPageClient", () => {
     expect(nextData.pipeline?.stages.map((stage) => stage.slug)).toEqual(["product", "build"]);
     expect(nextData.setupHealth.defaultPipeline).toEqual({
       configured: true,
-      pipelineId: "pipeline-1",
       stageCount: 2,
-      status: "ready",
     });
   });
 
@@ -547,11 +537,7 @@ describe("OnboardingPageClient", () => {
       setupHealth: {
         githubInstallation: {
           connected: true,
-          installationId: 456,
-          status: "present",
-          suspended: false,
           targetName: "acme",
-          updatedAt: "2026-05-16T18:00:00.000Z",
         },
       },
     });
@@ -584,10 +570,8 @@ describe("OnboardingPageClient", () => {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
         repositorySetup: {
-          configured: false,
           repositoryId: "repo-a",
           status: "not_set_up",
         },
@@ -595,7 +579,6 @@ describe("OnboardingPageClient", () => {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
       },
     });
@@ -631,10 +614,8 @@ describe("OnboardingPageClient", () => {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
         repositorySetup: {
-          configured: false,
           repositoryId: "repo-a",
           status: "pr_open",
         },
@@ -642,7 +623,6 @@ describe("OnboardingPageClient", () => {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
       },
     });
@@ -801,10 +781,8 @@ describe("OnboardingPageClient", () => {
             configured: true,
             fullName: "acme/repo-a",
             repositoryId: "repo-a",
-            status: "ready",
           },
           repositorySetup: {
-            configured: false,
             repositoryId: "repo-a",
             status: "not_set_up",
           },
@@ -849,10 +827,8 @@ describe("OnboardingPageClient", () => {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
         repositorySetup: {
-          configured: false,
           repositoryId: "repo-a",
           status: "pr_open",
         },
@@ -909,10 +885,8 @@ describe("OnboardingPageClient", () => {
             configured: true,
             fullName: "acme/repo-a",
             repositoryId: "repo-a",
-            status: "ready",
           },
           repositorySetup: {
-            configured: true,
             repositoryId: "repo-a",
             status: "ready",
           },
@@ -959,10 +933,8 @@ describe("OnboardingPageClient", () => {
             configured: true,
             fullName: "acme/repo-a",
             repositoryId: "repo-a",
-            status: "ready",
           },
           repositorySetup: {
-            configured: true,
             repositoryId: "repo-a",
             status: "ready",
           },
@@ -995,16 +967,13 @@ describe("OnboardingPageClient", () => {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
         selectedRepository: {
           configured: true,
           fullName: "acme/repo-a",
           repositoryId: "repo-a",
-          status: "ready",
         },
         repositorySetup: {
-          configured: true,
           repositoryId: "repo-a",
           status: "ready",
         },
@@ -1266,7 +1235,6 @@ describe("OnboardingPageClient", () => {
           agentConfig: {
             configured: true,
             configuredKeys: ["agent_model", "agent_provider"],
-            status: "present",
             values: {
               agent_model: "claude-opus-4-7[1m]",
               agent_provider: "claude-code",
@@ -1314,7 +1282,6 @@ describe("OnboardingPageClient", () => {
         agentConfig: {
           configured: true,
           configuredKeys: ["agent_model", "agent_provider"],
-          status: "present",
           values: {
             agent_model: "opencode/gpt-5.6-sol",
             agent_provider: "opencode",
@@ -1324,7 +1291,6 @@ describe("OnboardingPageClient", () => {
           checkedAt: "2026-05-16T18:00:01.000Z",
           connected: false,
           providers: [],
-          status: "missing",
           updatedAt: null,
         },
       },

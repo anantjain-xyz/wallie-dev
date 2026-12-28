@@ -43,6 +43,23 @@ class ApiResponseError extends Error {
   }
 }
 
+/** Throws `unconfirmed` when the answer to a write does not say whether it happened. */
+export async function confirmedResponse(request: Promise<Response>, unconfirmed: string) {
+  const response = await request.catch(() => null);
+  if (
+    !response ||
+    response.status >= 500 ||
+    (response.ok &&
+      !(await response
+        .clone()
+        .json()
+        .catch(() => null)))
+  ) {
+    throw new Error(unconfirmed);
+  }
+  return response;
+}
+
 /** The server's reason for refusing a write, or `unconfirmed` when it may have happened anyway. */
 export function writeErrorMessage(error: unknown, unconfirmed: string) {
   return error instanceof ApiResponseError && error.status < 500 ? error.message : unconfirmed;

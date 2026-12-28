@@ -75,6 +75,7 @@ function renderDialog(enabled = true) {
         <CreateSessionDialog
           creationScope={{ kind: "all" }}
           onClose={vi.fn()}
+          onPreviewChange={vi.fn()}
           open
           userId="user-1"
           workspaceId={workspaceId}

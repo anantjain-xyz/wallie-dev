@@ -258,12 +258,12 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.canManage).toBe(true);
     expect(result.data.linearSecret?.valuePreview).toBe("lin_…1234");
     expect(result.data.workspaceSecrets).toHaveLength(1);
-    expect(result.data.setupHealth.agentConfig.status).toBe("present");
-    expect(result.data.setupHealth.defaultPipeline.status).toBe("ready");
+    expect(result.data.setupHealth.agentConfig.configured).toBe(true);
+    expect(result.data.setupHealth.defaultPipeline.configured).toBe(true);
     expect(result.data.setupHealth.codexConnection.status).toBe("connected");
     expect(result.data.setupHealth.codexConnection.accountEmail).toBe("owner@example.com");
-    expect(result.data.setupHealth.claudeCodeConnection.status).toBe("missing");
-    expect(result.data.setupHealth.openCodeConnection.status).toBe("missing");
+    expect(result.data.setupHealth.claudeCodeConnection.connected).toBe(false);
+    expect(result.data.setupHealth.openCodeConnection.connected).toBe(false);
     expect(result.data.setupHealth.openCodeConnection.providers).toEqual([]);
     expect(result.data.setupHealth.codexConnection.checkedAt).toMatch(/Z$/);
     expect(result.data.setupHealth.claudeCodeConnection.checkedAt).toMatch(/Z$/);
@@ -425,7 +425,7 @@ describe("canonical onboarding snapshot", () => {
           stages: [{ id: "stage-plan" }],
         },
         setupHealth: {
-          defaultPipeline: { stageCount: 1, status: "ready" },
+          defaultPipeline: { stageCount: 1 },
         },
       },
       ok: true,
@@ -464,7 +464,7 @@ describe("canonical onboarding snapshot", () => {
     expect(result).toMatchObject({
       data: {
         linearSecret: { id: "secret-linear" },
-        setupHealth: { linearKey: { status: "present" } },
+        setupHealth: { linearKey: { configured: true } },
       },
       ok: true,
     });
@@ -518,12 +518,11 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.canManage).toBe(false);
     expect(result.data.linearSecret).toBeNull();
     expect(result.data.workspaceSecrets).toEqual([]);
-    expect(result.data.setupHealth.linearKey.status).toBe("present");
-    expect(result.data.setupHealth.workspaceSecrets.configuredKeys).toEqual([]);
-    expect(result.data.setupHealth.defaultPipeline.status).toBe("missing");
-    expect(result.data.setupHealth.githubInstallation.status).toBe("missing");
+    expect(result.data.setupHealth.linearKey.configured).toBe(true);
+    expect(result.data.setupHealth.defaultPipeline.configured).toBe(false);
+    expect(result.data.setupHealth.githubInstallation.connected).toBe(false);
     expect(result.data.setupHealth.codexConnection.status).toBe("missing");
-    expect(result.data.setupHealth.claudeCodeConnection.status).toBe("missing");
+    expect(result.data.setupHealth.claudeCodeConnection.connected).toBe(false);
     expect(fixture.equalFilters.get("pipeline_stages")).toContainEqual([
       "pipeline_id",
       "00000000-0000-0000-0000-000000000000",
@@ -738,9 +737,9 @@ describe("updateWorkspaceOnboardingData", () => {
           onboarding: { selectedGithubRepositoryId: selectedRepositoryId },
           setupHealth: {
             latestSandboxCapabilityCheck: { id: "check-selected" },
-            primaryRepositoryProfile: { repositoryId: selectedRepositoryId, status: "ready" },
+            primaryRepositoryProfile: { repositoryId: selectedRepositoryId },
             repositorySetup: { repositoryId: selectedRepositoryId, status: "ready" },
-            selectedRepository: { repositoryId: selectedRepositoryId, status: "ready" },
+            selectedRepository: { repositoryId: selectedRepositoryId },
           },
         },
       },

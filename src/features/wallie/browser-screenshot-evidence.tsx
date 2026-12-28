@@ -18,11 +18,11 @@ import {
   type BrowserScreenshotRecord,
 } from "./browser-evidence-contracts";
 import {
-  fetchBrowserEvidenceAsset,
+  loadEvidencePng,
   useBrowserEvidence,
   useBrowserEvidenceHash,
 } from "./browser-evidence-client";
-import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
+import { EvidenceSection } from "./evidence-section";
 
 const reasonLabels = {
   runtime_unavailable: "The trusted capture runtime was unavailable.",
@@ -40,7 +40,6 @@ function isScreenshot(
 }
 
 export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps) {
-  const sectionId = useId();
   const side = scope.trial?.side;
   const hash = browserEvidenceHashForScope(useBrowserEvidenceHash(), side);
   const [open, setOpen] = useState(false);
@@ -68,67 +67,40 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
         `#${browserScreenshotAnchor(record.manifest.assetId)}` === hash,
     );
   return (
-    <section className={scope.trial ? "mt-2 min-w-0" : "@container min-w-0"}>
-      <EvidenceDisclosureButton
-        controls={sectionId}
-        expanded={expanded}
-        standalone={Boolean(scope.trial)}
-        onClick={() => {
-          setOpen(!expanded);
-          if (expanded) setDismissedHash(hash);
-          reset();
-        }}
-      >
-        Browser screenshots
-      </EvidenceDisclosureButton>
-      <div
-        id={sectionId}
-        hidden={!expanded}
-        className={scope.trial ? "mt-3 min-w-0" : "min-w-0 px-1.5 pt-1 pb-3"}
-      >
-        {expanded && result === null ? (
-          <p role="status" className="text-sm text-muted">
-            Loading screenshot evidence…
-          </p>
-        ) : null}
-        {expanded && result === "unavailable" ? (
-          <div className="space-y-2">
-            <p role="status" className="text-sm text-muted">
-              Screenshot evidence is unavailable.
-            </p>
-            <Button type="button" className="ui-button min-h-11" onClick={retry}>
-              Retry screenshots
-            </Button>
-          </div>
-        ) : null}
-        {linkedScreenshotMissing ? (
-          <p role="status" className="text-sm text-muted">
-            The linked screenshot is unavailable.
-          </p>
-        ) : null}
-        {expanded && Array.isArray(result) && !linkedScreenshotMissing && !screenshots.length ? (
-          <p role="status" className="text-sm text-muted">
-            No screenshots were recorded for this run.
-          </p>
-        ) : null}
-        {expanded && evidence && screenshots.length ? (
-          <ul
-            aria-label="Browser screenshots"
-            className="ui-sheet min-w-0 divide-y divide-border px-3"
-          >
-            {screenshots.map((record, index) => (
-              <ScreenshotRecord
-                key={record.key}
-                record={record}
-                evidence={evidence}
-                scope={scope}
-                number={index + 1}
-              />
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </section>
+    <EvidenceSection
+      expanded={expanded}
+      listLabel="Browser screenshots"
+      loadingText="Loading screenshot evidence…"
+      messages={[
+        linkedScreenshotMissing && "The linked screenshot is unavailable.",
+        !linkedScreenshotMissing &&
+          !screenshots.length &&
+          "No screenshots were recorded for this run.",
+      ]}
+      onRetry={retry}
+      onToggle={() => {
+        setOpen(!expanded);
+        if (expanded) setDismissedHash(hash);
+        reset();
+      }}
+      result={result}
+      retryText="Retry screenshots"
+      standalone={Boolean(scope.trial)}
+      title="Browser screenshots"
+      unavailableText="Screenshot evidence is unavailable."
+    >
+      {evidence && screenshots.length
+        ? screenshots.map((record, index) => (
+            <ScreenshotRecord
+              key={record.key}
+              record={record}
+              evidence={evidence}
+              scope={scope}
+              number={index + 1}
+            />
+          ))
+        : null}
+    </EvidenceSection>
   );
 }
 
@@ -232,22 +204,8 @@ type Preview =
   | { status: "ready"; url: string; width: number; height: number };
 
 async function loadPng(path: string, expectedBytes: number, signal: AbortSignal) {
-  const response = await fetchBrowserEvidenceAsset(path, signal);
-  if (typeof response === "string") return response;
-  if (!response.ok || response.headers.get("content-type") !== "image/png") return null;
-  const blob = await response.blob();
-  if (blob.size !== expectedBytes || blob.size < 24) return null;
-  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
-  if (
-    header.getUint32(0) !== 0x89504e47 ||
-    header.getUint32(4) !== 0x0d0a1a0a ||
-    header.getUint32(8) !== 13 ||
-    header.getUint32(12) !== 0x49484452
-  )
-    return null;
-  const width = header.getUint32(16);
-  const height = header.getUint32(20);
-  return width > 0 && width <= 960 && height > 0 && height <= 540 ? { blob, width, height } : null;
+  const png = await loadEvidencePng(path, expectedBytes, signal);
+  return typeof png === "object" && png && (png.width > 960 || png.height > 540) ? null : png;
 }
 
 function ScreenshotPreview({

@@ -44,13 +44,9 @@ const run = (
     queue: { state: "current", status: "running", attemptCount: 1, scheduledAt: null },
     publication: null,
     sourceRecoveryRequired: false,
-    retryCheckpointAvailable: false,
     activity: { state, observedAt: lastActivityAt, thresholdMs },
     worker: {
       state: "execution_started",
-      deadlineAt: null,
-      dispatchedAt: null,
-      executionStartedAt: null,
     },
   },
 });

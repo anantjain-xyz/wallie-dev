@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import {
   settingsSubheadingClass,
   settingsSubsectionClass,
 } from "@/features/settings/settings-ui";
-import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
+import { useApiAction } from "@/features/settings/use-api-action";
+import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import {
   deliveryPolicyResponseSchema,
   deliveryRequirementsSchema,
@@ -109,11 +110,7 @@ function DeliveryPolicyControls({
   workspaceId: string;
 }) {
   const descriptionId = useId();
-  const [loadRevision, setLoadRevision] = useState(0);
   const factory = revision !== null;
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
-    factory ? "ready" : "loading",
-  );
   const [policy, setPolicy] = useState<DeliveryPolicy | null>(null);
   const initialRequirements = revision?.snapshot.deliveryPolicy ?? newRequirements;
   const [draft, setDraft] = useState(() => toDraft(initialRequirements));
@@ -121,33 +118,19 @@ function DeliveryPolicyControls({
   const [conflict, setConflict] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
 
-  useEffect(() => {
-    if (factory) return;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch(
-          `/api/workspaces/${workspaceId}/delivery-policy?pipelineId=${encodeURIComponent(pipelineId)}`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const saved = readPolicy(await readResponseJson(response), workspaceId, pipelineId);
-        if (controller.signal.aborted) return;
-        setPolicy(saved);
-        setDraft(toDraft(saved?.requirements ?? newRequirements));
-        setConflict(false);
-        setLoadState("ready");
-      } catch {
-        if (controller.signal.aborted) return;
-        setLoadState("error");
-        setMessage({
-          kind: "error",
-          text: "Couldn’t load the delivery policy. Try again.",
-        });
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [factory, loadRevision, pipelineId, workspaceId]);
+  const { loadState, reload } = useLoadedSetting({
+    errorText: "Couldn’t load the delivery policy. Try again.",
+    onLoaded: (payload) => {
+      const saved = readPolicy(payload, workspaceId, pipelineId);
+      setPolicy(saved);
+      setDraft(toDraft(saved?.requirements ?? newRequirements));
+      setConflict(false);
+    },
+    setMessage,
+    url: factory
+      ? null
+      : `/api/workspaces/${workspaceId}/delivery-policy?pipelineId=${encodeURIComponent(pipelineId)}`,
+  });
 
   const save = useApiAction<{ policy: DeliveryPolicy }, [DeliveryRequirements]>({
     call: async (requirements) => {
@@ -189,12 +172,6 @@ function DeliveryPolicyControls({
     setFlashMessage: setMessage,
     successText: "Delivery policy saved. Rerun readiness checks that used the previous policy.",
   });
-
-  function reload() {
-    setLoadState("loading");
-    setMessage(null);
-    setLoadRevision((revision) => revision + 1);
-  }
 
   function update<K extends keyof PolicyDraft>(key: K, value: PolicyDraft[K]) {
     const next = { ...draft, [key]: value };
