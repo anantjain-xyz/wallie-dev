@@ -46,7 +46,6 @@ describe("Codex access panel", () => {
                 error: null,
                 expiresAt: "2026-12-01T00:00:00.000Z",
                 flowId: "flow",
-                instructions: null,
                 status,
                 userCode,
                 verificationUri,
