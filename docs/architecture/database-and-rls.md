@@ -166,11 +166,12 @@ and `anon` can execute no `public` function.
 `supabase/tests/catalog_access_invariants.sql`: every definer function sets
 `search_path = ''`. `supabase/tests/schema_invariants.sql`: every `public` table
 has `workspace_id` or a listed exemption; the `public` functions that
-`authenticated` can execute match a checked-in snapshot; no text-like column named for ciphertext, a secret, a token, or a key is
-readable by `authenticated` or `anon`; and every policy that applies to
-`authenticated` either denies outright or depends on a membership helper such
-as `internal.can_access_session`. Current exceptions are listed in the files with
-a reason. A new table, column, policy, or callable RPC that breaks a rule fails
+`authenticated` can execute match a checked-in snapshot; no text-like column
+named for ciphertext, a secret, a token, or a key is readable by `authenticated`
+or `anon`; and every policy that applies to `authenticated` either denies
+outright or depends on a membership helper such as
+`internal.can_access_session`. Current exceptions are listed in the files with a
+reason. A new table, column, policy, or callable RPC that breaks a rule fails
 its file; fix it rather than extending a list, or add it to the list with a
 reason after review.
 
