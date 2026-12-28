@@ -47,6 +47,34 @@ export const connectorFixtureStates = {
    * workspace holds the organization and the saved key is not a Linear admin's.
    */
   "linear-admin-required": { canConfigure: true, installations: [], resources: [] },
+  /** Saved Linear issue rules that a new factory release turned off. */
+  "linear-intake-off": {
+    canConfigure: true,
+    installations: [
+      {
+        id: "55555555-5555-4555-8555-555555555550",
+        provider: "linear",
+        generation: 1,
+        status: "connected",
+        externalTenantId: "55555555-5555-4555-8555-555555555551",
+        externalInstallationId: "55555555-5555-4555-8555-555555555551",
+      },
+    ],
+    resources: [
+      {
+        id: "55555555-5555-4555-8555-555555555553",
+        installationId: "55555555-5555-4555-8555-555555555550",
+        provider: "linear",
+        kind: "team",
+        externalId: "55555555-5555-4555-8555-555555555552",
+        label: "Platform",
+        mappingRevision: 1,
+        enabled: true,
+        connectionStatus: "connected",
+        githubRequests: [],
+      },
+    ],
+  },
 } satisfies Record<string, ConnectorInventory>;
 
 export type ConnectorFixtureState = keyof typeof connectorFixtureStates;

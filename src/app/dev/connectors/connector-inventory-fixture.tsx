@@ -52,6 +52,46 @@ export function ConnectorInventoryFixture({
           }),
         );
       }
+      if (state === "linear-intake-off") {
+        const policy = { revision: 2, mappingRevision: 1 };
+        if (init?.method === "PUT" && /\/linear-(discovery|outbound)\//.test(path)) {
+          const { expectedRevision } = JSON.parse(String(init.body)) as {
+            expectedRevision: number;
+          };
+          return Promise.resolve(Response.json({ revision: expectedRevision + 1 }));
+        }
+        if (path.includes("/linear-discovery/"))
+          return Promise.resolve(
+            Response.json({
+              ...policy,
+              enabled: false,
+              stateIds: ["55555555-5555-4555-8555-555555555554"],
+              labelId: null,
+              serviceActorId: null,
+            }),
+          );
+        if (path.includes("/linear-outbound/"))
+          return Promise.resolve(
+            Response.json({ ...policy, commentsEnabled: true, statusMapping: null }),
+          );
+        if (path === `${endpoint}/catalog`) {
+          const kind = new URL(url, window.location.origin).searchParams.get("kind");
+          return Promise.resolve(
+            Response.json({
+              provider: "linear",
+              kind,
+              tenant: { id: "55555555-5555-4555-8555-555555555551", label: "Northwind" },
+              resources:
+                kind === "state"
+                  ? [{ id: "55555555-5555-4555-8555-555555555554", label: "Todo" }]
+                  : kind === "label"
+                    ? [{ id: "55555555-5555-4555-8555-555555555555", label: "wallie" }]
+                    : [{ id: "55555555-5555-4555-8555-555555555552", label: "Platform" }],
+              nextCursor: null,
+            }),
+          );
+        }
+      }
       if (state === "linear-admin-required" && path === `${endpoint}/setup`) {
         return Promise.resolve(
           Response.json(

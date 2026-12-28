@@ -3,7 +3,11 @@
 Enable discovery on a mapped Linear team or project. The factory's published
 definition supplies the named agent, writer repository, execution grant, and
 budget payer. A discovery configuration pins that definition until an operator
-confirms a replacement.
+confirms a replacement. Publishing another definition pauses discovery: no
+issue starts a session until an owner or admin saves the configuration again.
+The settings and the connector history report paused discovery as off, the same
+way as discovery that someone turned off. Activating the pinned definition
+again, for example by a rollback, resumes it unless it was saved as off first.
 
 | Setting       | Effect                                                                             |
 | ------------- | ---------------------------------------------------------------------------------- |
@@ -47,6 +51,8 @@ Use `GET` and `PUT` on
 A workspace owner or admin can save `enabled`, `expectedRevision`, the current
 `mappingRevision`, `stateIds`, and optional `labelId` and `serviceActorId`.
 Enabling or changing a configuration restarts discovery from the first page.
+`GET` returns `enabled` as false while the configuration pins a definition that
+is no longer active.
 
 ## Qualification
 

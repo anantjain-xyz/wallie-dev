@@ -292,5 +292,73 @@ from public.configure_connector_installation(pg_temp.creation_id(2),pg_temp.crea
 select is(public.claim_linear_issue_discovery(pg_temp.creation_id(2))->>'installationGeneration','2',
   'the previous credential cooldown does not block polling with the newly verified material');
 
+-- A release pauses discovery until someone saves the rules again. The settings
+-- read and the connector history have to say so.
+create function pg_temp.activate_release(p_activation bigint, p_rules text) returns void language sql as $$
+  with definition as (
+    select jsonb_set(revision.definition_json::jsonb,'{operatingRulesMd}',to_jsonb(p_rules))::text as bytes
+    from public.factory_definition_revisions revision join original_definition original
+      on original.digest = revision.canonical_digest
+    where revision.factory_id = pg_temp.creation_factory_id()
+  ), released as (
+    insert into public.factory_definition_revisions(workspace_id,factory_id,schema_version,definition_json,canonical_digest,created_by)
+    select pg_temp.creation_id(2),pg_temp.creation_factory_id(),1,bytes,encode(sha256(convert_to(bytes,'UTF8')),'hex'),pg_temp.creation_id(1)
+    from definition returning id
+  )
+  insert into public.factory_definition_activations(workspace_id,factory_id,revision_id,activation_number,created_by)
+  select pg_temp.creation_id(2),pg_temp.creation_factory_id(),id,p_activation,pg_temp.creation_id(1) from released
+$$;
+create function pg_temp.discovery_settings(p_kind public.connector_resource_kind default 'team') returns jsonb language sql as $$
+  select public.read_linear_issue_discovery_config(pg_temp.creation_id(2),pg_temp.creation_factory_id(),resource_id)
+  from discovery_resources where kind = p_kind
+$$;
+create function pg_temp.discovery_health() returns jsonb language sql as $$
+  select public.list_factory_connector_deliveries(pg_temp.creation_id(2),pg_temp.creation_factory_id(),
+    pg_temp.creation_id(1),resource_id)->'linearDiscovery'
+  from discovery_resources where kind = 'team'
+$$;
+delete from internal.linear_issue_discovery_cooldowns where workspace_id = pg_temp.creation_id(2);
+
+create temp table confirmed_settings as select pg_temp.discovery_settings() as value;
+select is((select value->'enabled' from confirmed_settings),'true'::jsonb,
+  'settings report discovery as on while it runs with the release it was saved with');
+select is(pg_temp.discovery_health()->>'status','scheduled',
+  'history reports discovery as scheduled while its release is active');
+
+select lives_ok($$select pg_temp.activate_release(2,'Second release')$$,'the factory publishes a new release');
+update internal.linear_issue_discovery_config set next_scan_at = clock_timestamp() - interval '1 second'
+where workspace_id = pg_temp.creation_id(2);
+create temp table paused_scan as select public.claim_linear_issue_discovery(pg_temp.creation_id(2)) as task;
+select throws_ok($$select pg_temp.commit_discovery('team',3,jsonb_build_array(pg_temp.discovery_issue(60,p_project=>null)),
+  p_installation_generation=>2)$$,'PT409','Linear discovery requires confirmation of the active factory definition.',
+  'a new release starts no sessions until its use is confirmed');
+select ok((select public.record_linear_issue_discovery_failure(
+    (task->>'workspaceId')::uuid,(task->>'factoryId')::uuid,(task->>'resourceId')::uuid,
+    (task->>'configRevision')::bigint,(task->>'installationGeneration')::bigint,(task->>'mappingRevision')::bigint,
+    (task->>'credentialRef')::uuid,(task->>'credentialMaterialRevision')::bigint,(task->>'cursorGeneration')::bigint,
+    (task->>'claimExpiresAt')::timestamptz,'discovery_commit_failed') from paused_scan),
+  'the worker records the refused page');
+select is(pg_temp.discovery_settings(),(select value || '{"enabled":false}' from confirmed_settings),
+  'settings report discovery as off after a new release and keep the saved filters');
+select is(pg_temp.discovery_health(),
+  '{"status":"disabled","nextScanAt":null,"retryAt":null,"lastFailureAt":null,"lastFailureReason":null}'::jsonb,
+  'history reports discovery as off instead of a save that failed');
+
+select is(pg_temp.configure_discovery('team',1),2::bigint,'saving the same rules again confirms the new release');
+select is(pg_temp.discovery_settings()->'enabled','true'::jsonb,'settings report confirmed discovery as on');
+select is(pg_temp.discovery_health()->>'status','scheduled','history reports confirmed discovery as scheduled');
+select is(pg_temp.commit_discovery('team',4,jsonb_build_array(pg_temp.discovery_issue(60,p_project=>null)),
+  p_config_revision=>2,p_installation_generation=>2),1,'confirmed discovery starts sessions with the new release');
+
+select lives_ok($$select pg_temp.activate_release(3,'Third release')$$,'the factory publishes another release');
+select is(pg_temp.discovery_settings()->'enabled','false'::jsonb,'every new release pauses discovery again');
+insert into public.factory_definition_activations(workspace_id,factory_id,revision_id,activation_number,created_by)
+select workspace_id,factory_id,revision_id,4,created_by from public.factory_definition_activations
+where factory_id = pg_temp.creation_factory_id() and activation_number = 2;
+select is(pg_temp.discovery_settings()->'enabled','true'::jsonb,
+  'going back to the confirmed release resumes discovery');
+select is(pg_temp.discovery_settings('project')->'enabled','false'::jsonb,
+  'rules that someone turned off stay off through every release');
+
 select * from finish();
 rollback;
