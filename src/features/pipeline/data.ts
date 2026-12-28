@@ -56,6 +56,7 @@ export function decodePipelineDashboardCursor(raw: string | null): PipelineDashb
 function normalizeLane(lane: PipelineDashboardRpcLane): PipelineDashboardLane {
   return {
     ...(lane.activeCount !== undefined ? { activeCount: lane.activeCount } : {}),
+    ...(lane.archived !== undefined ? { archived: lane.archived } : {}),
     cards: Array.isArray(lane.cards) ? lane.cards.slice(0, PIPELINE_DASHBOARD_PAGE_SIZE) : [],
     cursor: lane.cursor ? encodePipelineDashboardCursor(lane.cursor) : null,
     description: lane.description,
@@ -78,11 +79,8 @@ export function normalizePipelineDashboardRpcPayload(payload: unknown) {
 
 export function filterArchivedPipelineDashboardLanes(
   lanes: PipelineDashboardLane[],
-  archivedStageIds: ReadonlySet<string>,
 ): PipelineDashboardLane[] {
-  return lanes.filter(
-    (lane) => !archivedStageIds.has(lane.id) || (lane.activeCount ?? lane.totalCount) > 0,
-  );
+  return lanes.filter((lane) => !lane.archived || (lane.activeCount ?? lane.totalCount) > 0);
 }
 
 function filterArgs(filters: PipelineDashboardFilters | undefined) {
@@ -166,13 +164,7 @@ export async function loadPipelineDashboardSnapshot({
     .select("id, factories!sessions_workspace_factory_fkey!inner()")
     .eq("workspace_id", workspaceId)
     .eq("factories.status", "active");
-  const archivedStages = supabase
-    .from("pipeline_stages")
-    .select("id, pipelines!inner(factory_id, factories!pipelines_workspace_factory_fkey!inner())")
-    .eq("workspace_id", workspaceId)
-    .eq("pipelines.factories.status", "active")
-    .not("archived_at", "is", null);
-  const [onboardingResult, dashboards, stages, anySessionResult] = await Promise.all([
+  const [onboardingResult, dashboards, anySessionResult] = await Promise.all([
     supabase
       .from("workspace_onboarding")
       .select("current_step, status")
@@ -189,16 +181,10 @@ export async function loadPipelineDashboardSnapshot({
         }),
     ),
     factories.length
-      ? factoryId
-        ? archivedStages.eq("pipelines.factory_id", factoryId)
-        : archivedStages
-      : null,
-    factories.length
       ? (factoryId ? sessions.eq("factory_id", factoryId) : sessions).limit(1)
       : null,
   ]);
   if (onboardingResult.error) throw onboardingResult.error;
-  if (stages?.error) throw stages.error;
   if (anySessionResult?.error) throw anySessionResult.error;
   const lanes = filterArchivedPipelineDashboardLanes(
     dashboards.flatMap(({ data, error }, index) => {
@@ -208,7 +194,6 @@ export async function loadPipelineDashboardSnapshot({
       const { id, name } = factories[index];
       return factoryId ? lanes : lanes.map((lane) => ({ ...lane, factory: { id, name } }));
     }),
-    new Set(stages?.data?.map(({ id }) => id)),
   );
   return {
     hasAnySession: (anySessionResult?.data?.length ?? 0) > 0,

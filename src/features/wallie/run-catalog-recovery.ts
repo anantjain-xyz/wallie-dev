@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { RECOMMENDED_AGENT_CONFIG_DEFAULTS } from "@/lib/agent-config/contracts";
+import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database, Enums, Tables } from "@/lib/supabase/database.types";
 import { RUN_CATALOG_MAX_PAGE_SIZE } from "./run-catalog-contracts";
@@ -38,7 +39,8 @@ export type RunCatalogRecovery = {
   activity: {
     state: "recent" | "stale" | "unknown";
     observedAt: string | null;
-    thresholdMs: number;
+    /** Null when the limit that applies to this run could not be read. */
+    thresholdMs: number | null;
   };
   worker: {
     state:
@@ -90,6 +92,42 @@ function queueFor(row: RecoveryRow, job: Job | undefined): RunCatalogRecovery["q
       };
 }
 
+/**
+ * Stall limits that sessions take from their pinned definition, by session ID: the rule the session
+ * page and the worker's stall sweep use. A session missing here uses its workspace's limit; null
+ * means its definition could not be read. Each distinct revision is loaded once.
+ */
+async function loadPinnedStallLimits(
+  supabase: SupabaseClient<Database>,
+  admin: SupabaseClient<Database>,
+  workspaceId: string,
+  sessionIds: string[],
+): Promise<Map<string, number | null>> {
+  // The caller's own client: a cached revision is only returned for a session they can read.
+  const { data, error } = await supabase
+    .from("sessions")
+    .select("id, workspace_id, execute_pinned_definition, factory_definition_revision_id")
+    .eq("workspace_id", workspaceId)
+    .in("id", sessionIds)
+    .limit(sessionIds.length);
+  if (error) return new Map(sessionIds.map((id) => [id, null]));
+  const pins = data.filter(
+    (session) => session.workspace_id === workspaceId && session.execute_pinned_definition,
+  );
+  const byRevision = new Map(pins.map((pin) => [pin.factory_definition_revision_id, pin]));
+  const limits = new Map(
+    await Promise.all(
+      [...byRevision].map(async ([revisionId, pin]) => {
+        const execution = await loadPinnedFactoryExecution(admin, pin).catch(() => null);
+        return [revisionId, execution?.agent.stallTimeoutMs ?? null] as const;
+      }),
+    ),
+  );
+  return new Map(
+    pins.map((pin) => [pin.id, limits.get(pin.factory_definition_revision_id) ?? null]),
+  );
+}
+
 /** Rows must come from the caller's RLS-scoped catalog read; privileged joins never broaden that page. */
 export async function loadRunCatalogRecovery(input: {
   supabase: SupabaseClient<Database>;
@@ -103,7 +141,8 @@ export async function loadRunCatalogRecovery(input: {
   const admin = createSupabaseAdminClient();
   const runIds = [...new Set(rows.map((row) => row.run_id))];
   const jobIds = [...new Set(rows.flatMap((row) => (row.job_id ? [row.job_id] : [])))];
-  const [jobs, publications, checkpoints, configuration] = await Promise.all([
+  const sessionIds = [...new Set(rows.map((row) => row.session_id))];
+  const [jobs, publications, checkpoints, configuration, pinnedLimits] = await Promise.all([
     jobIds.length
       ? admin
           .from("agent_jobs")
@@ -132,6 +171,7 @@ export async function loadRunCatalogRecovery(input: {
       .eq("workspace_id", workspaceId)
       .eq("key", "stall_timeout_ms")
       .maybeSingle(),
+    loadPinnedStallLimits(supabase, admin, workspaceId, sessionIds),
   ]);
   const jobIndex = new Map(
     (jobs.error ? [] : (jobs.data ?? []))
@@ -178,17 +218,13 @@ export async function loadRunCatalogRecovery(input: {
       .map((dispatch) => [`${dispatch.job_id}:${dispatch.attempt_count}`, dispatch]),
   );
   const configured = configuration.data?.value_json;
-  const thresholdMs =
+  const workspaceLimitMs =
     typeof configured === "number" && Number.isInteger(configured) && configured > 0
       ? configured
       : RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms;
   const now = Date.now();
   const metadataAvailable =
-    !jobs.error &&
-    !publications.error &&
-    !checkpoints.error &&
-    !configuration.error &&
-    !dispatches.error;
+    !jobs.error && !publications.error && !checkpoints.error && !dispatches.error;
   return new Map(
     rows.map((row) => {
       const queue = queueFor(row, row.job_id ? jobIndex.get(row.job_id) : undefined);
@@ -200,11 +236,15 @@ export async function loadRunCatalogRecovery(input: {
           : undefined;
       const observedAt = row.last_activity_at ?? row.created_at;
       const observedMs = Date.parse(observedAt);
+      const pinnedLimitMs = pinnedLimits.get(row.session_id);
+      const thresholdKnown =
+        pinnedLimitMs === undefined ? !configuration.error : pinnedLimitMs !== null;
+      const thresholdMs = thresholdKnown ? (pinnedLimitMs ?? workspaceLimitMs) : null;
       const active = row.status === "started" || row.status === "running";
       return [
         row.run_id,
         {
-          metadataAvailable,
+          metadataAvailable: metadataAvailable && thresholdKnown,
           queue,
           publication:
             publication &&
@@ -231,7 +271,7 @@ export async function loadRunCatalogRecovery(input: {
             : row.attempt_count !== null && checkpoint?.source_attempt_count === row.attempt_count,
           activity: {
             state:
-              active && !configuration.error && Number.isFinite(observedMs) && observedMs <= now
+              active && thresholdMs !== null && Number.isFinite(observedMs) && observedMs <= now
                 ? now - observedMs >= thresholdMs
                   ? "stale"
                   : "recent"

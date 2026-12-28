@@ -46,6 +46,10 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
   to its review stays active while the artifact is published. A job that ends
   in error starts a failed wait that lasts until the next job is queued or the
   session is canceled.
+- A review ends at its approval, change request or cancellation. A Linear
+  status that reruns a stage, such as Rework, records none of these, so the
+  review and any open question end when the rerun is queued. An artifact that
+  an automatic repair replaced was held back from review and has no such end.
 - Time between events that no phase covers is reported as unaccounted gaps in
   Data health, with its hours and session count. It is not a phase row and is
   left out of phase shares and the phase that holds the most time. Sessions in
@@ -114,6 +118,9 @@ producing run’s exact manifest for agent, model, harness, and definition.
 - Each PR belongs to one bucket per dimension. Complete evidence with
   distinct producing values uses the mixed bucket. Known values with incomplete
   producer evidence use the partial bucket. Drilldowns keep each contributing run.
+- The request surface names what started the session: the browser, API, MCP, an
+  automation, a Sentry incident, a Linear issue, a GitHub label, a Slack
+  mention, or the bot. A bot card the member confirms counts as the browser.
 - The request surface retains its creation receipt even after the command
   admission is pruned. The invoking actor, credential owner, and budget payer
   each keep their own identity. Factory managers can inspect the credential

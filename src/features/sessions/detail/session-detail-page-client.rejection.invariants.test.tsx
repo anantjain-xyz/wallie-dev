@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import {
   artifactId,
+  button,
   minute,
   openPage,
   requestChanges,
@@ -97,5 +98,43 @@ describe("the artifact under review", () => {
       ),
       { numRuns: 12 },
     );
+  });
+});
+
+describe("a decision refused by a stopped workflow", () => {
+  it.each([
+    [
+      "workflow_paused",
+      "approve",
+      "The workflow is paused. A factory manager must resume it before you can approve.",
+    ],
+    [
+      "workflow_paused",
+      "reject",
+      "The workflow is paused. A factory manager must resume it before you can request changes.",
+    ],
+    [
+      "workflow_canceled",
+      "approve",
+      "The workflow was canceled, so no more stages can run. Start a new session to continue.",
+    ],
+    [
+      "workflow_canceled",
+      "reject",
+      "The workflow was canceled, so no more stages can run. Start a new session to continue.",
+    ],
+  ] as const)("%s: explains why the reviewer cannot %s", async (reason, action, sentence) => {
+    serve(() => Response.json({ code: "invalid_state", reason }, { status: 409 }));
+    await openPage(reviewableSession);
+    if (action === "approve") {
+      fireEvent.click(button(/^Approve Plan/)!);
+      await settle(2);
+    } else {
+      await requestChanges("Keep this note.");
+      expect(screen.getByLabelText<HTMLTextAreaElement>("Feedback for Wallie").value).toBe(
+        "Keep this note.",
+      );
+    }
+    expect(screen.getAllByText(sentence).length).toBeGreaterThan(0);
   });
 });

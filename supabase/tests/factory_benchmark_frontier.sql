@@ -596,6 +596,77 @@ select ok((select admission.routing_decision->>'mode'='active'
 select is((select admission.routing_execution->>'effort'
   from public.session_factory_admission_inputs admission join reviewed_active_run using(session_id)),
   'high','the automatic admission pins the selected Codex reasoning effort');
+
+-- Every suite save appends a revision. Only one that changes the tasks or the
+-- purpose may outdate the comparison behind the reviewed activation. Each save
+-- is rolled back once its outcome is read.
+create function pg_temp.save_live_suite(p_name text, p_purpose text, p_tasks uuid[])
+returns public.factory_benchmark_suite_revisions language sql as $$
+  select saved.* from live_scope scope cross join live_suite suite
+  cross join lateral public.curate_factory_benchmark_suite(scope.workspace_id,scope.factory_id,scope.owner_id,
+    p_name,p_purpose,p_suite_id=>suite.suite_id,p_expected_revision_id=>(
+      select latest.id from public.factory_benchmark_suite_revisions latest
+      where latest.suite_id=suite.suite_id order by latest.revision_number desc limit 1),
+    p_task_revision_ids=>p_tasks,p_allow_empty=>true,p_preserve_selection=>p_tasks is null) saved
+$$;
+create function pg_temp.revise_live_task() returns uuid language sql as $$
+  select revised.id from live_scope scope cross join live_task task
+  cross join lateral public.save_factory_benchmark_task_revision(scope.workspace_id,scope.factory_id,scope.owner_id,
+    task.task_id,task.id,task.name,'Check the revised criteria.',task.tags,task.replay_eligibility) revised
+$$;
+create function pg_temp.after_suite_change(p_change text) returns jsonb language plpgsql as $$
+declare
+  original uuid[] := array[(select id from live_task)];
+  outcome jsonb;
+  admitted uuid;
+begin
+  begin
+    case p_change
+      when 'rename' then perform pg_temp.save_live_suite('Renamed suite','regression',null);
+      when 'rename with the same task list' then perform pg_temp.save_live_suite('Renamed suite','regression',original);
+      when 'purpose' then perform pg_temp.save_live_suite('Live replay suite','holdout',null);
+      when 'revised task' then perform pg_temp.save_live_suite('Live replay suite','regression',array[pg_temp.revise_live_task()]);
+      when 'removed task' then perform pg_temp.save_live_suite('Live replay suite','regression','{}');
+      when 'revised task, then rename' then
+        perform pg_temp.save_live_suite('Live replay suite','regression',array[pg_temp.revise_live_task()]);
+        perform pg_temp.save_live_suite('Renamed suite','regression',null);
+      when 'removed task, then restored' then
+        perform pg_temp.save_live_suite('Live replay suite','regression','{}');
+        perform pg_temp.save_live_suite('Live replay suite','regression',original);
+    end case;
+    select jsonb_build_object('reasons',to_jsonb(internal.factory_routing_qualification_reasons(
+      scope.workspace_id,scope.factory_id,pg_temp.routing_configuration(1)
+        || jsonb_build_object('scorerRevisionId',(select id from frontier_scorer))))) into outcome from live_scope scope;
+    begin
+      select run.session_id into admitted from public.create_session_with_first_job(pg_temp.live_id(11),pg_temp.live_id(21),
+        'After a suite change','Review a fixture task.','codex','gpt-4.1-2025-04-14',
+        session_github_repository_id=>pg_temp.live_id(42), selected_pipeline_id=>pg_temp.live_id(40),
+        selected_stage_ids=>array[pg_temp.live_id(41)]) run;
+      outcome := outcome || jsonb_build_object('session',(select receipt.routing_decision->>'mode'
+        from public.session_factory_admission_inputs receipt where receipt.session_id=admitted));
+    exception when sqlstate 'PT422' then
+      outcome := outcome || jsonb_build_object('session',sqlerrm);
+    end;
+    begin
+      perform pg_temp.apply_routing_finding(1,23,p_activation=>4);
+      outcome := outcome || '{"draft":"saved"}';
+    exception when sqlstate 'PT409' then
+      outcome := outcome || jsonb_build_object('draft',sqlerrm);
+    end;
+    raise exception using errcode='PZ633';
+  exception when sqlstate 'PZ633' then
+    return outcome;
+  end;
+end;
+$$;
+select is(pg_temp.after_suite_change(change),'{"reasons":[],"session":"active","draft":"saved"}'::jsonb,
+  'the comparison still qualifies its routing after a suite change that keeps the tasks and purpose: ' || change)
+from unnest(array['rename','rename with the same task list','removed task, then restored']) change;
+select is(pg_temp.after_suite_change(change),jsonb_build_object('reasons',jsonb_build_array('suite_revision_changed'),
+    'session','The reviewed routing policy escalated this task (qualification_unavailable)',
+    'draft','The suite revision changed. Run a new comparison before applying it.'),
+  'the comparison no longer qualifies its routing after a suite change: ' || change)
+from unnest(array['purpose','revised task','removed task','revised task, then rename']) change;
 select ok((select admission.routing_decision->>'mode'='shadow' and admission.routing_execution is null
   from public.session_factory_admission_inputs admission join inspected_routing_run using(session_id)),
   'the earlier admission stays pinned in shadow mode after reviewed activation');
@@ -1219,10 +1290,7 @@ declare
   outcome text;
 begin
   begin
-    perform updated.id from live_scope scope cross join live_suite suite cross join live_task task
-    cross join lateral public.save_factory_benchmark_suite_revision(scope.workspace_id,scope.factory_id,
-      scope.owner_id,'Temporarily revised replay suite','regression',p_suite_id=>suite.suite_id,
-      p_expected_revision_id=>suite.id,p_task_revision_ids=>array[task.id]) updated;
+    perform pg_temp.save_live_suite('Temporarily revised replay suite','regression',array[pg_temp.revise_live_task()]);
     begin
       perform pg_temp.restore_prior_routing(5,4,p_revision);
       outcome := 'incorrectly restored';
@@ -1446,11 +1514,7 @@ select ok(not exists (select 1 from public.sessions where workspace_id=pg_temp.l
   'a rejected override leaves no admission, job or private handoff');
 create temp table proposal_before_suite_edit as
 select pg_temp.apply_routing_finding(1,22,p_activation => 9) as draft_id;
-select updated.id from live_scope scope cross join live_suite suite cross join live_task task
-cross join lateral public.save_factory_benchmark_suite_revision(
-  scope.workspace_id, scope.factory_id, scope.owner_id, 'Revised live replay suite', 'regression',
-  p_suite_id => suite.suite_id, p_expected_revision_id => suite.id, p_task_revision_ids => array[task.id]
-) updated;
+select pg_temp.save_live_suite('Revised live replay suite','regression',array[pg_temp.revise_live_task()]) is not null;
 select throws_ok($$select pg_temp.apply_routing_finding(1,16,
   p_expected_draft=>(select draft_id from proposal_before_suite_edit),p_activation=>9)$$,
   'PT409', 'The suite revision changed. Run a new comparison before applying it.',

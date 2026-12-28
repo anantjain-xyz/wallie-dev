@@ -11,7 +11,7 @@ import {
   adoptSandboxProviderIfNoDefault,
   getEnabledSandboxProviders,
   loadWorkspaceSandboxConnection,
-  loadWorkspaceSandboxSettings,
+  loadWorkspaceSandboxOverview,
   normalizeDaytonaApiUrl,
   SandboxConnectionActiveWorkError,
   SandboxConnectionInvalidError,
@@ -29,6 +29,7 @@ import {
   assertReplacementOwnsSandboxes,
   SandboxReplacementAccountError,
 } from "@/lib/sandbox-connections/replacement-ownership";
+import { hasOtherConnectedSandboxProvider } from "@/lib/sandbox-connections/switch-target";
 import { SandboxCredentialsRefusedError } from "@/lib/sandbox/credentials-refused";
 import { providerLabel } from "@/lib/sandbox/provider-contract";
 import type {
@@ -195,8 +196,14 @@ export async function DELETE(_request: Request, context: RouteContext) {
       access.context.workspace.id,
       params.provider,
     );
-    const settings = await loadWorkspaceSandboxSettings(admin, access.context.workspace.id);
-    if (settings.activeProvider === params.provider) {
+    // The lock already refused if any Wallie work is active. Without another connected provider
+    // there is nothing to switch to, and the default is left without a connection, as in a new
+    // workspace: runs stay blocked, and the next connection saved becomes the default.
+    const settings = await loadWorkspaceSandboxOverview(admin, access.context.workspace.id);
+    if (
+      settings.activeProvider === params.provider &&
+      hasOtherConnectedSandboxProvider(settings, params.provider)
+    ) {
       return NextResponse.json(
         {
           error: `Switch to another sandbox provider before disconnecting ${providerLabel(params.provider)}.`,

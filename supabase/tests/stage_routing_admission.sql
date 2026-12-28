@@ -471,7 +471,7 @@ select is(array[(pg_temp.decision('active', 901)).execution->>'benchmarkCandidat
   'plan and build run on different benchmark-qualified candidates');
 select is(array[(pg_temp.decision('active', 901)).execution#>>'{configuration,definitionRevisionId}',
     (pg_temp.decision('active', 902)).execution#>>'{configuration,definitionRevisionId}'],
-  array[pg_temp.live_id(101)::text, pg_temp.live_id(102)::text], 'each stage pins its own configuration');
+  array[pg_temp.live_id(111)::text, pg_temp.live_id(112)::text], 'each stage pins its own configuration');
 select is(pg_temp.effective('active', 901), (pg_temp.decision('active', 901)).execution,
   'the plan stage reads its own execution');
 select is(pg_temp.effective('active', 902), (pg_temp.decision('active', 902)).execution,

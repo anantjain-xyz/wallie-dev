@@ -726,9 +726,10 @@ export function GitHubRequestRule({
       </p>
       {current && !current.enabled ? (
         <p className="text-sm text-muted">
-          Requests turn off when you stop them, or when the factory release, resource mapping, or
-          execution grant changes. Save a request label to turn them on. Going back to an earlier
-          release can also turn them on, unless you stop them.
+          Requests turn off when you stop them, when the resource mapping is disabled, or when the
+          factory release or execution grant changes. Save a request label to turn them on. Enabling
+          the mapping or going back to an earlier release can also turn them on, unless you stop
+          them.
         </p>
       ) : null}
       {current?.enabled && !savedLabel ? (

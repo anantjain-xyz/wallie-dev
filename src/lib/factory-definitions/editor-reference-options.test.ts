@@ -1,10 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
 import { loadNamedFactoryReferences } from "./named-reference-catalog";
 import { namedReferencesResponseSchema } from "./named-reference-contracts";
+import { readVerifiedFactoryDefinition } from "./stored-definition";
+
+vi.mock("./stored-definition", () => ({ readVerifiedFactoryDefinition: vi.fn() }));
 
 const id = (suffix: number) => `54600000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
 const workspace = id(1);
@@ -208,3 +211,66 @@ it.each([false, true])(
     expect(offsets).toEqual([0, 250]);
   },
 );
+
+it("offers an OpenRouter benchmark candidate as a routing choice", async () => {
+  const modelKey = "openrouter/deepseek/deepseek-chat-v3.1";
+  const definitionDigest = "d".repeat(64);
+  vi.mocked(readVerifiedFactoryDefinition).mockReturnValue({
+    implementationAgent: { agentId: id(20) },
+  } as ReturnType<typeof readVerifiedFactoryDefinition>);
+  const tables: Record<string, unknown[]> = {
+    factory_benchmark_experiments: [
+      {
+        id: id(10),
+        created_at: createdAt,
+        suite_revision_id: id(11),
+        eligible_trial_count: 4,
+        materialized_trial_count: 4,
+      },
+    ],
+    factory_benchmark_experiment_candidates: [
+      {
+        experiment_id: id(10),
+        candidate_key: "a".repeat(64),
+        definition_revision_id: id(12),
+        definition_digest: definitionDigest,
+        qualification_id: id(13),
+        canonical_model_key: modelKey,
+        harness: "opencode",
+        worker_runtime: "node",
+      },
+    ],
+    factory_benchmark_suite_revisions: [{ id: id(11), name: "Repairs", revision_number: 1 }],
+    factory_benchmark_evaluation_dimensions: [
+      {
+        experiment_id: id(10),
+        scorer_revision_id: id(14),
+        factory_scorer_revisions: { revision_number: 1, factory_scorers: { name: "Tests" } },
+      },
+    ],
+    factory_definition_revisions: [
+      { id: id(12), canonical_digest: definitionDigest, definition_json: "{}" },
+    ],
+    factory_agents: [{ id: id(20), name: "Builder" }],
+  };
+  const client = createClient<Database>("https://database.example.test", "test-key", {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const { pathname } = new URL(input instanceof Request ? input.url : input);
+        return Response.json(tables[pathname.split("/").at(-1)!] ?? []);
+      },
+    },
+  });
+
+  const { groups } = namedReferencesResponseSchema.parse(
+    await loadNamedFactoryReferences(client, workspace, factory, { mode: "initial" }),
+  );
+  expect(groups.routing?.options).toMatchObject([
+    {
+      configuration: { modelKey, harness: "opencode", scorerRevisionId: id(14) },
+      label: expect.stringContaining(modelKey),
+      unavailable: false,
+    },
+  ]);
+});

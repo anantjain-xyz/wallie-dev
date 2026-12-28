@@ -214,6 +214,9 @@ select ok((select session.linear_issue_id = 'DISC-51' and session.linear_issue_u
   where receipt.issue_id = pg_temp.creation_id(51)), 'the human session keeps both visible Linear origin and canonical source identity');
 select is((select count(*) from internal.session_mutation_receipts receipt where receipt.request_id = pg_temp.creation_id(51)
   and receipt.operation = 'create'),1::bigint,'discovery uses the common session mutation receipt');
+select is((select attribution.source from internal.linear_issue_discovery_receipts receipt
+  join internal.factory_request_attribution attribution using (session_id)
+  where receipt.issue_id = pg_temp.creation_id(51)),'linear','a session discovered for a person names Linear as its source');
 
 select is(pg_temp.commit_discovery('project',2,jsonb_build_array(pg_temp.discovery_issue(51,p_identifier=>'MOVED-51'))),0,
   'a later edit or identifier change cannot recreate the canonical session');
@@ -255,6 +258,9 @@ select ok((select session.creator_member_id is null and session.creator_service_
   join public.session_factory_admission_inputs admission on admission.session_id = session.id
   cross join creation_principal principal where receipt.issue_id = pg_temp.creation_id(57)),
   'the service actor, service credential owner and human budget payer are attributed separately');
+select is((select attribution.source from internal.linear_issue_discovery_receipts receipt
+  join internal.factory_request_attribution attribution using (session_id)
+  where receipt.issue_id = pg_temp.creation_id(57)),'linear','so does a session the service actor started');
 select is((select count(*) from internal.linear_issue_discovery_permits),0::bigint,
   'service authority is retired within the same transaction');
 

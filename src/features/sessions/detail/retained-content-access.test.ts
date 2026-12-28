@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { postgrestClient } from "../../../../test/support/postgrest";
 import { canManageSessionRetainedContent } from "./retained-content-access";
 
 function supabaseWithFactoryMember(result: { data: unknown; error: unknown }) {
@@ -24,5 +25,31 @@ describe("canManageSessionRetainedContent", () => {
       ).resolves.toBe(true);
     }
     expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it("lets a member manage only as a current manager of this factory", async () => {
+    const grant = {
+      factory_id: "factory-1",
+      member_id: "member-1",
+      revoked_at: null as string | null,
+      role: "manager",
+      workspace_id: "workspace-1",
+    };
+    const manages = (row: typeof grant) =>
+      canManageSessionRetainedContent(
+        postgrestClient({ factory_members: [row] }) as never,
+        scope,
+        member,
+      );
+
+    await expect(manages(grant)).resolves.toBe(true);
+    for (const change of [
+      { revoked_at: "2026-12-01T00:00:00.000Z" },
+      { role: "member" },
+      { member_id: "member-2" },
+      { factory_id: "factory-2" },
+      { workspace_id: "workspace-2" },
+    ])
+      await expect(manages({ ...grant, ...change }), JSON.stringify(change)).resolves.toBe(false);
   });
 });

@@ -7614,6 +7614,29 @@ describe("followUpSessionCommand", () => {
     expect(result).toMatchObject({ jobId: null, success: true });
   });
 
+  it("reports the job that was already active when the rejection adopted it", async () => {
+    const { admin } = buildReviewMock({
+      rpcResult: {
+        data: [
+          rejectedSessionRow({ job_id: "job-retry-existing", run_id: null, job_created: false }),
+        ],
+        error: null,
+      },
+    });
+
+    const result = await followUpSessionCommand({
+      admin,
+      ...followUpInput,
+      feedbackText: "again",
+    });
+
+    expect(result).toMatchObject({
+      jobId: "job-retry-existing",
+      session: { phaseStatus: "rejected" },
+      success: true,
+    });
+  });
+
   it("fails before calling the RPC when the queued-run config cannot be resolved", async () => {
     mocked.loadWorkspaceAgentConfig.mockRejectedValueOnce(
       new Error('Unknown agent provider: "nope". Supported: codex, claude-code'),

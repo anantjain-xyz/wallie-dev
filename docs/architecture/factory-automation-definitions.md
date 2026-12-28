@@ -84,7 +84,7 @@ stateDiagram-v2
 | Current authority | Recheck the grant, credential binding, budget payer, and execution policy before creating the root session.               |
 | Capacity          | Count active sessions for the rule while holding its lock. The default is one active session.                             |
 | Pause             | Park pending occurrences until the rule is eligible again. Keep prior receipts available.                                 |
-| Recursion         | Reject causal work that would start another automatic chain from an automation-owned session.                             |
+| Recursion         | Reject causal work that would start another automatic chain from an automation-owned or incident session.                 |
 | Transient failure | Preserve the occurrence key across up to five attempts. Retry delays start at five seconds and double after each failure. |
 
 An approved root still occupies a slot while its workflow has pending nodes, dispatches, or repository delivery.

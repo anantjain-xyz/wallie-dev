@@ -37,7 +37,8 @@ function stepStatus(
 ): StepStatus {
   if (step.displayState !== "completed") return step.displayState;
   if (step.id === "verify" && verificationNeedsAttention) return "needs-check";
-  // Finished setup marks every step completed, so an optional step's outcome is unknown.
+  // Setup finished before skipped steps were kept marks every step completed, so an optional
+  // step's outcome is unknown.
   if (hasCompletedBefore && canSkipOnboardingStep(step.id)) return "not-recorded";
   return "completed";
 }

@@ -174,14 +174,20 @@ reason after review.
 
 `public.ensure_own_profile` stores the caller's Auth email (`auth.users.email`)
 as `profiles.primary_email` and ignores its `actor_email` argument, which stays
-only for signature compatibility.
+only for signature compatibility. It also copies that email to the caller's active
+memberships, which is what co-members read, so a changed sign-in email appears
+in the Members list after the person's next sign-in or visit to the home page.
+Inactive memberships keep the old address: a workspace someone was removed from
+does not learn a new one. Pending invitations stay addressed to the email they
+were sent to.
 
 RLS predicates are evaluated per row, so their shape decides read cost:
 
 - On a table that whole-workspace reads scan or count, compare the row with a
   set resolved once per statement instead of calling a helper with the row's
-  ids. The `sessions`, `agent_runs`, `github_repositories` and
-  `workspace_repository_profiles` SELECT policies use
+  ids. The `sessions`, `agent_runs`, `github_repositories`,
+  `workspace_repository_profiles` and `factory_definition_revisions` SELECT
+  policies use
   `= any ((select internal.current_user_factory_ids())::uuid[])`: the
   uncorrelated `(select …)` becomes an InitPlan, so the helper runs once per
   policy however many rows the statement reads. The helper returns exactly the

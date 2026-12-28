@@ -3,6 +3,8 @@
 An installation binds a verified provider tenant and installation ID to a Wallie
 workspace. Each resource has one factory owner. An authorized workspace owner
 or admin publishes a mapping revision to enable or disable the resource.
+Disabling a resource suspends its GitHub request rules and Linear write
+settings. Enabling it again resumes them as they were saved.
 
 | Provider | Resource identity     | Credential authority                                                                                                  |
 | -------- | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -168,15 +170,19 @@ the admission or decision so revocation can take effect before the write.
 
 A GitHub request starts when a verified human applies a configured label to an
 open issue or pull request. The factory owner or admin saves the label ID for
-each item type on the mapped repository. The rule pins the current mapping,
-service execution grant, and active factory definition. Update the rule after
-changing the mapping or definition. Until then every request is denied, and the
-connector page shows the rule as off so the same label can be saved again.
+each item type on the mapped repository. The rule pins the current service
+execution grant and active factory definition. Update the rule after changing
+either. Until then every request is denied, and the connector page shows the
+rule as off so the same label can be saved again.
 Requests denied in the meantime need the label applied again. Activating the
 definition the rule was saved with, for example by a rollback, restores it
 unless a manager stopped the rule first. The page offers Stop for every saved
 rule, also when provider access is unavailable. The inventory reports stopped
 and out-of-date rules the same way, as off.
+
+A rule is also off while the repository's mapping is disabled. Enabling the
+mapping turns it on again, unless a manager stopped it. Items labelled before
+that do not start work.
 
 The webhook records newer open, close, and label removal events for each source.
 It captures the exact base branch and same-repository head SHA for pull

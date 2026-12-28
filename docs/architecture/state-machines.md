@@ -124,6 +124,8 @@ the same pull request.
 
 **Invariants**: 1. One run per job attempt (unique `agent_runs_job_attempt_idx`). 2. Terminal statuses are final (trigger using `internal.lifecycle_transition_allowed`). 3. A running run belongs to a running job (code; monitored). 4. Usage has a value exactly when its provenance is not `unavailable` (CHECK). 5. One terminal failure message per run (unique index).
 
+**Failure cause**: the `run_failure` message holds `{version, code, category}` from `internal.terminal_run_failure`, which recognizes the opening words of the recorded error; anything else is `unknown`. After adding or rewording an error with a known cause, add a migration for its text and a row in `supabase/tests/run_failure_guidance.sql`; `src/worker/run-failure-classification.test.ts` ties those rows to the runner and worker errors.
+
 **Retry, race and double-submit behaviour**: canceling a terminal run returns it unchanged. A sandbox attached after cancellation is stopped by the guarded attach path. Usage updates are accepted only while the run is `running`; measured values are not replaced by estimates.
 
 ### Execution budget
@@ -1508,7 +1510,7 @@ Absent → `active` → `revoked`; a new link after revocation is a new row. **I
 | enabled, disabled                                 | Publish                          | enabled or disabled, revision + 1 | Generation and revision CAS                                        |
 | disabled, or any with a disconnected installation | Release                          | released                          | Installation generation and revision CAS                           |
 
-**Invariants**: 1. mapping revisions are append-only; 2. one unreleased claim per external resource (unique partial index); 3. `released` is terminal, and a later claim creates a new row. The loser of a race gets `PT409`.
+**Invariants**: 1. mapping revisions are append-only; 2. one unreleased claim per external resource (unique partial index); 3. `released` is terminal, and a later claim creates a new row; 4. enabling a resource moves its GitHub request rules and Linear outbound policy to the new revision, so disabling only suspends them. The loser of a race gets `PT409`.
 
 ### Subscription cursor
 
@@ -1627,7 +1629,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### GitHub request rule
 
-**State lives in** `internal.github_connector_request_rules.(revision, enabled, mapping_revision, definition_digest, configured_at)`. Absent → `enabled` ⇄ `disabled`, revision + 1 on each save (CAS, `PT409`). **Invariants**: 1. a rule applies only under the mapping revision, grant version and definition digest it was saved with, and `list_factory_connector_resources` reports it as enabled only while all of them are current; 2. events in or before the second of `configured_at` do not start work. Enabling a rule sets `configured_at`; disabling keeps it.
+**State lives in** `internal.github_connector_request_rules.(revision, enabled, mapping_revision, definition_digest, configured_at)`. Absent → `enabled` ⇄ `disabled`, revision + 1 on each save (CAS, `PT409`). **Invariants**: 1. a rule applies only under its `mapping_revision` and the grant version and definition digest it was saved with, and `list_factory_connector_resources` reports it as enabled only while all of them are current; 2. events in or before the second of `configured_at` do not start work. Enabling a rule sets `configured_at`; disabling keeps it. Disabling the resource mapping suspends the rule. Enabling the mapping moves the rule to the new mapping revision and sets `configured_at`; a disabled rule stays disabled.
 
 ### GitHub work intake
 
@@ -1679,7 +1681,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### Linear outbound policy
 
-**State lives in** `internal.linear_connector_outbound_policies.(revision, mapping_revision, comments_enabled, status_*)`. **Owner**: `configure_linear_connector_outbound`. Absent → configured, revision + 1 (policy and mapping CAS, `PT409`). The three status columns are set together. A new mapping revision suspends the policy until it is saved again, because each notice joins on `mapping_revision`.
+**State lives in** `internal.linear_connector_outbound_policies.(revision, mapping_revision, comments_enabled, status_*)`. **Owner**: `configure_linear_connector_outbound`. Absent → configured, revision + 1 (policy and mapping CAS, `PT409`). The three status columns are set together. Each notice joins on `mapping_revision`, so disabling the resource mapping suspends the policy. Enabling the mapping moves the policy to the new mapping revision in the same transaction. `read_linear_connector_outbound_config` reports a suspended policy as off.
 
 ### Linear status mapping and stage routing
 
@@ -1761,7 +1763,7 @@ Cursor: start → after a session → start when a page has under 50 links. Issu
 | pending | Admit                                  | admitted                     | Workspace, factory, rule and row locks, `SKIP LOCKED` |
 | pending | Admit, a rule or authority check fails | denied                       |                                                       |
 
-**Invariants**: 1. settled rows are immutable (trigger); 2. an admitted row has one session and one mutation receipt (CHECK, request id is the occurrence id); 3. concurrency stays within `max_concurrent_sessions` (rule row lock); 4. `internal.factory_automation_admission_permits` rows exist only inside the admitting transaction. A replay returns the first receipt.
+**Invariants**: 1. settled rows are immutable (trigger); 2. an admitted row has one session and one mutation receipt (CHECK, request id is the occurrence id); 3. concurrency stays within `max_concurrent_sessions` (rule row lock); 4. `internal.factory_automation_admission_permits` rows exist only inside the admitting transaction; 5. an event caused by an automation session, an incident session or work delegated from either is denied `recursive_event`. A replay returns the first receipt.
 
 ### Monitoring binding
 
@@ -1780,7 +1782,7 @@ Cursor: start → after a session → start when a page has under 50 links. Issu
 | pending           | Admit                                             | admitted                  | Deployment, cause and authority unchanged                                                                            |
 | pending           | Admit, a check fails or 30 minutes pass           | denied                    | `monitor_unavailable`, `incident_expired`, `deployment_changed`, `incident_authority_unavailable`, `retry_exhausted` |
 
-**Invariants**: 1. one signal per scope and event id; a replay with another body digest is `ignored`; 2. a deployment caused by an incident session cannot open one; 3. `internal.factory_monitoring_admission_permits` rows exist only inside the admitting transaction. Lock conflicts at ingress return 503, and a replayed event returns its receipt.
+**Invariants**: 1. one signal per scope and event id; a replay with another body digest is `ignored`; 2. a deployment caused by an incident session, its delegated work or an automation that session caused cannot open one (`internal.factory_monitoring_cause_allowed`); 3. `internal.factory_monitoring_admission_permits` rows exist only inside the admitting transaction. Lock conflicts at ingress return 503, and a replayed event returns its receipt.
 
 ### Factory event subscription
 
@@ -1909,7 +1911,7 @@ Outcomes `pending`, `failed`, `unknown`, `succeeded`; any later revision can fol
 - `internal.linear_connector_notice_targets`: immutable send conditions.
 - `internal.factory_event_live_credentials`: view of live credentials.
 - `internal.factory_current_deployment_observations`: view of the highest revision per deployment. `internal.current_factory_linked_deployment_deliveries`: view of current successful deployments joined to exactly one current canonical merge of the same commit. `internal.current_factory_revert_relationships`: view of the latest revision per relationship.
-- `internal.factory_request_attribution`: immutable source (`browser`, `api` or `mcp`) of the command that created a session, written once per session from its first creation receipt (trigger `internal.capture_factory_request_attribution`).
+- `internal.factory_request_attribution`: immutable source (`browser`, `api`, `mcp`, `automation`, `incident`, `linear`, `github`, `slack` or `bot`) of what created a session, written once per session from its first creation receipt (trigger function `internal.capture_factory_request_attribution`, on the receipt and on the Linear and GitHub admissions stored after it). `bot` is a session the bot worker started; a card the member confirms is `browser`.
 - `internal.factory_automation_admission_permits`, `internal.factory_monitoring_admission_permits`: transaction-scoped.
 - `src/lib/factory-automations/{cron,schedule}.ts`, `src/lib/linear/state-spans.ts`, `src/lib/linear-routing/contracts.ts`: pure calculations.
 
@@ -2088,6 +2090,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 1. Revisions and members are immutable: triggers.
 2. Revision numbers are unique per task and per suite; a task appears once per suite revision: unique indexes.
 3. A tag selection saves exactly the previewed members (`PT412`); an empty suite needs consent (`PT428`): RPC checks.
+4. A comparison stops qualifying routing (`suite_revision_changed`) only when the suite's latest revision has other members or another purpose, not when it was renamed: `internal.factory_benchmark_suite_changed`.
 
 **Retry, race and double-submit behaviour**: a capture retried after commit returns the pinned revision with `added: false`. A repeated edit gets `PT409`. Saving a new suite again with the same `newSuiteId` and the same name, purpose, tags and members or preview returns revision 1; the check runs under the factory lock, before the `PT412` and `PT428` checks. The same ID with other input gets `PT409`, and an ID together with an existing suite gets `22023`. The new-suite form keeps one `newSuiteId` for every save while it is open. A call without the ID creates a new suite each time.
 
@@ -2408,11 +2411,11 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 **State lives in** `status` and `connection_revision` of `public.workspace_vercel_sandbox_connections`, `public.workspace_e2b_sandbox_connections` and `public.workspace_daytona_sandbox_connections`. **Owners**: `src/lib/sandbox-connections/server.ts`, `src/lib/vercel-sandbox/server.ts`, `/api/workspaces/[workspaceId]/sandbox-connections/[provider]`.
 **States**: `absent`; `connected`. The CHECK also allows `error`, which no code writes.
 
-| From        | Event / function | To                                                                              | Guard                                                                                      |
-| ----------- | ---------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `absent`    | `PUT`            | `connected`, new revision; becomes the default if the default has no connection | provider accepts the credentials; mutation lock                                            |
-| `connected` | `PUT`            | `connected`, new revision                                                       | as above; sandboxes of the old revision are stopped, or retired by the replacement (below) |
-| `connected` | `DELETE`         | `absent`                                                                        | not the active provider; mutation lock; confirmed cleanup                                  |
+| From        | Event / function | To                                                                              | Guard                                                                                            |
+| ----------- | ---------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `absent`    | `PUT`            | `connected`, new revision; becomes the default if the default has no connection | provider accepts the credentials; mutation lock                                                  |
+| `connected` | `PUT`            | `connected`, new revision                                                       | as above; sandboxes of the old revision are stopped, or retired by the replacement (below)       |
+| `connected` | `DELETE`         | `absent`                                                                        | not the active provider while another enabled one is connected; mutation lock; confirmed cleanup |
 
 `PUT` cleans up with the stored credentials; for Vercel it uses the replacement token when team and project are unchanged. If the provider refuses the stored credentials (`SandboxCredentialsRefusedError`), the validated replacement retires the old revision's sandboxes and failed acquisitions. For E2B and Daytona, `assertReplacementOwnsSandboxes` requires the new key to see a recorded, unexpired sandbox, running or stopped, or every such sandbox to have a cleanup receipt or be past its lifetime. Sandboxes of finished runs without recoverable source do not count. Daytona must also keep its endpoint. Otherwise the answer is 409 and nothing changes. `DELETE` with refused stored credentials is 409. Acquisitions that are neither settled nor past `recovery_after` are left alone and still block (`cleanupReplacedSandboxAcquisitions`).
 
@@ -2576,7 +2579,7 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 
 ### Workspace onboarding
 
-**State lives in** `public.workspace_onboarding`: `status`, `dismissed_at`, `completed_at`, completed steps, `updated_at`. **Owners**: `src/features/onboarding/**`, `src/lib/onboarding/contracts.ts`, onboarding routes.
+**State lives in** `public.workspace_onboarding`: `status`, `dismissed_at`, `completed_at`, `completed_steps`, `skipped_steps`, `updated_at`. **Owners**: `src/features/onboarding/**`, `src/lib/onboarding/contracts.ts`, onboarding routes.
 **States**: `not_started`; `in_progress`; `dismissed`; `completed`.
 
 | From                         | Event                     | To                                                                             | Guard                                      |
@@ -2587,7 +2590,13 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 | any but `completed`          | choose another repository | `in_progress`; repository, runtime and verify steps reset                      | `updated_at` CAS                           |
 | `completed`                  | choose another repository | `completed`; the wizard opens on the repository step, and Verify needs a check | `updated_at` CAS                           |
 
-**Invariants**: 1. verification before completion is checked in the complete route only (code only); 2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only); 3. a repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
+**Invariants**:
+
+1. Verification before completion is checked in the complete route only (code only).
+2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only).
+3. A repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
+4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there. (`completeWorkspaceOnboarding`)
+
 **Retry, race and double-submit behaviour**: a stale save gets 409 with the current state. The client allows one save at a time with `saveInFlightRef`. Workspace creation has no idempotency key; the form guards with `inFlightRef` and shows an unconfirmed state after a network failure.
 
 ### Factory
