@@ -44,6 +44,13 @@ export function signupPath(next?: string) {
   return withSearchParams("/login", { mode: "signup", next: next || undefined });
 }
 
+/** The entry a sign-in form came from, so a retry shows the same one with `params` added. */
+export function authEntryPath(next: string, mode: AuthEntryMode, params: Record<string, string>) {
+  const basePath = mode === "signup" ? signupPath(next) : loginPath(next);
+  const separator = basePath.includes("?") ? "&" : "?";
+  return `${basePath}${separator}${new URLSearchParams(params).toString()}`;
+}
+
 export function onboardingWorkspacePath() {
   return "/onboarding/workspace";
 }
