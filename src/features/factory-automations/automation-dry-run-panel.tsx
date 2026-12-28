@@ -134,17 +134,15 @@ function Eligibility({
         return value;
     }
   }
-  const outcome = schedule
-    ? assignment.status === "eligible"
-      ? automationStatuses.targetEligible
-      : automationStatuses.targetUnavailable
-    : decision.matched
-      ? automationStatuses.eventMatches
-      : automationStatuses.eventDoesNotMatch;
   const target =
     assignment.status === "eligible"
       ? automationStatuses.targetEligible
       : automationStatuses.targetUnavailable;
+  const outcome = schedule
+    ? target
+    : decision.matched
+      ? automationStatuses.eventMatches
+      : automationStatuses.eventDoesNotMatch;
   return (
     <div
       className="space-y-4 border-t border-border pt-5"

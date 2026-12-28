@@ -5,11 +5,7 @@ import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { FactoryAutomationDefinition } from "@/lib/factory-automations/contracts";
 
 import { automationPullRequestActionLabel, automationTriggerLabels } from "./automation-labels";
-import {
-  AutomationLinearMapping,
-  linearKinds,
-  useAutomationLinearCatalog,
-} from "./automation-linear-catalog";
+import { linearKinds, useAutomationLinearCatalog } from "./automation-linear-catalog";
 import { linearLabel, linearValueLabel } from "./automation-resource-fields";
 
 export function AutomationRevisionSummary({
@@ -85,11 +81,7 @@ export function AutomationRevisionSummary({
         <MetadataItem label="Target kind" value={target.kind === "agent" ? "Agent" : "Workflow"} />
         <MetadataItem label="Execution grant" value={`Version ${grantVersion}`} />
       </MetadataList>
-      {linear.mapping ? (
-        <div className="border-t border-border pt-4">
-          <AutomationLinearMapping />
-        </div>
-      ) : null}
+      {linear.mapping ? <div className="border-t border-border pt-4">{linear.mapping}</div> : null}
     </div>
   );
 }

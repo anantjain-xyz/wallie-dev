@@ -146,13 +146,7 @@ function useWorkflowInspection(header: WorkflowInspectionHeader, readOnly: boole
 
   function changeLifecycle(action: LifecycleAction) {
     const root = inspection?.root;
-    if (readOnly || !root?.canManage || refreshRequired || root.lifecycleStatus === "canceled")
-      return;
-    if (
-      (action === "pause" && root.lifecycleStatus !== "running") ||
-      (action === "resume" && root.lifecycleStatus !== "paused")
-    )
-      return;
+    if (!root) return;
 
     void run(action, async (signal) => {
       setNotice(null);
