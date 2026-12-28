@@ -102,6 +102,7 @@ describe("saved factory capability checks", () => {
     const admin = testClient();
     const check = {
       id: "check-1",
+      checkedAt: "2026-12-01T00:00:00.000Z",
       status: "running",
       sandboxConnectionRevision: "reserved-connection",
     };
@@ -135,6 +136,7 @@ describe("saved factory capability checks", () => {
       userId: actorUserId,
       checkId: check.id,
       repository,
+      startedAt: check.checkedAt,
       candidate: { ...candidate, connectionRevision: "reserved-connection" },
     });
   });

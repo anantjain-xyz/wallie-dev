@@ -375,8 +375,8 @@ describe("canonical onboarding snapshot", () => {
   });
 
   it.each([
-    ["running", 30],
-    ["error", 61],
+    ["running", 14],
+    ["error", 16],
   ])("reports a sandbox check left running as %s after %i minutes", async (status, minutes) => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.parse(NOW) + minutes * 60_000) });
     const fixture = createFixture({

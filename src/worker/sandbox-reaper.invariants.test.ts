@@ -86,7 +86,7 @@ const runOwner = fc.record({
 const checkOwner = fc.record({
   table: fc.constant("sandbox_capability_checks" as const),
   status: fc.constantFrom("running", "success", "error"),
-  checkedAgo: fc.constantFrom(0, 59 * MINUTE, 60 * MINUTE, 60 * MINUTE + 1, 24 * 60 * MINUTE),
+  checkedAgo: fc.constantFrom(0, 14 * MINUTE, 15 * MINUTE, 15 * MINUTE + 1, 24 * 60 * MINUTE),
 });
 const signInOwner = fc.record({
   table: fc.constant("codex_device_auth_flows" as const),
@@ -111,7 +111,7 @@ function needsSandbox(owner: Owner): boolean {
       );
     }
     case "sandbox_capability_checks":
-      return owner.status === "running" && owner.checkedAgo <= 60 * MINUTE;
+      return owner.status === "running" && owner.checkedAgo <= 15 * MINUTE;
     case "codex_device_auth_flows":
       return ["starting", "prompted"].includes(owner.status) && owner.expiresIn > 0;
   }
