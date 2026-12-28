@@ -213,6 +213,16 @@ it("shows partial costs as lower bounds in both periods", () => {
   expect(delivery.getByText(/^Previous 7 days: \$8\.33\+ \(partial\)\./)).toBeVisible();
 });
 
+it("marks a measured cost partial when cost recording doesn’t cover the period", () => {
+  const primary = structuredClone(both.primary);
+  if (primary.cost.status !== "ready") throw new Error("Cost fixture must be ready.");
+  primary.cost.data.costs.delivery.ratioState = "measured";
+  primary.cost.data.mergeCohort.partialCoverage = true;
+  render(<AnalyticsCost {...base} periods={{ primary, comparison: null }} />);
+  const delivery = within(screen.getByRole("region", { name: "Delivery cost per merged PR" }));
+  expect(delivery.getByText("Partial")).toBeVisible();
+});
+
 it("names each timing measure that couldn’t be compared", () => {
   const done = (window: AnalyticsWindow) => {
     const flow = flowSummary(window);
