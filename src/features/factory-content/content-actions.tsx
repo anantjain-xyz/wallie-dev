@@ -229,7 +229,15 @@ function useContentCommand(
     setMessage(null);
     if (resource === "context-sources") setContextRecovery(null);
   }
-  const run = (command: ContextCommand | MemoryCommand) => {
+  const run = async (command: ContextCommand | MemoryCommand) => {
+    if (
+      "expiresAt" in command &&
+      command.expiresAt &&
+      Date.parse(command.expiresAt) <= Date.now()
+    ) {
+      setMessage({ kind: "error", text: "Choose a future expiry, or leave it blank." });
+      return;
+    }
     clearFeedback();
     return action.run(command);
   };
@@ -600,14 +608,6 @@ export function MemoryProposalForm({
       });
       return;
     }
-    if (
-      command.data.action === "propose" &&
-      command.data.expiresAt &&
-      Date.parse(command.data.expiresAt) <= Date.now()
-    ) {
-      action.setMessage({ kind: "error", text: "Choose a future expiry, or leave it blank." });
-      return;
-    }
     void action.run(command.data);
   }
   return (
@@ -872,14 +872,6 @@ export function MemoryNoteEditor({
         kind: "error",
         text: "Enter a Markdown note of up to 4,096 bytes. Use a valid expiry or leave it blank.",
       });
-      return;
-    }
-    if (
-      command.data.action === "correct" &&
-      command.data.expiresAt &&
-      Date.parse(command.data.expiresAt) <= Date.now()
-    ) {
-      action.setMessage({ kind: "error", text: "Choose a future expiry, or leave it blank." });
       return;
     }
     void action.run(command.data);
