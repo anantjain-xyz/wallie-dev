@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { readBenchmarkFrontier } from "./comparison";
+import { listBenchmarkComparisonsAwaitingScores, readBenchmarkFrontier } from "./comparison";
 import { benchmarkFrontierQuerySchema } from "./frontier-contracts";
 
 const id = (slot: number) => `62100000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
@@ -109,4 +109,18 @@ describe("readBenchmarkFrontier", () => {
       expect(benchmarkFrontierQuerySchema.safeParse(query).success).toBe(false);
     },
   );
+});
+
+describe("listBenchmarkComparisonsAwaitingScores", () => {
+  it("asks for the actor and returns the comparisons that still wait", async () => {
+    const { admin, rpc } = setup(() => Response.json([experimentId]));
+    await expect(
+      listBenchmarkComparisonsAwaitingScores({ ...scope, admin }, [experimentId, id(5)]),
+    ).resolves.toEqual(new Set([experimentId]));
+    const { p_experiment_id: _unused, ...factoryArgs } = scopeArgs;
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      "list_factory_benchmark_comparisons_awaiting_scores",
+      { ...factoryArgs, p_experiment_ids: [experimentId, id(5)] },
+    );
+  });
 });

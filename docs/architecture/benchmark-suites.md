@@ -296,6 +296,12 @@ and archived factories they can still manage.
 - The planned count includes every materialized task, candidate, and
   repetition. Excluded trials stay visible alongside eligible trials.
   Pending, running, and terminal counts reconcile to the eligible count.
+- A comparison is **Scoring**, not **Complete**, from the time its last trial
+  ends until every frozen scorer's scores are in. The suite lists and the
+  comparison page both read this from
+  `list_factory_benchmark_comparisons_awaiting_scores`, which follows the
+  frontier's own rule for open work. No scoring starts while the schedule is
+  paused, so such a comparison reads **Paused**.
 - Quality counts use the full eligible denominator for each exact scorer
   revision. The latency sample count covers trials with observed start and
   finish times. Trial rows include the seed and any recorded exclusion or

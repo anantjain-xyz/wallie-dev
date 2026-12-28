@@ -23,10 +23,12 @@ function comparison(
     suiteId = id(100),
     scheduleState = "active",
     counts = {},
+    awaitingScores,
   }: {
     suiteId?: string;
     scheduleState?: BenchmarkComparisonItem["scheduleState"];
     counts?: Partial<BenchmarkComparisonItem["counts"]>;
+    awaitingScores?: boolean;
   } = {},
 ): BenchmarkComparisonItem {
   return {
@@ -35,6 +37,7 @@ function comparison(
     suite: { id: suiteId, revisionId: id(200), revisionNumber: 1, name: "Suite" },
     repetitions: 1,
     scheduleState,
+    awaitingScores,
     counts: {
       planned: 4,
       eligible: 4,
@@ -70,6 +73,16 @@ describe("comparisonState", () => {
     expect(comparisonState(comparison(1, { counts: { terminal: 4 } }))).toBe("complete");
     expect(comparisonState(comparison(1, { scheduleState: "paused" }))).toBe("paused");
     expect(comparisonState(comparison(1))).toBe("running");
+  });
+
+  it("waits for scores before calling a comparison complete", () => {
+    const waiting = { awaitingScores: true, counts: { terminal: 4 } };
+    expect(comparisonState(comparison(1, waiting))).toBe("scoring");
+    expect(comparisonState(comparison(1, { ...waiting, scheduleState: "paused" }))).toBe("paused");
+    expect(comparisonState(comparison(1, { ...waiting, scheduleState: "canceled" }))).toBe(
+      "canceled",
+    );
+    expect(countComparisonStates([comparison(1, waiting)])).toEqual({ complete: 0, running: 1 });
   });
 
   it("counts finished and running comparisons", () => {

@@ -86,6 +86,7 @@ type ScheduleCounts = Pick<BenchmarkComparison["counts"], "eligible" | "pending"
 export function scheduleSummary(
   state: BenchmarkComparison["scheduleState"],
   counts: ScheduleCounts,
+  awaitingScores = false,
 ) {
   const left = counts.pending + counts.running;
   const trials = `${left} ${left === 1 ? "trial" : "trials"}`;
@@ -93,11 +94,13 @@ export function scheduleSummary(
     case "unconfigured":
       return "Not started";
     case "paused":
+      if (awaitingScores && !left) return "Paused · waiting for scores";
       return `Paused · ${trials} left`;
     case "canceled":
       return left ? `Canceled · ${trials} not run` : "Canceled";
     default:
-      return left ? `Active · ${trials} to run` : "Active · nothing left to run";
+      if (left) return `Active · ${trials} to run`;
+      return awaitingScores ? "Active · waiting for scores" : "Active · nothing left to run";
   }
 }
 

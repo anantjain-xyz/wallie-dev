@@ -22,6 +22,7 @@ import {
   comparisonAction,
   comparisonState,
   comparisonStatus,
+  pausedDetail,
   plural,
   trialProgressText,
   trialSegments,
@@ -71,6 +72,7 @@ const stateNotes: Record<ComparisonState, string> = {
   // A claimed trial can still finish after a pause, so only new starts stop.
   paused: "Schedule paused; no new trials will start",
   running: "Results come once trials finish",
+  scoring: "Trials finished; scores are still to come",
 };
 
 export function ComparisonTrials({
@@ -149,7 +151,7 @@ export function catalogVerdict({
   const atLeast = complete ? "" : "at least ";
   const find = (...states: ComparisonState[]) =>
     items.filter((item) => states.includes(comparisonState(item)));
-  const running = find("running");
+  const running = find("running", "scoring");
   const waiting = find("not_started", "paused");
   // The verdict follows the newest comparison that can still say something, as
   // the suite rows do: canceled plans and plans with nothing to run are skipped.
@@ -187,12 +189,19 @@ export function catalogVerdict({
       headline: `A comparison on ${newest.suite.name} is running: ${newest.counts.terminal} of ${plural(newest.counts.eligible, "trial")} finished.`,
     };
   }
+  if (newestState === "scoring" && newest) {
+    return {
+      action: link(newest, "Watch progress"),
+      detail: "Results come once every score is in.",
+      headline: `A comparison on ${newest.suite.name} is being scored: ${newest.counts.terminal} of ${plural(newest.counts.eligible, "trial")} finished.`,
+    };
+  }
   if ((newestState === "not_started" || newestState === "paused") && newest) {
     const paused = newest.scheduleState === "paused";
     return {
       action: link(newest, "Open the comparison"),
       detail: paused
-        ? "Paused trials do not start until the schedule resumes."
+        ? pausedDetail(newest)
         : "Nothing runs, and nothing is spent, until its trials start.",
       headline: paused
         ? `The comparison on ${newest.suite.name} is paused at ${newest.counts.terminal} of ${plural(newest.counts.eligible, "trial")}.`
@@ -233,7 +242,11 @@ function NextStep({
         <Link className={textLinkClass} href={comparisonHref(comparison)} prefetch={false}>
           {comparisonAction[state]}
         </Link>
-        <span className="text-xs text-muted">{stateNotes[state]}</span>
+        <span className="text-xs text-muted">
+          {state === "paused" && comparison.awaitingScores
+            ? "Schedule paused; scoring waits until it resumes"
+            : stateNotes[state]}
+        </span>
       </div>
     );
   }

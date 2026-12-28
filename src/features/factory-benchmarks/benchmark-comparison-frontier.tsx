@@ -167,10 +167,14 @@ export function ComparisonVerdict({
       action = scheduleAction;
     } else if (comparison.scheduleState === "paused") {
       tone = "warn";
-      headline = `Paused with ${plural(left, "trial")} left to run.`;
+      headline = left
+        ? `Paused with ${plural(left, "trial")} left to run.`
+        : "Paused with scores still to come.";
       detail =
         scheduleNote ??
-        "No new trials start while paused. The recommendation appears once every trial has finished.";
+        (left
+          ? "No new trials start while paused. The recommendation appears once every trial has finished."
+          : "Every trial has finished. Scoring waits until the schedule resumes.");
       action = scheduleAction;
     } else if (comparison.scheduleState === "canceled") {
       tone = "warn";

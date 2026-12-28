@@ -458,6 +458,20 @@ describe("comparison still running", () => {
     );
     expect(screen.getByText("Wait for scoring to finish")).toBeVisible();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeVisible();
+
+    render(
+      <ComparisonVerdict
+        comparison={{ ...done, scheduleState: "paused" }}
+        frontier={waiting}
+        mode="progress"
+        names={names}
+        routingAvailable={false}
+        suiteHref="/suite"
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Paused with scores still to come." }),
+    ).toBeVisible();
   });
 });
 

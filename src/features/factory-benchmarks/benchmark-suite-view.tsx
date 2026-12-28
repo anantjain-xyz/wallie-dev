@@ -26,6 +26,7 @@ import {
   comparisonAction,
   comparisonState,
   comparisonStatus,
+  pausedDetail,
   plural,
   trialProgressText,
   type BenchmarkComparisonHistory,
@@ -116,6 +117,12 @@ export function suiteVerdict({
           detail: `Results come once its trials finish. ${coverage}`,
           headline: `The comparison saved ${saved} is running: ${trialProgressText(counts)}.`,
         };
+      case "scoring":
+        return {
+          action,
+          detail: `Results come once every score is in. ${coverage}`,
+          headline: `The comparison saved ${saved} is being scored: ${trialProgressText(counts)}.`,
+        };
       case "not_started":
         return {
           action,
@@ -126,7 +133,7 @@ export function suiteVerdict({
       case "paused":
         return {
           action,
-          detail: "Paused trials do not start until the schedule resumes.",
+          detail: pausedDetail(latest),
           headline: `The comparison saved ${saved} is paused at ${counts.terminal} of ${plural(counts.eligible, "trial")}.`,
           tone: "warn",
         };

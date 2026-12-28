@@ -36,6 +36,15 @@ create function pg_temp.frontier_result(p_order integer,p_slot integer default 8
   select item from jsonb_array_elements(pg_temp.read_frontier(p_slot)->'items') item
   where (item->>'position')::integer = p_order;
 $$;
+-- Whether the benchmark lists still wait for this comparison's scores.
+create function pg_temp.awaits_scores(p_slot integer default 80) returns boolean language sql as $$
+  select pg_temp.live_id(p_slot) = any(public.list_factory_benchmark_comparisons_awaiting_scores(
+    workspace_id,factory_id,owner_id,array[pg_temp.live_id(p_slot),pg_temp.live_id(975)])) from live_scope;
+$$;
+create function pg_temp.control_frontier(p_slot integer,p_action text) returns text language sql as $$
+  select public.control_factory_benchmark_schedule(workspace_id,factory_id,pg_temp.live_id(p_slot),owner_id,p_action)->>'state'
+  from live_scope;
+$$;
 
 select is(pg_temp.freeze_frontier(80,array[101,102,103,104,105],5)->>'expectedTrialCount','25','the shared task and five repetitions freeze exactly');
 select is(pg_temp.freeze_frontier(82,array[101,102],2,false)->>'expectedTrialCount','4','an unscored frozen comparison is retained');
@@ -56,17 +65,35 @@ select ok(not has_function_privilege('authenticated','public.read_factory_benchm
 update public.agent_jobs set scheduled_at = clock_timestamp() + interval '1 hour' where status = 'queued';
 select pg_temp.configure_frontier(80,25);
 select is(pg_temp.read_frontier()#>>'{recommendation,reason}','comparison_in_progress','an open frozen cohort cannot give a premature global recommendation');
+select ok(not pg_temp.awaits_scores(),'trials that have not run are counted, not reported as missing scores');
 select pg_temp.frontier_execute() from generate_series(1,25);
 select is(pg_temp.read_frontier()#>>'{recommendation,reason}','comparison_in_progress',
   'score-ready adopted results remain in progress before the selected evaluator jobs are enqueued');
+select ok(pg_temp.awaits_scores(),'the lists also wait for scores between the last trial and its judge job');
 select is(public.reconcile_factory_benchmark_evaluations(100),23,'only adopted live outputs admit the exact frozen rubric');
 select is(pg_temp.read_frontier()#>>'{recommendation,reason}','comparison_in_progress',
   'selected exact judge work also withholds a premature global recommendation');
+select ok(pg_temp.awaits_scores(),'the lists also wait while judge jobs are queued');
+select is(pg_temp.control_frontier(80,'pause'),'paused','a finished comparison can pause its scoring');
+select ok(pg_temp.awaits_scores() and pg_temp.read_frontier()#>>'{recommendation,reason}' = 'comparison_in_progress',
+  'pausing leaves the scores outstanding in the lists and on the page');
+select is(pg_temp.control_frontier(80,'resume'),'active','scoring resumes with the schedule');
+select throws_ok($$select public.list_factory_benchmark_comparisons_awaiting_scores(workspace_id,factory_id,pg_temp.live_id(975),
+  array[pg_temp.live_id(80)]) from live_scope$$,'42501',null,'only a current factory manager can ask which comparisons wait for scores');
+select throws_ok($$select public.list_factory_benchmark_comparisons_awaiting_scores(workspace_id,factory_id,owner_id,
+  array_fill(pg_temp.live_id(80),array[51])) from live_scope$$,'22023',null,'one read covers at most one page of comparisons');
+select throws_ok($$select public.list_factory_benchmark_comparisons_awaiting_scores(workspace_id,factory_id,owner_id,null)
+  from live_scope$$,'22023',null,'the comparisons must be named');
+select ok(not has_function_privilege('authenticated','public.list_factory_benchmark_comparisons_awaiting_scores(uuid,uuid,uuid,uuid[])','EXECUTE')
+  and not has_function_privilege('anon','public.list_factory_benchmark_comparisons_awaiting_scores(uuid,uuid,uuid,uuid[])','EXECUTE'),
+  'browsers cannot ask on behalf of a manager');
 select ok(pg_temp.frontier_result(1)#>'{quality,passRateBps}' = 'null'::jsonb
   and pg_temp.frontier_result(1)#>'{cost,meanCostUsd}' = 'null'::jsonb
   and pg_temp.frontier_result(1)#>>'{counts,resolved}' = '1',
   'the incomplete cohort preserves the known failed execution without imputing a quality or cost mean');
 select pg_temp.frontier_score();
+select ok(not pg_temp.awaits_scores() and pg_temp.read_frontier()#>>'{recommendation,reason}' <> 'comparison_in_progress',
+  'the lists and the page finish together once every score is in');
 
 select is(pg_temp.read_frontier()->'cohort',
   '{"plannedTrialCount":25,"eligibleTrialCount":25,"excludedTrialCount":0,"eligibleSlotCount":5,"taskRevisionCount":1,"repetitions":5}'::jsonb,
@@ -108,6 +135,27 @@ select is(pg_temp.read_frontier(81,p_floor => 5000)->>'frontierCount','0',
   'changing the floor cannot make mixed judge signatures comparable');
 select ok(pg_temp.frontier_result(2,81)->'exclusions' @> '["below_quality_floor","mixed_judge_profile"]'::jsonb,
   'the affected row explains both its below-floor score and the incompatible judge');
+
+-- With two scorers, the page can show the first one's result while the second
+-- still has work. The lists wait for both.
+create temp table second_scorer as
+select scorer.* from live_scope scope cross join lateral public.create_factory_scorer(
+  scope.workspace_id,scope.factory_id,scope.owner_id,'Second quality','second-quality',
+  '{"schemaVersion":1,"rubric":"Inspect the output again.","requiredEvidence":["artifact"],"scoring":{"kind":"boolean","passValue":true}}') scorer;
+insert into frontier_scorer select * from second_scorer;
+select pg_temp.freeze_frontier(88,array[101,102],2);
+delete from frontier_scorer where id in (select id from second_scorer);
+select pg_temp.configure_frontier(88,4);
+select pg_temp.frontier_execute() from generate_series(1,4);
+select is(public.reconcile_factory_benchmark_evaluations(100),8,'both frozen scorers get one job for each output');
+update public.factory_evaluation_jobs job set available_at = clock_timestamp() + interval '1 hour'
+from second_scorer scorer where job.scorer_revision_id = scorer.id;
+select pg_temp.frontier_score();
+select ok((select public.read_factory_benchmark_frontier(scope.workspace_id,scope.factory_id,
+    pg_temp.live_id(88),scope.owner_id,scorer.id)#>>'{recommendation,reason}' from live_scope scope cross join frontier_scorer scorer) <> 'comparison_in_progress'
+  and pg_temp.awaits_scores(88),'the lists still wait when one of two scorers has finished');
+select is(pg_temp.control_frontier(88,'cancel'),'canceled','the second scorer can be canceled');
+select ok(not pg_temp.awaits_scores(88),'a canceled comparison no longer waits for scores');
 
 select pg_temp.freeze_frontier(83,array[101,102],2);
 select pg_temp.configure_frontier(83,4);
