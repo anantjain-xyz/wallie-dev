@@ -270,6 +270,7 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
         fullName: null,
         repositoryId: null,
       },
+      linearConnector: null,
       linearKey: { configured: false },
       primaryRepositoryProfile: {
         configured: false,

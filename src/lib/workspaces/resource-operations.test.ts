@@ -42,7 +42,9 @@ function client(
     }
     throw new Error(`Unexpected RPC ${name}`);
   });
-  return { admin: { rpc } as never, operations, rpc };
+  const eq = vi.fn(async () => ({ error: null }));
+  const update = vi.fn(() => ({ eq }));
+  return { admin: { from: () => ({ update }), rpc } as never, eq, operations, rpc, update };
 }
 
 describe("workspace resource admission", () => {
@@ -93,6 +95,24 @@ describe("workspace resource admission", () => {
     ).toEqual({ id: "sandbox-1" });
     expect(owned).toEqual(["sandbox-1"]);
     expect(state.operations).toEqual([]);
+  });
+
+  it("shortens the recovery wait once the sandbox ID is recorded", async () => {
+    const state = client();
+    const recordedRecoveryAfter = new Date("2026-12-01T00:15:00Z");
+    mocked.createSessionSandbox.mockImplementationOnce(
+      async (request: CreateSessionSandboxInput) => {
+        expect(state.update).not.toHaveBeenCalled();
+        await request.onSandboxCreated?.({ provider: "fake", sandboxId: "sandbox-1" });
+        expect(state.operations[0]).toMatchObject({ resourceId: "sandbox-1", settled: false });
+        expect(state.update).toHaveBeenCalledExactlyOnceWith({
+          recovery_after: "2026-12-01T00:15:00.000Z",
+        });
+      },
+    );
+    await createWorkspaceSessionSandbox(state.admin, { ...input, recordedRecoveryAfter });
+    expect(state.update).toHaveBeenCalledOnce();
+    expect(state.eq).toHaveBeenCalledExactlyOnceWith("id", "operation-1");
   });
 
   it("rejects remote creation when deletion already fenced admission", async () => {

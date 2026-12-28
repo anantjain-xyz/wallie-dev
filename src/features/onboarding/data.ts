@@ -345,6 +345,7 @@ type OnboardingSnapshot = {
   openCodeCredentialsCheckedAt: string;
   openCodeProviderCredentials: Array<{ providerId: string; updatedAt: string }>;
   github: WorkspaceGitHubData;
+  linearConnector: OnboardingSetupHealth["linearConnector"];
   linearRoutingRow: LinearRoutingRow | null;
   onboardingRow: Tables<"workspace_onboarding">;
   pipelineRow: PipelineRow | null;
@@ -399,6 +400,7 @@ function createOnboardingSnapshot(
       pipelineResult,
       stageResult,
       secretResult,
+      linearConnectorResult,
       routingResult,
       agentConfigResult,
       providerResults,
@@ -423,6 +425,9 @@ function createOnboardingSnapshot(
         admin.rpc("load_workspace_onboarding_secret_previews", {
           target_workspace_id: workspaceId,
         }),
+      ),
+      timing.segment("snapshot.linear-connector", () =>
+        admin.rpc("read_workspace_linear_connector_status", { p_workspace_id: workspaceId }),
       ),
       timing.segment("snapshot.routing", async () => {
         const [mappings, stages] = await Promise.all([
@@ -540,6 +545,14 @@ function createOnboardingSnapshot(
     ]) {
       if (error) throw error;
     }
+    // It only decides whether to ask for a reconnect, so setup still loads without it,
+    // for example before the API has seen a function that this deployment added.
+    if (linearConnectorResult.error) {
+      console.error("[onboarding] could not read the Linear connector status", {
+        error: linearConnectorResult.error.message,
+        workspaceId,
+      });
+    }
 
     return {
       agentConfigRows: (agentConfigResult.data ?? []) as AgentConfigRow[],
@@ -558,6 +571,7 @@ function createOnboardingSnapshot(
         updatedAt: row.updated_at,
       })),
       github,
+      linearConnector: linearConnectorResult.data as OnboardingSetupHealth["linearConnector"],
       linearRoutingRow: routingResult.data as LinearRoutingRow | null,
       onboardingRow,
       pipelineRow: pipelineResult.data as PipelineRow | null,
@@ -665,6 +679,7 @@ function deriveSetupHealth(
       ? mapSandboxCapabilityCheckRow(latestSandboxRow)
       : null,
     sandboxConnection: deriveActiveSandboxConnectionHealth(snapshot.sandboxSettings),
+    linearConnector: snapshot.linearConnector,
     linearKey: {
       configured: Boolean(linearSecret),
     },

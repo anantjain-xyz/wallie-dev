@@ -673,7 +673,7 @@ How to read this: [README](README.md).
 ### 9140d2c4-7: Factories with no deployment source showed sessions as still deploying
 
 - Fix: [`9140d2c4`](https://github.com/anantjain-xyz/wallie-dev/commit/9140d2c423a0b43e70d4b55de989c05c9de6ec70) ([#1198](https://github.com/anantjain-xyz/wallie-dev/pull/1198))
-- Invariant: For every factory, environment filter and set of approved and revoked deployment sources, with lifecycle and pull request capture already on, an undeployed session is censored exactly when it was requested at or after the earliest approval of an active matching source, and unknown otherwise.
+- Invariant: For every factory, environment filter and set of approved and revoked deployment sources, with lifecycle and pull request capture already on, an undeployed session is censored exactly when it was requested (and, if merged, merged) while a matching source was active, counting revoked sources only where another has replaced them, and unknown otherwise.
 - Root cause: global-instead-of-scoped-state
 - Test: `supabase/tests/factory_deployment_coverage_invariants.sql`, “an undeployed session is still deploying only if its factory had an active deployment source when it was requested”
   - With the bug back: `(1,,"2026-12-24 08:42:00+00",,censored) (1,,"2026-12-24 08:47:00+00",,censored)`
@@ -939,7 +939,7 @@ How to read this: [README](README.md).
 ### c4d1ae16-1: Data health warned about merges that no deployment could ever link to
 
 - Fix: [`c4d1ae16`](https://github.com/anantjain-xyz/wallie-dev/commit/c4d1ae16cce4c65a439de1b84f9567e6b2d007cb) ([#1231](https://github.com/anantjain-xyz/wallie-dev/pull/1231))
-- Invariant: For every factory and window, trackedMergesInWindow equals the number of merges in the window at or after the earliest active source approval, and zero without one; the gap warning appears exactly when that count is positive on a connected source with no linked deployment, and quotes that count, never the period total.
+- Invariant: For every factory and window, trackedMergesInWindow equals the number of merges in the window that landed while a source was active, counting revoked sources only where another has replaced them, and zero without an active one; the gap warning appears exactly when that count is positive on a connected source with no linked deployment, and quotes that count, never the period total.
 - Root cause: count-over-wrong-window
 - Test: `supabase/tests/factory_deployment_coverage_invariants.sql`, “the merges a deployment should have shipped are exactly those in the window since the first active source”
   - With the bug back: `(4,-5,5,10,1) (4,-5,10,10,1)`

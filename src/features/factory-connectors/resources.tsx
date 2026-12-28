@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -102,6 +102,7 @@ export function ConnectorResources({
   workspaceId: string;
   workspaceSlug: string;
 }) {
+  const router = useRouter();
   const search = useSearchParams();
   const [selectedProvider, setProvider] = useState<ConnectorProvider>();
   const fromSlack = search.get("connector") === "slack";
@@ -173,6 +174,8 @@ export function ConnectorResources({
           onChanged={() => {
             setArrived(false);
             refresh();
+            // Back shows the page the browser kept, and Integrations says whether to reconnect.
+            router.refresh();
           }}
           provider={provider}
           refreshing={refreshing}

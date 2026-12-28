@@ -227,10 +227,12 @@ A factory definition is ready when each runtime it declares has a passing check.
 [Checking a saved runtime](factory-definition-activation.md#checking-a-saved-runtime)
 says which check decides.
 
-Only the process that runs a check completes its row. A row still `running`
-after an hour (`STALE_SANDBOX_CAPABILITY_CHECK_MS`) reads as an interrupted,
-failed check everywhere, so a manager can run another one. The row itself is
-not rewritten, and a late completion still applies.
+Only the process that runs a check completes its row, and it stops the check
+and records an error after 14 minutes (`SANDBOX_CAPABILITY_CHECK_LIMIT_MS`).
+A row still `running` after 15 minutes (`STALE_SANDBOX_CAPABILITY_CHECK_MS`)
+belongs to a process that died. It reads as an interrupted, failed check
+everywhere, so a manager can run another one or change the connection. The row
+itself is not rewritten, and a late completion still applies.
 
 The current readiness function does not apply a wall-clock expiration. "Stale"
 currently includes a latest check that is not successful or whose configuration

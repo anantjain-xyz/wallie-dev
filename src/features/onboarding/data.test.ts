@@ -117,6 +117,7 @@ function createFixture(options: {
   agentConfig?: unknown[];
   claudeCredentials?: unknown;
   codexCredentials?: unknown;
+  linearConnector?: "connected" | "needs_reconnect" | null;
   memberRole?: "member" | "owner";
   memberRows?: unknown[];
   openCodeProviderCredentials?: unknown[];
@@ -163,6 +164,7 @@ function createFixture(options: {
         ) ?? null,
       secret_rows: options.secrets?.slice(0, 1_000) ?? [],
     },
+    read_workspace_linear_connector_status: options.linearConnector ?? null,
   };
 
   const supabase = {
@@ -373,8 +375,8 @@ describe("canonical onboarding snapshot", () => {
   });
 
   it.each([
-    ["running", 30],
-    ["error", 61],
+    ["running", 14],
+    ["error", 16],
   ])("reports a sandbox check left running as %s after %i minutes", async (status, minutes) => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.parse(NOW) + minutes * 60_000) });
     const fixture = createFixture({
@@ -469,6 +471,38 @@ describe("canonical onboarding snapshot", () => {
       ok: true,
     });
     expect(fixture.counts.get("load_workspace_onboarding_secret_previews")).toBe(1);
+  });
+
+  it.each(["connected", "needs_reconnect", null] as const)(
+    "reports a Linear connector that is %s apart from the saved key",
+    async (linearConnector) => {
+      const fixture = createFixture({ linearConnector });
+
+      const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
+
+      expect(result).toMatchObject({ data: { setupHealth: { linearConnector } }, ok: true });
+      expect(mocked.admin.rpc).toHaveBeenCalledWith("read_workspace_linear_connector_status", {
+        p_workspace_id: workspace.id,
+      });
+    },
+  );
+
+  it("still loads setup when the Linear connector status cannot be read", async () => {
+    const fixture = createFixture({});
+    const answer = mocked.admin.rpc.getMockImplementation()!;
+    mocked.admin.rpc.mockImplementation(function (this: unknown, name: string) {
+      if (name === "read_workspace_linear_connector_status") {
+        return Promise.resolve({ data: null, error: { code: "PGRST202", message: "not found" } });
+      }
+      return answer.call(this, name);
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
+
+    expect(result).toMatchObject({ data: { setupHealth: { linearConnector: null } }, ok: true });
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 
   it("uses authenticated member access even when the capped display list omits that member", async () => {

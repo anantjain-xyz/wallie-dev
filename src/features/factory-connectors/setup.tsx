@@ -239,7 +239,6 @@ export function ConnectorSetup({
     provider === "slack"
       ? installation?.status === "connected"
       : installations.some(({ status }) => status === "connected");
-  const needsLinearKey = !installation || installation.status === "credential_unavailable";
   const [confirm, setConfirm] = useState<{
     command: MappingConfirmation;
     detail?: string;
@@ -314,7 +313,21 @@ export function ConnectorSetup({
             </Link>{" "}
             to find repositories assigned to this factory.
           </>
-        ) : provider === "linear" && !needsLinearKey ? (
+        ) : provider === "linear" &&
+          installations.some(({ status }) => status === "credential_unavailable") ? (
+          <>
+            The Linear API key changed or was removed. Check Linear access, then reconnect it. If no
+            key is saved, save one in{" "}
+            <Link
+              className="font-medium text-accent hover:underline"
+              href={workspaceIntegrationsPath(workspaceSlug, "linear")}
+              prefetch={false}
+            >
+              Linear settings
+            </Link>{" "}
+            first.
+          </>
+        ) : provider === "linear" && installation ? (
           "Check Linear access, then reconnect it to map teams and projects."
         ) : provider === "linear" ? (
           <>

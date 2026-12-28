@@ -32,7 +32,6 @@ const untestedRpcs = new Set([
   "read_factory_workflow_repository_delivery",
   "release_run_export",
   "reserve_factory_actions_observations",
-  "set_active_sandbox_provider",
   "settle_factory_actions_dispatch",
   "settle_factory_actions_observation",
 ]);
