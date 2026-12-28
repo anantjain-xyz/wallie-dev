@@ -5,6 +5,7 @@ import {
   runArtifactItemParamsSchema,
   runArtifactItemQuerySchema,
 } from "@/features/wallie/run-artifacts-contracts";
+import { exportAttachmentHeaders } from "@/lib/run-exports/access";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 export const preferredRegion = "home";
@@ -68,13 +69,10 @@ export async function GET(request: Request, { params }: RouteContext) {
 
     const extension = artifact.kind === "stage_markdown" ? "md" : "txt";
     return new Response(content.bytes, {
-      headers: {
-        ...headers,
-        "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": `attachment; filename="wallie-${artifact.id}.${extension}"`,
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      },
+      headers: exportAttachmentHeaders(
+        `wallie-${artifact.id}.${extension}`,
+        "text/plain; charset=utf-8",
+      ),
     });
   } catch {
     return NextResponse.json({ error: "Could not load run artifact." }, { status: 500, headers });
