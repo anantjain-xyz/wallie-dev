@@ -45,7 +45,8 @@ const ownLink = {
   teamName: north.teamName,
 };
 
-const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+type Respond = (url: string, init?: RequestInit) => Promise<Response>;
+const request = vi.fn<Respond>();
 
 beforeEach(() => {
   request.mockReset();
@@ -64,7 +65,7 @@ function sentCommands() {
 }
 
 /** Answers the member's own links; every other request goes to `handle`. */
-function respond(links: () => unknown[], handle: typeof request) {
+function respond(links: () => unknown[], handle: Respond) {
   request.mockImplementation(async (url, init) => {
     if (url !== ownLinksEndpoint) return handle(url, init);
     return Response.json({ links: links() });
