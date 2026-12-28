@@ -2,9 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { redactRunSensitiveText } from "@/lib/agent-runner/redact-sensitive-text";
 import { AgentOutputSafety } from "@/lib/agent-runner/safety";
-import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 
@@ -12,6 +10,7 @@ import type { WorkflowOccurrencePin } from "./deterministic-command";
 import {
   bindIssuedForemanTicket,
   blockedForeman as blocked,
+  isDisclosableForemanPlan,
   openRouterForemanIssuanceSchema,
   readForemanProviderJson,
   type ForemanProviderOutcome as ProviderOutcome,
@@ -206,15 +205,8 @@ function readOutcome(
 
   const raw = message.data[0].message.content;
   const text = unfenced(raw);
-  const plan = parseFactoryDefinitionJson(text);
-  if (!plan.ok || secrets.redact(raw) !== raw) return blocked("provider_unavailable", usage, id);
-  const decodedPlan = JSON.stringify(plan.value);
-  if (
-    secrets.redact(decodedPlan) !== decodedPlan ||
-    redactRunSensitiveText(decodedPlan) !== decodedPlan
-  )
+  if (!isDisclosableForemanPlan(text, raw, secrets))
     return blocked("provider_unavailable", usage, id);
-
   return { status: "completed", output: text, usage, providerReceiptId: id };
 }
 

@@ -3,6 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { redactRunSensitiveText } from "@/lib/agent-runner/redact-sensitive-text";
+import type { AgentOutputSafety } from "@/lib/agent-runner/safety";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 import { workflowNodeIdSchema } from "@/lib/factory-definitions/workflow-schema";
@@ -103,6 +105,14 @@ export function blockedForeman(
   providerReceiptId?: string,
 ): ForemanProviderOutcome {
   return { status: "blocked", code, usage, ...(providerReceiptId ? { providerReceiptId } : {}) };
+}
+
+/** Whether an answer is plan JSON that carries no secret, as the provider sent it or decoded. */
+export function isDisclosableForemanPlan(text: string, raw: string, secrets: AgentOutputSafety) {
+  const plan = parseFactoryDefinitionJson(text);
+  if (!plan.ok || secrets.redact(raw) !== raw) return false;
+  const decoded = JSON.stringify(plan.value);
+  return secrets.redact(decoded) === decoded && redactRunSensitiveText(decoded) === decoded;
 }
 
 /** Bind a provider transport to one issued ticket: only the exact pinned request may reach it. */
