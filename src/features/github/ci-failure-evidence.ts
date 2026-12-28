@@ -223,21 +223,22 @@ function allowedLogRedirect(location: string | null): URL | null {
 
 type Fetch = typeof fetch;
 
-export function errorFromStatus(response: Response): CiEvidenceError {
-  const rateLimited =
+/** The fixed code for a response GitHub refused or failed. */
+export function errorCodeFromStatus(response: Response) {
+  if (
     response.status === 429 ||
     (response.status === 403 &&
       (response.headers.get("x-ratelimit-remaining") === "0" ||
-        response.headers.has("retry-after")));
-  return new CiEvidenceError(
-    rateLimited
-      ? "github_rate_limited"
-      : [401, 403].includes(response.status)
-        ? "github_access_denied"
-        : response.status === 404
-          ? "github_not_found"
-          : "github_unavailable",
-  );
+        response.headers.has("retry-after")))
+  ) {
+    return "github_rate_limited";
+  }
+  if (response.status === 401 || response.status === 403) return "github_access_denied";
+  return response.status === 404 ? "github_not_found" : "github_unavailable";
+}
+
+export function errorFromStatus(response: Response): CiEvidenceError {
+  return new CiEvidenceError(errorCodeFromStatus(response));
 }
 
 /** Read a body up to `maxBytes`; a longer body keeps only its last `keepTail` bytes. */

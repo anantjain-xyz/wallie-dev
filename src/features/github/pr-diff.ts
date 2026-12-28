@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import type { PrDiff, PrDiffFile } from "@/features/sessions/detail/review-evidence-contracts";
 
+import { errorCodeFromStatus } from "./ci-failure-evidence";
+
 const MAX_FILES = 100;
 const MAX_PATCH_LINES = 400;
 const MAX_PATCH_CHARS = 24_000;
@@ -180,20 +182,7 @@ export async function loadPrDiff(input: {
       signal.throwIfAborted();
       if (response.status !== 200) {
         void response.body?.cancel().catch(() => undefined);
-        const rateLimited =
-          response.status === 429 ||
-          (response.status === 403 &&
-            (response.headers.get("x-ratelimit-remaining") === "0" ||
-              response.headers.has("retry-after")));
-        throw new PrDiffApiError(
-          rateLimited
-            ? "github_rate_limited"
-            : [401, 403].includes(response.status)
-              ? "github_access_denied"
-              : response.status === 404
-                ? "github_not_found"
-                : "github_unavailable",
-        );
+        throw new PrDiffApiError(errorCodeFromStatus(response));
       }
       return {
         data: await readJson(response, signal),

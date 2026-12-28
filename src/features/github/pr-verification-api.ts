@@ -12,7 +12,7 @@ import {
 } from "@/lib/pipeline/automated-review";
 import type { Json } from "@/lib/supabase/database.types";
 
-import { sanitizeLabel } from "./ci-failure-evidence";
+import { errorCodeFromStatus, sanitizeLabel } from "./ci-failure-evidence";
 import { fullDatabaseIdSchema } from "./graphql-ids";
 import { isSelf } from "./review-comment-evidence";
 
@@ -444,20 +444,7 @@ export async function collectPrVerification(input: {
           }
           if (response.status !== 200) {
             void response.body?.cancel().catch(() => undefined);
-            const rateLimited =
-              response.status === 429 ||
-              (response.status === 403 &&
-                (response.headers.get("x-ratelimit-remaining") === "0" ||
-                  response.headers.has("retry-after")));
-            throw new PrVerificationApiError(
-              rateLimited
-                ? "github_rate_limited"
-                : [401, 403].includes(response.status)
-                  ? "github_access_denied"
-                  : response.status === 404
-                    ? "github_not_found"
-                    : "github_unavailable",
-            );
+            throw new PrVerificationApiError(errorCodeFromStatus(response));
           }
           const data = await readJson(response, signal);
           signal.throwIfAborted();
