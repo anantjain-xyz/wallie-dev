@@ -278,6 +278,10 @@ MCP configuration.
   links tool results and unresolved-call gaps to their calls. It also links
   terminal usage to its completion. An identical replay keeps the original
   event.
+- An agent that fails after reporting usage records a `usage` event, then one
+  `terminal` event with status `failed`. A run recorded by an older worker can also hold a
+  `terminal` event with status `incomplete` that only carried the usage; Run
+  history shows it as progress, not as an ending.
 - Payloads use typed, bounded fields for text, progress, tool calls and
   results, terminal outcomes, and usage. The worker redacts credentials before
   clipping and marks shortened fields with `truncated`. Codex captures command

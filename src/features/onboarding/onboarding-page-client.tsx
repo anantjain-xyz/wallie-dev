@@ -335,7 +335,12 @@ export function OnboardingPageClient({
         return null;
       }
 
-      const nextData = (await response.json()) as WorkspaceOnboardingData;
+      const refreshed = (await response.json()) as WorkspaceOnboardingData;
+      // Once setup is complete, moving between steps is not saved, so the server still names Verify.
+      const nextData =
+        refreshed.onboarding.status === "completed"
+          ? selectOnboardingStepInData(refreshed, latestDataRef.current.onboarding.currentStep)
+          : refreshed;
       latestDataRef.current = nextData;
       setData(nextData);
       setServerBlockerIds([]);

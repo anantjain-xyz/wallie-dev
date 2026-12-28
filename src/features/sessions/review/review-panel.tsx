@@ -580,7 +580,13 @@ export function ArtifactReviewPanel({
       `${baseUrl}/${selectedThread.id}/comments`,
       edited ? "PATCH" : "POST",
       payload,
-      JSON.stringify({ threadId: selectedThread.id, editingId, body: reply }),
+      // As in transition(), the revision separates a retry from the same edit made later.
+      JSON.stringify({
+        threadId: selectedThread.id,
+        editingId,
+        expectedRevision: edited?.revision,
+        body: reply,
+      }),
       edited ? "edit" : "reply",
     );
     if (!result) return;

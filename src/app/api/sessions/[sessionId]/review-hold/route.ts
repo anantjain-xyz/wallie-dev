@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { isSessionId } from "@/lib/sessions/session-id";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -31,6 +32,13 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json<ReviewHoldReleaseResponse>(
       { error: "Select the held artifact to open for review." },
       { status: 400 },
+    );
+  }
+
+  if (!isSessionId(sessionId)) {
+    return NextResponse.json<ReviewHoldReleaseResponse>(
+      { error: "Session not found" },
+      { status: 404 },
     );
   }
 

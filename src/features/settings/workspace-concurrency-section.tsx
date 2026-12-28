@@ -6,6 +6,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, Section } from "@/features/settings/settings-ui";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { useApiAction } from "@/features/settings/use-api-action";
 import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import { AGENT_CONFIG_LIMITS } from "@/lib/agent-config/contracts";
@@ -80,6 +81,7 @@ export function WorkspaceConcurrencySection({
 
   const saved = setting?.concurrencyLimit === null ? "" : String(setting?.concurrencyLimit ?? "");
   const dirty = loadState === "ready" && draft.trim() !== saved;
+  useReportUnsavedEdits(canManage && dirty, save.isBusy);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

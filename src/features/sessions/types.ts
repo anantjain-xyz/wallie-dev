@@ -7,6 +7,8 @@ export type SessionPhaseStatus = PipelinePhaseStatus;
 export type PipelineStage = {
   anyoneCanApprove: boolean;
   approverMemberIds: string[];
+  /** The list is empty because its last member left the workspace, not by choice. */
+  approversLeft?: boolean;
   description: string;
   id: string;
   name: string;

@@ -5435,17 +5435,12 @@ describe("processPipelineJob (generic stage runner)", () => {
     ]);
   });
 
-  it("retains provider blockers and usage after an unsuccessful terminal result", async () => {
+  it("retains provider blockers and usage when the provider reports an error", async () => {
     const blocker = "Provider stopped: publication credentials unavailable.";
     mocked.createAgentRunner.mockReturnValueOnce(
       makeRunner([
         { type: "progress", text: "Validation passed; publication is blocked." },
-        {
-          type: "completion",
-          taskComplete: false,
-          summary: "Provider stopped",
-          usage: { inputTokens: 123, outputTokens: 45 },
-        },
+        { type: "usage", usage: { inputTokens: 123, outputTokens: 45 } },
         { type: "error", message: blocker },
       ]),
     );

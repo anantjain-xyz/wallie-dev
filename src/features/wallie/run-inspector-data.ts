@@ -10,6 +10,7 @@ import {
   type WorkspaceRunCatalogItem,
 } from "@/features/wallie/run-catalog";
 import { runCatalogItemParamsSchema } from "@/features/wallie/run-catalog-contracts";
+import type { RepairReason } from "@/features/wallie/required-input-label";
 import { loadRunInspectorNames } from "@/features/wallie/run-inspector-names";
 import {
   loadRunTranscript,
@@ -184,23 +185,24 @@ export async function loadRunInspectorMcpManifest(input: {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   workspaceId: string;
   run: Pick<WorkspaceRunCatalogItem, "id" | "attemptCount">;
-}): Promise<RunInspectorMcpManifest | null> {
+}): Promise<RunInspectorMcpManifest | "unavailable" | null> {
   const { supabase, workspaceId, run } = input;
   const { data, error } = await supabase.rpc("get_run_mcp_manifest", {
     target_workspace_id: workspaceId,
     target_run_id: run.id,
     ...(run.attemptCount === null ? {} : { target_attempt_count: run.attemptCount }),
   });
-  if (error || !data) return null;
+  if (error) return "unavailable";
+  if (!data) return null;
   const parsed = runMcpManifestSchema.safeParse(data);
-  return parsed.success ? parsed.data : null;
+  return parsed.success ? parsed.data : "unavailable";
 }
 
 export async function loadRunInspectorCredential(input: {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   workspaceId: string;
   run: Pick<WorkspaceRunCatalogItem, "id" | "sessionId" | "attemptCount">;
-}): Promise<RunInspectorCredential | null> {
+}): Promise<RunInspectorCredential | "unavailable" | null> {
   const { supabase, workspaceId, run } = input;
   if (run.attemptCount === null) return null;
   const { data, error } = await supabase
@@ -211,7 +213,8 @@ export async function loadRunInspectorCredential(input: {
     .eq("run_id", run.id)
     .eq("attempt_count", run.attemptCount)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) return "unavailable";
+  if (!data) return null;
   return {
     bindingVersion: data.binding_version,
     materialRevision: data.material_revision,
@@ -280,8 +283,16 @@ export async function loadRunInspectorArtifact(input: {
   };
 }
 
+const REPAIR_KEY_PREFIX = "feedback/ci-repair/";
+const repairReasonSchema = z.enum(["ci_failure", "review_comments"]);
+
 export type RunInspectorContext =
-  | { kind: "recorded"; context: z.infer<typeof runContextInspectionSchema> }
+  | {
+      kind: "recorded";
+      context: z.infer<typeof runContextInspectionSchema>;
+      /** Set when the attempt was given automatic repair evidence whose record can be read. */
+      repairReason?: RepairReason;
+    }
   | { kind: "unrecorded" | "unavailable" };
 
 export async function loadRunInspectorContext({
@@ -291,7 +302,7 @@ export async function loadRunInspectorContext({
 }: {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   workspaceId: string;
-  run: Pick<WorkspaceRunCatalogItem, "id" | "attemptCount">;
+  run: Pick<WorkspaceRunCatalogItem, "id" | "sessionId" | "attemptCount">;
 }): Promise<RunInspectorContext> {
   if (run.attemptCount === null) return { kind: "unrecorded" };
   const { data, error } = await supabase.rpc("get_run_context_inputs", {
@@ -302,7 +313,20 @@ export async function loadRunInspectorContext({
   if (error) return { kind: "unavailable" };
   if (data === null) return { kind: "unrecorded" };
   const parsed = runContextInspectionSchema.safeParse(data);
-  return parsed.success ? { kind: "recorded", context: parsed.data } : { kind: "unavailable" };
+  if (!parsed.success) return { kind: "unavailable" };
+  const context = parsed.data;
+  const repairKey = context.manifest.required.find(({ key }) => key.startsWith(REPAIR_KEY_PREFIX));
+  if (!repairKey) return { kind: "recorded", context };
+  // The label stays neutral if the reason cannot be read.
+  const repair = await supabase
+    .from("session_review_repairs")
+    .select("reason")
+    .eq("workspace_id", workspaceId)
+    .eq("session_id", run.sessionId)
+    .eq("id", repairKey.key.slice(REPAIR_KEY_PREFIX.length))
+    .maybeSingle();
+  const reason = repairReasonSchema.safeParse(repair.data?.reason);
+  return { kind: "recorded", context, ...(reason.success ? { repairReason: reason.data } : {}) };
 }
 
 const BUDGET_RUN_LIMIT = 500;
@@ -543,7 +567,7 @@ export async function loadRunInspectorData(
     factoryId: run.factoryId,
     executionProfile,
     routingDecision,
-    credential,
+    credential: credential === "unavailable" ? null : credential,
   });
   return {
     workspaceId: workspace.id,

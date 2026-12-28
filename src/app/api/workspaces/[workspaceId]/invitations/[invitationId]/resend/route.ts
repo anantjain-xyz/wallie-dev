@@ -18,6 +18,7 @@ import {
 
 import {
   invitationSelect,
+  logInvitationEmailFailure,
   saveInvitationForDelivery,
   undoInvitationDelivery,
 } from "@/lib/workspace-invitations/persistence";
@@ -105,7 +106,8 @@ export async function POST(request: Request, context: RouteContext) {
       admin,
       email: existingInvitation.email,
     });
-  } catch {
+  } catch (error) {
+    logInvitationEmailFailure(access.context.workspace.id, error);
     await undoInvitationDelivery({ admin, previous: existingInvitation, saved: savedInvitation });
 
     return NextResponse.json(

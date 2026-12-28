@@ -7,6 +7,7 @@ import type {
   SessionMutationErrorResponse,
   SessionTitleMutationResult,
 } from "@/features/sessions/mutation-contracts";
+import { logServerFailure } from "@/lib/http/server-failure";
 import { withServerTiming } from "@/lib/server-timing";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -64,7 +65,8 @@ export async function PATCH(request: Request, { params }: Params) {
     );
 
     if (sessionError) {
-      return errorResponse("mutation_failed", sessionError.message, 500);
+      logServerFailure("session-title lookup", sessionError);
+      return errorResponse("mutation_failed", "Couldn’t load this session. Try again.", 500);
     }
 
     if (!sessionRow) {
@@ -82,7 +84,8 @@ export async function PATCH(request: Request, { params }: Params) {
     );
 
     if (updateError) {
-      return errorResponse("mutation_failed", updateError.message, 500);
+      logServerFailure("session-title save", updateError);
+      return errorResponse("mutation_failed", "Couldn’t save the title. Try again.", 500);
     }
 
     return NextResponse.json<SessionTitleMutationResult>({

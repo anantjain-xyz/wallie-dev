@@ -27,6 +27,7 @@ import {
   stageDisplayName,
   submittedStageId,
   stageToDraft,
+  unchangedOwnerApprovalReason,
   updateDraftStage,
   updateDraftStageName,
   validatePipelineDraft,
@@ -92,8 +93,9 @@ export function OnboardingPipelineEditor({
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const removeFocusRef = useRef<HTMLElement | null>(null);
   const cancelFocusRef = useRef<HTMLElement | null>(null);
+  const savedStages = pipeline?.stages ?? [];
   const validation: PipelineDraftValidationResult = hasAttemptedSave
-    ? validatePipelineDraft({ name, stages })
+    ? validatePipelineDraft({ name, savedStages, stages })
     : { ok: true };
   const removeStage = removeIndex === null ? null : stages[removeIndex];
   const nameError = validation.ok
@@ -197,7 +199,7 @@ export function OnboardingPipelineEditor({
   async function savePipeline() {
     setError(null);
     const stagesToSave = keepKnownApproverIds(stages, workspaceMembers);
-    const nextValidation = validatePipelineDraft({ name, stages: stagesToSave });
+    const nextValidation = validatePipelineDraft({ name, savedStages, stages: stagesToSave });
     if (!nextValidation.ok) {
       setHasAttemptedSave(true);
       setStages(stagesToSave);
@@ -308,6 +310,7 @@ export function OnboardingPipelineEditor({
             }
             onMoveDown={() => applyMove(index, 1)}
             onMoveUp={() => applyMove(index, -1)}
+            ownerApprovalReason={unchangedOwnerApprovalReason(stage, savedStages)}
             onRemove={() => handleRemoveAt(index)}
             onRemoveRequest={() => {
               removeFocusRef.current = document.getElementById(`pipeline-stage-${index}-remove`);
@@ -322,7 +325,8 @@ export function OnboardingPipelineEditor({
 
       <PipelineEditorControls
         canManage={canManage}
-        isPending={isSaving || Boolean(navigationPending)}
+        disabled={isSaving || Boolean(navigationPending)}
+        isSaving={isSaving}
         onAddStage={handleAddStage}
         onCancel={dirty || onCancel ? handleCancel : undefined}
         onSave={() => void savePipeline()}

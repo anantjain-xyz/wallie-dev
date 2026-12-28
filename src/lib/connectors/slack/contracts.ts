@@ -66,4 +66,21 @@ export const slackConnectorSetupResultSchema = z.union([
   z.strictObject({ revoked: z.boolean() }),
 ]);
 
+/** A member's own Slack links in one workspace, whichever factories they can use. */
+export const ownSlackLinksSchema = z.strictObject({
+  links: z.array(
+    z.strictObject({
+      id: uuid,
+      userId: slackUserIdSchema,
+      installationId: uuid,
+      teamId: slackTeamIdSchema,
+      teamName: z.string().min(1).max(256),
+    }),
+  ),
+});
+
+export const unlinkOwnSlackSchema = z.strictObject({ linkId: uuid });
+
+export const unlinkOwnSlackResultSchema = z.strictObject({ revoked: z.boolean() });
+
 export type SlackConnectorSetupCommand = z.output<typeof slackConnectorSetupCommandSchema>;

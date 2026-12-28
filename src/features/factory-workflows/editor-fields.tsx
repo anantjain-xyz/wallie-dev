@@ -774,7 +774,7 @@ function ReviewFields({
           {promptLabel
             ? `Rules checked by ${promptLabel}.`
             : "Choose the reviewer prompt that checks these rules."}{" "}
-          Rule keys must match the reviewer prompt.
+          The prompt must mention every rule key and say what it means.
         </p>
         <ol className="grid gap-2">
           {node.ruleIds.map((rule, position) => (

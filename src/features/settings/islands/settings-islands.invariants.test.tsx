@@ -237,6 +237,16 @@ describe("Settings islands", () => {
     expect(names.map(refreshes)).toEqual(names.map((name) => [name, 1]));
   });
 
+  it("does not replay an answer that arrived after leaving over the next visit's data", () => {
+    const initialData = freshData();
+    const { unmount } = render(<VercelIntegrationIsland initialData={initialData} />);
+    unmount();
+    act(() => save.sandbox({ ...initialData.sandboxSettings, revision: 1 }));
+    const newer = { ...initialData.sandboxSettings, revision: 2 };
+    render(<VerifySetupIsland initialData={{ ...initialData, sandboxSettings: newer }} />);
+    expect(JSON.parse(screen.getByTestId("verify-saved").textContent!).sandbox).toBe(2);
+  });
+
   it("ignores repositories refreshed for a workspace the reader has left", async () => {
     const [left, opened] = [freshData(), freshData()];
     const view = render(

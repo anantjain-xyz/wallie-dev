@@ -56,6 +56,15 @@ describe("POST /auth/email", () => {
     mocked.signInWithOtp.mockReset();
   });
 
+  it("redirects with an error when the body is not a form", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost:3000/auth/email", { body: "{}", method: "POST" }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toContain("error=email_sign_in_failed");
+  });
+
   it("rotates the same-browser search marker without sending the filter to the email provider", async () => {
     mocked.signInWithOtp.mockResolvedValue({ error: null });
     const attempt = createSessionSearchContinuation(

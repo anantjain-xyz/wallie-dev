@@ -182,9 +182,7 @@ describe("PiRunner", () => {
     expect(events).toEqual([
       { type: "progress", text: "# Partial" },
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Pi session ended unsuccessfully",
+        type: "usage",
         usage: { inputTokens: 10, outputTokens: 5, provenance: "measured" },
       },
       { type: "error", message: "Pi stopped at the model's output token limit." },

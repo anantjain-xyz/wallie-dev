@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import fc from "fast-check";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 
 import { WorkspaceMembersSection } from "./workspace-members-section";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const names = ["Alex Kim", "Sam Lee", null];
 const member = fc.record({
@@ -47,6 +51,26 @@ function section(list: WorkspaceMemberSummary[]) {
 }
 
 describe("workspace members", () => {
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["a proxy answers with a page", async () => new Response("<html>", { status: 502 })],
+  ])("says a role change is unconfirmed when %s", async (_, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+    render(
+      section([
+        { id: "a", fullName: "Alex Kim", email: null, avatarUrl: null, role: "member" as const },
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Actions for/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Change workspace role/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    const user = userEvent.setup();
+    await user.click(dialog.getByRole("combobox", { name: "Workspace role" }));
+    await user.click(screen.getByRole("option", { name: /Admin/ }));
+    await user.click(dialog.getByRole("button", { name: "Save role" }));
+    expect(await dialog.findByText(/Couldn’t confirm the role was changed/)).toBeTruthy();
+  });
+
   // Fix: e34b082c (#837)
   it("shows exactly the latest list the server sent, after any sequence of refreshes", () => {
     fc.assert(

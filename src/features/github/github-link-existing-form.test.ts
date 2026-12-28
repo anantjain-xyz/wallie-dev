@@ -75,6 +75,13 @@ describe("GitHubLinkExistingForm", () => {
     expect(forms[1]).toContain("GitHub user</p>");
   });
 
+  it("opens and says so when the installations GitHub listed can't be read", async () => {
+    const markup = await render({ choices: Promise.resolve(null) });
+
+    expect(markup).toContain('<details class="ui-disclosure" open');
+    expect(markup).toContain('role="alert"');
+  });
+
   it("escapes installation and workspace names", async () => {
     const markup = await render({
       installations: [

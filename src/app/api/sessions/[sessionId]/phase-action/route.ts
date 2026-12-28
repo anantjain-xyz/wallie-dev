@@ -10,6 +10,8 @@ import type {
 } from "@/features/sessions/mutation-contracts";
 import { handleApproval } from "@/lib/pipeline/approval";
 import { followUpSessionCommand } from "@/lib/sessions/follow-up-command";
+import { isSessionId } from "@/lib/sessions/session-id";
+import { logServerFailure } from "@/lib/http/server-failure";
 import { withActiveApprovers } from "@/lib/pipeline/approvers";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { withServerTiming, type ServerTimingCollector } from "@/lib/server-timing";
@@ -72,12 +74,8 @@ function errorResponse(
 }
 
 /** Backend text stays in the server log; the caller gets a fixed sentence. */
-function logFailure(step: string, error: { code?: string; message?: string }) {
-  console.error(`[phase-action] ${step} failed`, { code: error.code, message: error.message });
-}
-
-function readFailure(step: string, error: { code?: string; message?: string }) {
-  logFailure(step, error);
+function readFailure(step: string, error: unknown) {
+  logServerFailure(`phase-action ${step}`, error);
   return errorResponse("mutation_failed", "Couldn’t load this session. Try again.", 500);
 }
 
@@ -112,6 +110,8 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
     const body = parsed.data;
+
+    if (!isSessionId(sessionId)) return errorResponse("not_found", "Session not found", 404);
 
     // Membership check via RLS: the server client can only read sessions the
     // current user can see through workspace_members. If the caller is not a
@@ -388,7 +388,7 @@ function rejectionError(code: string | undefined, message: string | undefined) {
       "This session no longer accepts changes to this stage. Refresh the session.",
       409,
     );
-  logFailure("rejection", { code, message });
+  logServerFailure("phase-action rejection", { code, message });
   // Without a code, the rerun's configuration could not be resolved and nothing was written.
   if (code === undefined)
     return errorResponse("mutation_failed", "Couldn’t prepare the stage to run again.", 422);
