@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
+import { useBusyAction } from "@/features/settings/use-busy-action";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { ProfileAvatar } from "@/features/settings/profile-avatar";
 import { readResponseJson, writeErrorMessage } from "@/features/settings/use-api-action";
@@ -46,8 +47,7 @@ export function WorkspaceMembersSection({
     setSnapshot(workspaceMembers);
     setMembers(workspaceMembers);
   }
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const busyActionRef = useRef<string | null>(null);
+  const { beginAction, busyAction, finishAction } = useBusyAction<string>();
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [memberRoleTarget, setMemberRoleTarget] = useState<WorkspaceMemberSummary | null>(null);
   const [memberRoleTrigger, setMemberRoleTrigger] = useState<HTMLButtonElement | null>(null);
@@ -55,18 +55,6 @@ export function WorkspaceMembersSection({
   const [memberPendingRemoval, setMemberPendingRemoval] = useState<WorkspaceMemberSummary | null>(
     null,
   );
-
-  function beginAction(action: string) {
-    if (busyActionRef.current) return false;
-    busyActionRef.current = action;
-    setBusyAction(action);
-    return true;
-  }
-
-  function finishAction() {
-    busyActionRef.current = null;
-    setBusyAction(null);
-  }
 
   async function changeMemberRole(member: WorkspaceMemberSummary, nextRole: string) {
     if (nextRole === member.role || !beginAction(`role:${member.id}`)) {

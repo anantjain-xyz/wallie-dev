@@ -30,6 +30,7 @@ import {
   RepositorySetupMessages,
   RepositorySetupStatus,
 } from "@/features/repositories/repository-setup-controls";
+import { useBusyAction } from "@/features/settings/use-busy-action";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -50,8 +51,6 @@ type RepositoryAnalysisSectionProps = {
   setData: Dispatch<SetStateAction<SettingsPageData>>;
   setFlashMessage: (message: FlashMessage | null) => void;
 };
-
-type ProfileAction = "analyzing" | "saving" | "selecting" | null;
 
 function applyRepositoryOnboarding(
   current: SettingsPageData,
@@ -91,30 +90,21 @@ export function RepositoryAnalysisSection({
   );
   const [profileDirty, setProfileDirty] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [profileAction, setProfileAction] = useState<ProfileAction>(null);
+  const {
+    beginAction: beginProfileAction,
+    busyAction: profileAction,
+    finishAction: finishProfileAction,
+  } = useBusyAction<"analyzing" | "saving" | "selecting">();
   const [switchRequest, setSwitchRequest] = useState<{
     run: () => void;
     discardsDraft: boolean;
   } | null>(null);
   const switchFocusRef = useRef<HTMLElement | null>(null);
-  const profileActionRef = useRef<ProfileAction>(null);
   const selectedRepositoryId = selectedRepository?.id ?? null;
   const profileBusy = profileAction !== null;
   const hasUnsavedProfile = profileDirty || Boolean(profileDraft && !profileDraft.id);
 
   useReportUnsavedEdits(hasUnsavedProfile, profileBusy);
-
-  function beginProfileAction(action: Exclude<ProfileAction, null>) {
-    if (profileActionRef.current) return false;
-    profileActionRef.current = action;
-    setProfileAction(action);
-    return true;
-  }
-
-  function finishProfileAction() {
-    profileActionRef.current = null;
-    setProfileAction(null);
-  }
 
   function updateProfileDraft(nextProfile: RepositoryProfileState, dirty = false) {
     setProfileDraft(nextProfile);
