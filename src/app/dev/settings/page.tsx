@@ -270,7 +270,8 @@ export default async function SettingsPreviewPage({
     state === "error"
       ? Promise.reject<SettingsPageData>(new Error("Preview setup unavailable"))
       : Promise.resolve(data);
-  void setupData.catch(() => undefined);
+  const members = setupData.then(({ workspaceMembers }) => workspaceMembers);
+  void members.catch(() => undefined);
 
   const workspaceSections = {
     general: (
@@ -295,7 +296,7 @@ export default async function SettingsPreviewPage({
       <WorkspaceMemberSettings
         initialData={data}
         invitations={Promise.resolve({ asOf: 0, invitations: workspaceInvitations })}
-        members={setupData.then(({ workspaceMembers }) => workspaceMembers)}
+        members={members}
       />
     ),
   };
