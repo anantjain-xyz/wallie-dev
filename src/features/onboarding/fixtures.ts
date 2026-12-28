@@ -253,15 +253,11 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
       defaultPipeline: pipeline
         ? {
             configured: true,
-            pipelineId: pipeline.id,
             stageCount: pipeline.stages.length,
-            status: "ready",
           }
         : {
             configured: false,
-            pipelineId: null,
             stageCount: 0,
-            status: "missing",
           },
       githubInstallation: {
         connected: true,

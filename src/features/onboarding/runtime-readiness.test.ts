@@ -94,9 +94,6 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
       repositoryId,
       status: "ready",
     },
-    workspaceSecrets: {
-      configuredKeys: ["LINEAR_API_KEY"],
-    },
     ...overrides,
   };
 }
