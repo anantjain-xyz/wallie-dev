@@ -16,9 +16,9 @@ description: Take a finished change from local commits to a merged pull request 
   these ceilings in the required `route-budgets` job, which `pnpm check` does
   not cover, so it is easy to discover the failure only after the push. If a
   ceiling is exceeded, first try to keep the code out of that route's bundle.
-  Raise a ceiling in `scripts/check-route-budgets.ts` only by the measured
-  amount, with a comment saying what added the bytes, and call it out in the
-  PR description.
+  Raise a ceiling only by the measured amount, in both
+  `scripts/check-route-budgets.ts` (with a comment saying what added the bytes)
+  and `config/route-budgets.json`, and call it out in the PR description.
 - Changed SQL? Start the local stack (see "Claude Code Cloud Sessions" in
   `AGENTS.md`) and run `pnpm check:db-tests` on the affected files and
   `pnpm db:types:check`.
