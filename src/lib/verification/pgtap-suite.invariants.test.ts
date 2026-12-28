@@ -282,7 +282,7 @@ const frozenUnspecificErrors: Record<string, number> = {
   "connector_installation_shared_workspaces.sql": 5,
   "default_pipeline_repair.sql": 4,
   "factory_benchmark_comparisons.sql": 7,
-  "factory_benchmark_frontier.sql": 6,
+  "factory_benchmark_frontier.sql": 4,
   "factory_benchmark_live_trials.sql": 5,
   "factory_benchmark_replay_policy.sql": 2,
   "factory_benchmark_run_capture.sql": 4,

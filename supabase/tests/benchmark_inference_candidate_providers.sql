@@ -4,10 +4,10 @@ select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
 -- Every benchmark pin site selects the inference provider of the candidate it
--- pins, from the candidate's canonical model key. An `openai/`
--- key returns the qualified runner, whatever else is registered. A second
--- provider, visible only inside this transaction, runs its candidates on its
--- own runner and connection, and never borrows another provider's key.
+-- pins, from the candidate's canonical model key. An `openai/` key returns the
+-- qualified runner, whatever else is registered. A second provider, visible only
+-- inside this transaction, runs its candidates on its own runner and connection,
+-- and never borrows another provider's key.
 create function pg_temp.live_id(slot integer) returns uuid language sql immutable as $$
   select ('73900000-0000-4000-9000-' || lpad(slot::text, 12, '0'))::uuid
 $$;
