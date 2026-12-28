@@ -129,32 +129,42 @@ export async function persistValidationEvidence(input: {
     widthPx: number;
     heightPx: number;
   }> = [];
+  /** False when the upload is skipped or fails; an abort of the whole attempt still throws. */
+  async function upload(
+    path: string,
+    bytes: Buffer,
+    contentType: string,
+    uploadSignal: AbortSignal | undefined,
+  ): Promise<boolean> {
+    signal?.throwIfAborted();
+    if (uploadSignal?.aborted) return false;
+    try {
+      const { error } = await untilAbort(
+        () =>
+          uploadWorkspaceObject(admin, {
+            bucket: VALIDATION_EVIDENCE_BUCKET,
+            bytes,
+            contentType,
+            path,
+            workspaceId,
+            signal: uploadSignal,
+          }),
+        uploadSignal,
+      );
+      if (!error) return true;
+    } catch {
+      // A failed upload is reported like a refused one.
+    }
+    signal?.throwIfAborted();
+    return false;
+  }
   async function uploadAssets(
     assets: CapturedEvidence["assets"],
     uploadSignal: AbortSignal | undefined,
   ) {
     const uploaded = await uploadInOrder(assets, async (asset) => {
-      signal?.throwIfAborted();
-      if (uploadSignal?.aborted) return null;
       const storagePath = `${workspaceId}/${runId}/${asset.id}`;
-      try {
-        const { error } = await untilAbort(
-          () =>
-            uploadWorkspaceObject(admin, {
-              bucket: VALIDATION_EVIDENCE_BUCKET,
-              bytes: asset.bytes,
-              contentType: asset.contentType,
-              path: storagePath,
-              workspaceId,
-              signal: uploadSignal,
-            }),
-          uploadSignal,
-        );
-        if (error) throw new Error("Upload unavailable.");
-      } catch {
-        signal?.throwIfAborted();
-        return null;
-      }
+      if (!(await upload(storagePath, asset.bytes, asset.contentType, uploadSignal))) return null;
       return {
         id: asset.id,
         key: asset.key,
@@ -173,27 +183,8 @@ export async function persistValidationEvidence(input: {
     uploadSignal: AbortSignal | undefined,
   ) {
     const uploaded = await uploadInOrder(proofs, async (proof) => {
-      signal?.throwIfAborted();
-      if (uploadSignal?.aborted) return null;
       const storagePath = visualProofPath(workspaceId, runId, proof.id);
-      try {
-        const { error } = await untilAbort(
-          () =>
-            uploadWorkspaceObject(admin, {
-              bucket: VALIDATION_EVIDENCE_BUCKET,
-              bytes: proof.bytes,
-              contentType: "image/png",
-              path: storagePath,
-              workspaceId,
-              signal: uploadSignal,
-            }),
-          uploadSignal,
-        );
-        if (error) throw new Error("Upload unavailable.");
-      } catch {
-        signal?.throwIfAborted();
-        return null;
-      }
+      if (!(await upload(storagePath, proof.bytes, "image/png", uploadSignal))) return null;
       return {
         id: proof.id,
         evidenceKey: proof.key,
