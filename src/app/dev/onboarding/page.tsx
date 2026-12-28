@@ -510,7 +510,7 @@ function reviewedPipelineData() {
   const stage = configuredPipeline.stages[0];
   const longPrompt = Array.from(
     { length: 24 },
-    (_, index) => `${index + 1}. Read {{session.description}} and list the files to change.`,
+    (_, index) => `${index + 1}. Read {{session.prompt}} and list the files to change.`,
   ).join("\n");
   return onboardingData({
     onboarding: { completedSteps: ["github", "repository", "pipeline"], currentStep: "pipeline" },
@@ -544,7 +544,7 @@ function reviewedPipelineData() {
           id: "stage-build",
           name: "Build",
           position: 2,
-          promptTemplateMd: "Implement {{artifacts.plan}}.",
+          promptTemplateMd: "Implement {{artifact.previousStages.plan}}.",
           slug: "build",
         },
       ],

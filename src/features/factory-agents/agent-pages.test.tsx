@@ -323,9 +323,9 @@ it("links operators to the exact definition and prompt and shows permitted refer
     screen.getByText("Known configuration issue: The execution grant is expired."),
   ).toBeVisible();
   expect(screen.getByText("Release tools · v1")).toBeVisible();
-  expect(
-    screen.getByRole("link", { name: "View grant in Governance" }).getAttribute("href"),
-  ).toContain(`grant=${grantId}`);
+  expect(screen.getByRole("link", { name: "View grant in Access" }).getAttribute("href")).toContain(
+    `grant=${grantId}`,
+  );
   expect(
     screen.getByRole("link", { name: "Check execution readiness" }).getAttribute("href"),
   ).toContain(`revision=${definitionId}#execution-profile`);

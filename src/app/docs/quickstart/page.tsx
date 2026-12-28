@@ -68,7 +68,7 @@ export default function ApiQuickstartPage() {
 
         <QuickstartStep id="authentication">
           <p>
-            Ask a factory manager to complete these steps in <strong>Governance</strong>:
+            Ask a factory manager to complete these steps in <strong>Access</strong>:
           </p>
           <ol>
             <li>
