@@ -59,9 +59,12 @@ create function pg_temp.routed_definition() returns jsonb language sql stable as
     'implementationAgent', body)) from fixture_agent
 $$;
 select pg_temp.add_revision(602, pg_temp.routed_definition());
-select pg_temp.add_revision(603, pg_temp.definition(jsonb_build_object(
-  'modelRouting', '{"version":1,"taskClasses":[],"rules":[],"onUnmatched":{"kind":"escalate"}}'::jsonb,
-  'implementationAgent', body))) from fixture_agent;
+create function pg_temp.policy_definition() returns jsonb language sql stable as $$
+  select pg_temp.definition(jsonb_build_object(
+    'modelRouting', '{"version":1,"taskClasses":[],"rules":[],"onUnmatched":{"kind":"escalate"}}'::jsonb,
+    'implementationAgent', body)) from fixture_agent
+$$;
+select pg_temp.add_revision(603, pg_temp.policy_definition());
 
 create function pg_temp.execution(p_model text, p_key text) returns jsonb language sql stable as $$
   select jsonb_build_object(
@@ -152,8 +155,8 @@ create function pg_temp.assert_session_pinned(p_phase text, p_routed_model text)
     format('%s: the %s session pins revision %s (%s)', p_phase, label, slot,
       case when form = 'stage' then coalesce('stage ' || right(stage::text, 2), 'null stage') else 'one-argument form' end))
   from unnest(array['routed', 'plain']) label
-  cross join (values (600, pg_temp.definition()), (602, pg_temp.definition(true, pg_temp.policy())),
-    (603, pg_temp.definition(false, pg_temp.policy()))) revision(slot, definition)
+  cross join (values (600, pg_temp.definition()), (602, pg_temp.routed_definition()),
+    (603, pg_temp.policy_definition())) revision(slot, definition)
   cross join (values ('stage', null), ('stage', pg_temp.rid(21)), ('stage', pg_temp.rid(22)), ('stage', pg_temp.rid(24)),
     ('session', null)) reader(form, stage)
 $$;
@@ -203,7 +206,7 @@ select is(internal.factory_definition_stage_agent(
   '{"provider":"codex","model":"gpt-5.5-baseline","effort":"low"}'::jsonb,
   'the stage agent resolver returns the routed runtime ahead of the stage override');
 select is(internal.pinned_session_execution_definition(pg_temp.as_revision('stage', 602), pg_temp.rid(23)),
-  pg_temp.definition(true, pg_temp.policy()),
+  pg_temp.routed_definition(),
   'an unrouted stage receives the pinned definition untouched');
 select is(internal.pinned_session_execution_definition(pg_temp.as_revision('stage', 602)),
   internal.pinned_session_execution_definition(pg_temp.as_revision('stage', 602), pg_temp.rid(21)),

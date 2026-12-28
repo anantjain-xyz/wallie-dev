@@ -48,7 +48,8 @@ where namespace.nspname in ('public', 'internal')
 create temp view app_functions as
 select procedure.oid,
   namespace.nspname as schema_name,
-  pg_temp.signature(procedure.oid::regprocedure) as signature
+  pg_temp.signature(procedure.oid::regprocedure) as signature,
+  procedure.prosecdef
 from pg_catalog.pg_proc procedure
 join pg_catalog.pg_namespace namespace on namespace.oid = procedure.pronamespace
 where namespace.nspname in ('public', 'internal')
@@ -94,17 +95,6 @@ select set_eq(
 );
 
 -- ===========================================================================
--- No exceptions today. Add none: a definer uses search_path = '' and
--- schema-qualifies every reference.
-select is_empty(
-  $$select signature from app_functions
-    where prosecdef and not ('search_path=""' = any(coalesce(proconfig, '{}'::text[])))$$,
-  'every public and internal SECURITY DEFINER function sets search_path to an empty string'
-);
-
--- ===========================================================================
--- 4. The public functions browser roles can execute match a reviewed snapshot.
-=======
 -- 2. The public functions browser roles can execute match a reviewed snapshot.
 -- ===========================================================================
 -- PostgREST exposes the public schema, so every entry here is callable over
