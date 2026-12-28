@@ -33,6 +33,9 @@ export function RunContextInspection({
   memoryProposalHref?: string | null;
 }) {
   const { factoryId, canManage, originRunId, createdAt, manifest } = result.context;
+  const { usedUtf8Bytes, maxUtf8Bytes, maxEstimatedTokens } = manifest.budget;
+  // Packing counts one estimated token per byte, so the smaller limit is the one that applied.
+  const limitBytes = Math.min(maxUtf8Bytes, maxEstimatedTokens);
   const memories = manifest.version === 2 ? manifest.memories : [];
   const omitted = manifest.conversation.messages.filter((message) => "reason" in message).length;
   return (
@@ -55,8 +58,8 @@ export function RunContextInspection({
               value={<TimeDisplay value={createdAt} initialNow={initialNow} />}
             />
             <MetadataItem
-              label="Context token estimate"
-              value={`${manifest.budget.estimatedTokens.toLocaleString("en")} estimated tokens · limit ${manifest.budget.maxEstimatedTokens.toLocaleString("en")}`}
+              label="Context size"
+              value={`${usedUtf8Bytes.toLocaleString("en")} bytes · limit ${limitBytes.toLocaleString("en")} bytes`}
             />
             {originRunId && (
               <MetadataItem

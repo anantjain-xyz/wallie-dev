@@ -10,7 +10,11 @@ const sha256 = "a".repeat(64);
 const commit = "b".repeat(40);
 const now = "2026-12-28T10:00:00.000Z";
 
-function show(keys: string[], repairReason?: "ci_failure" | "review_comments") {
+function show(
+  keys: string[],
+  repairReason?: "ci_failure" | "review_comments",
+  limits = { maxUtf8Bytes: 1000, maxEstimatedTokens: 1000 },
+) {
   const { container } = render(
     <RunContextInspection
       initialNow={now}
@@ -29,8 +33,7 @@ function show(keys: string[], repairReason?: "ci_failure" | "review_comments") {
             documents: [],
             conversation: { messages: [], olderOmitted: 0, throughSequence: 0 },
             budget: {
-              maxUtf8Bytes: 1000,
-              maxEstimatedTokens: 1000,
+              ...limits,
               usedUtf8Bytes: keys.length,
               estimatedTokens: keys.length,
             },
@@ -48,6 +51,21 @@ function show(keys: string[], repairReason?: "ci_failure" | "review_comments") {
 }
 
 afterEach(cleanup);
+
+describe("RunContextInspection context size", () => {
+  // Manifests frozen before the two limits matched stopped packing at the smaller one.
+  it.each([
+    ["matching limits", { maxUtf8Bytes: 131072, maxEstimatedTokens: 131072 }, "131,072"],
+    ["an earlier, smaller limit", { maxUtf8Bytes: 131072, maxEstimatedTokens: 32768 }, "32,768"],
+  ])("shows the measured bytes and the limit that applied with %s", (_, limits, limit) => {
+    show(["session/title", "session/prompt"], undefined, limits);
+
+    expect(screen.queryAllByText(/token/i).map((item) => item.textContent)).toEqual([]);
+    expect(screen.getByText("Context size").nextElementSibling?.textContent).toBe(
+      `2 bytes · limit ${limit} bytes`,
+    );
+  });
+});
 
 describe("RunContextInspection required inputs", () => {
   it("names each kind of input in words and keeps its exact record IDs", () => {
