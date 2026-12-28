@@ -5,22 +5,19 @@ import type { BotTurnContext } from "./contracts";
 import { buildBotMessages } from "./prompt";
 
 const context: BotTurnContext = {
-  bot_id: "6a700000-0000-4000-8000-000000000001",
   bot_name: "Wallie",
   bot_job: "",
   instructions_md: "",
   workspace_id: "6a700000-0000-4000-8000-000000000002",
   workspace_slug: "acme",
   workspace_name: "Acme",
-  owner_member_id: "6a700000-0000-4000-8000-000000000003",
   owner_name: null,
   owner_role: "member",
   factories: [],
   encrypted_openrouter_api_key: "ciphertext",
-  lease_expires_at: "2026-12-19T00:01:30.000Z",
-  deadline_at: "2026-12-19T00:15:00.000Z",
   writes_allowed: false,
   notes: [],
+  member_message_sequence: null,
 };
 
 /** The shape `workspaces_slug_format_check` allows. */

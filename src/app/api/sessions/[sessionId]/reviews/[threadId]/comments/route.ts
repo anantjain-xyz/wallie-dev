@@ -52,36 +52,26 @@ export async function GET(request: Request, { params }: RouteContext) {
   }
 }
 
-export async function POST(request: Request, { params }: RouteContext) {
-  try {
-    const { sessionId, threadId } = reviewThreadParamsSchema.parse(await params);
-    const body = replyReviewCommentSchema.parse(await request.json());
-    const context = await loadReviewContext(sessionId, true);
-    await loadReviewThread(context, threadId);
-    const comment = await writeArtifactReviewComment(context.supabase, {
-      ...body,
-      workspaceId: context.session.workspace_id,
-      threadId,
-    });
-    return reviewJson({ comment });
-  } catch (error) {
-    return reviewErrorResponse(error);
-  }
+function writeCommentHandler(
+  schema: typeof replyReviewCommentSchema | typeof editReviewCommentSchema,
+) {
+  return async (request: Request, { params }: RouteContext) => {
+    try {
+      const { sessionId, threadId } = reviewThreadParamsSchema.parse(await params);
+      const body = schema.parse(await request.json());
+      const context = await loadReviewContext(sessionId, true);
+      await loadReviewThread(context, threadId);
+      const comment = await writeArtifactReviewComment(context.supabase, {
+        ...body,
+        workspaceId: context.session.workspace_id,
+        threadId,
+      });
+      return reviewJson({ comment });
+    } catch (error) {
+      return reviewErrorResponse(error);
+    }
+  };
 }
 
-export async function PATCH(request: Request, { params }: RouteContext) {
-  try {
-    const { sessionId, threadId } = reviewThreadParamsSchema.parse(await params);
-    const body = editReviewCommentSchema.parse(await request.json());
-    const context = await loadReviewContext(sessionId, true);
-    await loadReviewThread(context, threadId);
-    const comment = await writeArtifactReviewComment(context.supabase, {
-      ...body,
-      workspaceId: context.session.workspace_id,
-      threadId,
-    });
-    return reviewJson({ comment });
-  } catch (error) {
-    return reviewErrorResponse(error);
-  }
-}
+export const POST = writeCommentHandler(replyReviewCommentSchema);
+export const PATCH = writeCommentHandler(editReviewCommentSchema);

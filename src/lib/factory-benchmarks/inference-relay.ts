@@ -10,7 +10,6 @@ import { decryptSecretValue } from "@/lib/secrets/crypto";
 
 import {
   benchmarkInferenceRelayTarget,
-  UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID,
   type BenchmarkInferenceProvider,
   type BenchmarkInferenceProviderId,
 } from "./inference-providers";
@@ -183,8 +182,7 @@ const permitSchema = z.object({
   // The provider of the trial's pinned connection revision. The database
   // already refuses a revision of another provider than the trial runner's;
   // the relay also refuses one of another provider than the relay target's.
-  // A database from before connections were provider-scoped omits it.
-  providerId: z.string().max(64).optional(),
+  providerId: z.string().max(64),
 });
 // Other response fields pass through so the provider's identity source can
 // read them; validation is unchanged.
@@ -270,19 +268,6 @@ export function createBenchmarkInferenceRelayStore(
       return data === true;
     },
   };
-}
-
-function isProviderModel(provider: BenchmarkInferenceProvider, value: string) {
-  return provider.modelIdPattern.test(value);
-}
-
-function permitMatchesProvider(
-  permit: z.infer<typeof permitSchema>,
-  provider: BenchmarkInferenceProvider,
-) {
-  // An unscoped permit can only come from a database whose connections all
-  // belong to the provider that predates scoping, whatever this relay targets.
-  return (permit.providerId ?? UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID) === provider.providerId;
 }
 
 function reply(status: number) {
@@ -475,7 +460,7 @@ export async function relayBenchmarkInference(
   }
 
   const forwarded = protocol.parse(body.body);
-  if (!forwarded || !isProviderModel(provider, forwarded.model)) return reply(400);
+  if (!forwarded || !provider.modelIdPattern.test(forwarded.model)) return reply(400);
   const { upstreamBody } = forwarded;
   let permit: z.infer<typeof permitSchema>;
   try {
@@ -486,7 +471,7 @@ export async function relayBenchmarkInference(
     );
     if (permission === null) return reply(403);
     permit = permitSchema.parse(permission);
-    if (!isProviderModel(provider, permit.model))
+    if (!provider.modelIdPattern.test(permit.model))
       throw new Error("Benchmark inference permit model is invalid.");
   } catch {
     return reply(503);
@@ -495,7 +480,7 @@ export async function relayBenchmarkInference(
   const runtime = startInferenceScope(store, provider, permit, signal);
   // A pinned connection of another provider is refused like a missing one;
   // nothing was sent upstream, so the reserved request settles as failed.
-  if (forwarded.model !== permit.model || !permitMatchesProvider(permit, provider)) {
+  if (forwarded.model !== permit.model || permit.providerId !== provider.providerId) {
     await runtime.settle({ status: "failed" });
     return reply(403);
   }

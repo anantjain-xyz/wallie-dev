@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
+import { sandboxConnectionTables } from "@/lib/sandbox-connections/tables";
 import type { SandboxProvider } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { readPages } from "@/lib/supabase/read-pages";
@@ -20,19 +21,13 @@ import { readVerifiedFactoryDefinition } from "./stored-definition";
 type Client = SupabaseClient<Database>;
 type StoredRecord = { id: string; definition_json: string; canonical_digest: string };
 
-const connectionTables = {
-  daytona: "workspace_daytona_sandbox_connections",
-  e2b: "workspace_e2b_sandbox_connections",
-  vercel: "workspace_vercel_sandbox_connections",
-} as const satisfies Record<SandboxProvider, keyof Database["public"]["Tables"]>;
-
 /**
  * The connected revision a factory check must match. Reads only the preview
  * columns members may select, never credential material.
  */
 async function connectedRevision(client: Client, workspaceId: string, provider: SandboxProvider) {
   const { data, error } = await client
-    .from(connectionTables[provider])
+    .from(sandboxConnectionTables[provider])
     .select("connection_revision, status")
     .eq("workspace_id", workspaceId)
     .maybeSingle();

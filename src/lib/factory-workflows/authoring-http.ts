@@ -3,22 +3,16 @@ import "server-only";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { factoryResponseHeaders } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
+import { readBoundedJsonBytes } from "@/lib/http/bounded-json-body";
 
 export function workflowAuthoringResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: factoryResponseHeaders });
 }
 
 export async function readWorkflowAuthoringCommand(request: Request) {
-  if (
-    request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !==
-    "application/json"
-  )
-    return null;
-  const maxBytes = 264_192;
-  if (Number(request.headers.get("content-length")) > maxBytes) return null;
-  const text = await request.text().catch(() => "");
-  if (Buffer.byteLength(text) > maxBytes) return null;
-  const result = parseFactoryDefinitionJson(text);
+  const body = await readBoundedJsonBytes(request, 264_192);
+  if (!body.ok) return null;
+  const result = parseFactoryDefinitionJson(new TextDecoder().decode(body.bytes));
   return result.ok ? result.value : null;
 }
 

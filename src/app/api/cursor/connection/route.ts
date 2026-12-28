@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
@@ -7,10 +6,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { wakeWorker } from "@/lib/worker/wake";
-
-const startSchema = z.object({
-  workspaceId: z.string().uuid().optional(),
-});
 
 function readFailure(cause: { code: string; message: string }, error: string) {
   console.error("[cursor-connection] read failed", { code: cause.code, message: cause.message });
@@ -52,26 +47,9 @@ export async function GET(request: Request) {
   return NextResponse.json(connectionStatus(data));
 }
 
-export async function POST(request: Request) {
+export async function POST() {
   const auth = await authenticatedUser();
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = startSchema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid workspace." }, { status: 400 });
-  }
-
-  if (parsed.data.workspaceId) {
-    const { data: member, error: memberError } = await auth.supabase
-      .from("workspace_members")
-      .select("id")
-      .eq("workspace_id", parsed.data.workspaceId)
-      .eq("user_id", auth.userId)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (memberError) return NextResponse.json({ error: memberError.message }, { status: 500 });
-    if (!member) return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
-  }
-
   const admin = createSupabaseAdminClient();
   // Start a new flow only once the earlier ones are canceled.
   const { error: cancelError } = await admin
@@ -83,7 +61,7 @@ export async function POST(request: Request) {
 
   const { data, error } = await admin
     .from("cursor_auth_flows")
-    .insert({ user_id: auth.userId, workspace_id: parsed.data.workspaceId ?? null })
+    .insert({ user_id: auth.userId })
     .select("id, status, expires_at")
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -120,7 +98,7 @@ export async function DELETE(request: Request) {
 async function authenticatedUser() {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
-  return user ? { supabase, userId: user.id } : null;
+  return user ? { userId: user.id } : null;
 }
 
 function connectionStatus(

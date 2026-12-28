@@ -1,21 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { credentialSchema } from "@/lib/agent-credentials/credential-schema";
 import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
 import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { parseOpenCodeProviderId } from "@/lib/agent-config/contracts";
+import { readJsonBody } from "@/lib/http/json-body";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-
-const credentialSchema = z
-  .string({ invalid_type_error: "Credential must be a string." })
-  .trim()
-  .min(20, "Credential is too short.")
-  .max(4096, "Credential is too long.");
 
 const putSchema = z.object({ credential: credentialSchema });
 
@@ -34,20 +30,8 @@ export async function PUT(request: Request, context: RouteContext) {
     return NextResponse.json({ error: providerId.error }, { status: 400 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const parsed = putSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid OpenCode provider API key." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(request, putSchema, "Invalid OpenCode provider API key.");
+  if (!parsed.ok) return parsed.response;
 
   // Only provider ids with a known official host are checked live; any other id
   // is saved and reported as not verified (see provider-key-check.ts).

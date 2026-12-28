@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { readBrowserFixtureEnvironment } from "@/env/browser-fixture";
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 
 import {
   BROWSER_CAPTURE_POLICY,
@@ -48,28 +49,9 @@ async function boundedBody(
     throw new Error("Fixture response is unavailable.");
   }
 
-  const reader = body.getReader();
-  const cancel = () => void reader.cancel().catch(() => {});
-  signal.addEventListener("abort", cancel, { once: true });
-  const buffer = new Uint8Array(maximum);
-  let size = 0;
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const { value, done } = await reader.read();
-      signal.throwIfAborted();
-      if (done) return buffer.subarray(0, size);
-      if (value.byteLength > maximum - size) {
-        cancel();
-        throw new Error("Fixture response exceeded its byte limit.");
-      }
-      buffer.set(value, size);
-      size += value.byteLength;
-    }
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
+  const bytes = await readBoundedResponseBytes(response, maximum, signal);
+  if (!bytes) throw new Error("Fixture response exceeded its byte limit.");
+  return bytes;
 }
 
 export async function resolveBrowserFixtureDocument({

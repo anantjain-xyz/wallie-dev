@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const count = z.number().int().nonnegative();
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const symptom = z.enum(["scorer", "validation"]);

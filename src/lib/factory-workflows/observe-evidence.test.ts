@@ -205,7 +205,6 @@ describe("workflow checkpoint evidence", () => {
     await expect(observeWorkflowCheckpoint({ admin, pin, target })).resolves.toEqual({
       status: "pending",
       code: "checkpoint_pending",
-      recoverableRunId: runId,
     });
     expect(from).not.toHaveBeenCalledWith("session_git_checkpoints");
     expect(rpc).not.toHaveBeenCalled();

@@ -12,10 +12,6 @@ vi.mock("@vercel/sandbox", () => ({ Sandbox: {} }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => world().admin }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({}) }));
 vi.mock("@/lib/supabase/auth", () => ({ getSupabaseUserOrNull: async () => ({ id: "user-1" }) }));
-vi.mock("@/lib/auth", async () => ({
-  ...(await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth")),
-  resolveAuthenticatedSettingsPath: async () => "/settings",
-}));
 vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: async (id: string) => ({ context: { workspace: { id } }, ok: true }),
 }));
@@ -71,7 +67,6 @@ function open(input: typeof waitingFlow extends fc.Arbitrary<infer T> ? T : neve
   });
   const request = new NextRequest(
     `http://localhost/auth/callback/codex?flowId=${row.id}&workspaceId=workspace-a`,
-    { headers: { accept: "application/json" } },
   );
   return { next, request, row };
 }

@@ -101,7 +101,6 @@ export async function runBoundedJoinMerge(
   };
 }
 
-const persistedPathCount = 32;
 const pathByteLimit = 512;
 const controlCharacter = /[\x00-\x1f\x7f]/;
 const replacement = "\uFFFD";
@@ -123,16 +122,10 @@ function conflictPaths({ stdout, truncated }: MergeResult) {
       !path.split("/").some((part) => part === "..") &&
       Buffer.byteLength(path) <= pathByteLimit,
   );
-  let persistedBytes = 0;
-  const retained = [];
-  for (const path of usable.sort()) {
-    persistedBytes += Buffer.byteLength(JSON.stringify(path)) + 1;
-    if (persistedBytes > 4 * 1024 || retained.length === persistedPathCount) break;
-    retained.push(path);
-  }
+  // retainJoinConflict keeps only the paths that fit its receipt.
   return {
-    paths: retained,
-    pathsTruncated: truncated || retained.length === 0 || retained.length !== paths.length,
+    paths: usable.sort(),
+    pathsTruncated: truncated || usable.length === 0 || usable.length !== paths.length,
   };
 }
 

@@ -23,7 +23,12 @@ import {
   type ForemanRunSnapshot,
   type ForemanRunStore,
 } from "./foreman-runtime";
-import { recoverForemanUsage, retainForemanUsage } from "./foreman-usage-recovery";
+import {
+  foremanReceiptIdSchema,
+  foremanUsageSchema,
+  recoverForemanUsage,
+  retainForemanUsage,
+} from "./foreman-usage-recovery";
 
 const uuid = z.string().uuid();
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
@@ -31,14 +36,6 @@ const timestamp = z.string().datetime({ offset: true });
 const generation = z.number().int().positive().safe();
 const ordinal = z.union([z.literal(1), z.literal(2)]);
 const kind = z.enum(["route", "delegate", "read_child"]);
-const tokens = z.number().int().nonnegative().safe();
-const usage = z
-  .object({
-    inputTokens: tokens.nullable(),
-    outputTokens: tokens.nullable(),
-    costUsd: z.number().min(0).max(1_000_000_000).nullable(),
-  })
-  .strict();
 
 const acceptedRouteReceipt = z.object({
   ordinal,
@@ -123,11 +120,8 @@ const runBase = z.object({
   sourceCheckpointRunId: uuid.nullable(),
   issuedAt: timestamp,
   deadlineAt: timestamp,
-  usage,
-  providerReceiptId: z
-    .string()
-    .regex(/^[A-Za-z0-9_.:-]{1,160}$/)
-    .optional(),
+  usage: foremanUsageSchema,
+  providerReceiptId: foremanReceiptIdSchema.optional(),
 });
 const blockedInference = z.enum([
   "invalid_plan",

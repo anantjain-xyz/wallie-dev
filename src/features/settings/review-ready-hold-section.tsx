@@ -168,8 +168,8 @@ function ReviewReadyHoldControls({
     await save.run(
       parsed.data.holdUntilReviewReady,
       parsed.data.settleTimeoutSeconds,
-      parsed.data.autoRepairCi ?? false,
-      parsed.data.autoRepairReviewComments ?? false,
+      parsed.data.autoRepairCi,
+      parsed.data.autoRepairReviewComments,
     );
   }
 

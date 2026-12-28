@@ -1,13 +1,11 @@
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import {
   failureCohortIdSchema,
   failureCohortReviewSchema,
 } from "@/lib/factory-failures/cohort-contracts";
 import { reviewFailureCohort } from "@/lib/factory-failures/cohorts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { privateError, privateJson } from "@/lib/http/private-json";
 
 type RouteContext = {
   params: Promise<{ workspaceId: string; factoryId: string; cohortId: string }>;
@@ -21,14 +19,10 @@ const failures = {
   "22023": [422, "Check the review fields and the runs selected for the split."],
 } as const;
 
-function failure(status: number, error: string) {
-  return Response.json({ error }, { status, headers });
-}
-
 export async function POST(request: Request, { params }: RouteContext) {
   const parsedParams = await params;
   const id = failureCohortIdSchema.safeParse(parsedParams.cohortId);
-  if (!id.success) return failure(400, "Provide a valid failure group ID.");
+  if (!id.success) return privateError("Provide a valid failure group ID.", 400);
 
   try {
     const context = await resolveFactoryRouteContext(params);
@@ -37,15 +31,15 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (!raw.ok) {
       switch (raw.code) {
         case "request_too_large":
-          return failure(413, "The review request is too large.");
+          return privateError("The review request is too large.", 413);
         case "unsupported_media_type":
-          return failure(415, "Send the review as JSON.");
+          return privateError("Send the review as JSON.", 415);
         case "invalid_request":
-          return failure(400, "The review request could not be read.");
+          return privateError("The review request could not be read.", 400);
       }
     }
     const command = failureCohortReviewSchema.safeParse(raw.body);
-    if (!command.success) return failure(400, "Check the failure group review fields.");
+    if (!command.success) return privateError("Check the failure group review fields.", 400);
 
     const result = await reviewFailureCohort(
       context.access.supabase,
@@ -53,12 +47,12 @@ export async function POST(request: Request, { params }: RouteContext) {
       id.data,
       command.data,
     );
-    return Response.json(result, { headers });
+    return privateJson(result);
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
     for (const [key, response] of Object.entries(failures)) {
-      if (key === code) return failure(response[0], response[1]);
+      if (key === code) return privateError(response[1], response[0]);
     }
-    return failure(500, "Could not save the failure group review.");
+    return privateError("Could not save the failure group review.", 500);
   }
 }

@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: Context) {
     const input = await readAutomationCommand(request, automationDryRunRequestSchema);
     if (!input.ok) return input.response;
     const { supabase } = context.access;
-    const result = await dryRunFactoryAutomation(supabase, path.data, input.command);
+    const result = await dryRunFactoryAutomation(supabase, path.data, input.data);
     if (!result) return automationResponse({ error: "Automation revision not found." }, 404);
     if (request.headers.get(automationDryRunNamesHeader) !== "1") return automationResponse(result);
     const signal = AbortSignal.timeout(3_000);

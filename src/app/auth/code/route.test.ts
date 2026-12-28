@@ -35,26 +35,8 @@ function createCodeRequest(input: { email: string; mode?: string; next?: string;
   const body = new FormData();
 
   body.set("next", input.next ?? "/");
-  body.set("token", input.token);
+  for (const digit of input.token) body.append("tokenDigit", digit);
   if (input.mode !== undefined) body.set("mode", input.mode);
-
-  return new NextRequest("http://localhost:3000/auth/code", {
-    body,
-    headers: {
-      cookie: `${emailCodeAuthCookieName}=${input.email}`,
-    },
-    method: "POST",
-  });
-}
-
-function createDigitCodeRequest(input: { digits: string[]; email: string; next?: string }) {
-  const body = new FormData();
-
-  body.set("next", input.next ?? "/");
-
-  for (const digit of input.digits) {
-    body.append("tokenDigit", digit);
-  }
 
   return new NextRequest("http://localhost:3000/auth/code", {
     body,
@@ -148,12 +130,7 @@ describe("POST /auth/code", () => {
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
     mocked.resolveAuthenticatedHomePath.mockResolvedValue("/onboarding/workspace");
 
-    const response = await POST(
-      createDigitCodeRequest({
-        digits: ["5", "2", "6", "3", "1", "6"],
-        email: "owner@example.com",
-      }),
-    );
+    const response = await POST(createCodeRequest({ email: "owner@example.com", token: "526316" }));
 
     expect(mocked.verifyOtp).toHaveBeenCalledWith({
       email: "owner@example.com",

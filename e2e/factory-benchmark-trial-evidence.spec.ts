@@ -369,7 +369,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
       await expect(
         managerPage.getByRole("heading", { name: "Verify invoice reconciliation", exact: true }),
       ).toBeVisible();
-      expect((await managerPage.request.get(evidence)).status()).toBe(200);
+      expect((await managerPage.request.get(`${evidence}/transcript`)).status()).toBe(200);
       expect((await managerPage.request.get(assetUrl)).status()).toBe(200);
       checked(
         await admin.rpc("revoke_factory_membership", {
@@ -380,7 +380,9 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
           p_reason: "Disposable benchmark browser proof",
         }),
       );
-      expect([403, 404]).toContain((await managerPage.request.get(evidence)).status());
+      expect([403, 404]).toContain(
+        (await managerPage.request.get(`${evidence}/transcript`)).status(),
+      );
       expect([403, 404]).toContain((await managerPage.request.get(assetUrl)).status());
       await managerPage.goto(trialPath);
       await expect(managerPage.getByRole("heading", { name: "Trial unavailable" })).toBeVisible();

@@ -42,7 +42,7 @@ export async function POST(request: Request, { params }: Context) {
     const control = await configureAutomationAdmission(
       createSupabaseAdminClient(),
       { ...path.data, actorUserId: context.access.user.id },
-      input.command,
+      input.data,
     );
     return automationResponse({ control });
   } catch (error) {

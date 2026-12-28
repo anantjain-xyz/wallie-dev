@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -163,11 +164,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
   }
   const input = command.data;
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
   const admin = createSupabaseAdminClient();
 
   if (input.action === "bind-secret" || input.action === "revoke-secret") {

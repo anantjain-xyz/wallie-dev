@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ access: vi.fn(), admin: vi.fn() }));
 vi.mock("@/lib/workspaces/access", () => ({ requireWorkspaceAccessById: mocks.access }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.admin }));
 
-import { GET as history, POST as revise } from "./[scorerId]/revisions/route";
+import { GET as readRevision, POST as revise } from "./[scorerId]/revisions/route";
 import { GET, POST } from "./route";
 
 const workspaceId = "60200000-0000-4000-8000-000000000001";
@@ -42,7 +42,8 @@ function fixture({ visible = true, errorCode }: { visible?: boolean; errorCode?:
       return Response.json(visible ? { id: factoryId } : null);
     }
     if (url.pathname.endsWith("/factory_scorers")) return Response.json([scorer]);
-    if (url.pathname.endsWith("/factory_scorer_revisions")) return Response.json([revision]);
+    if (url.pathname.endsWith("/factory_scorer_revisions"))
+      return Response.json([{ ...revision, definition }]);
     throw new Error(`Unexpected authenticated read of ${url.pathname}`);
   });
   const write = vi.fn<typeof fetch>(async (input) => {
@@ -88,29 +89,22 @@ function callUrl(input: RequestInfo | URL) {
 describe("factory scorer routes", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("lists scoped identities and bounded history through the authenticated client", async () => {
+  it("reads scoped identities and one revision through the authenticated client", async () => {
     const { read, write } = fixture();
     const list = await GET(new Request(`${endpoint}?limit=1`), { params });
-    const revisions = await history(
-      new Request(`${revisionEndpoint}?beforeRevisionNumber=2&limit=1`),
-      {
-        params,
-      },
-    );
-    expect(list.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(revisions.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await list.json()).toEqual({ scorers: [scorer], nextAfterId: null });
-    expect(await revisions.json()).toEqual({
-      revisions: [revision],
-      nextBeforeRevisionNumber: null,
+    const exact = await readRevision(new Request(`${revisionEndpoint}?revisionNumber=1`), {
+      params,
     });
-    const historyQuery = read.mock.calls.map(([input]) => callUrl(input)).at(-1);
-    expect(historyQuery?.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-    expect(historyQuery?.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
-    expect(historyQuery?.searchParams.get("scorer_id")).toBe(`eq.${scorerId}`);
-    expect(historyQuery?.searchParams.get("revision_number")).toBe("lt.2");
-    expect(historyQuery?.searchParams.get("limit")).toBe("2");
-    expect(historyQuery?.searchParams.get("select")).not.toContain("definition");
+    expect(list.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(exact.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await list.json()).toEqual({ scorers: [scorer], nextAfterId: null });
+    expect(await exact.json()).toEqual({ revision: { ...revision, definition } });
+    const query = read.mock.calls.map(([input]) => callUrl(input)).at(-1);
+    expect(query?.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
+    expect(query?.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
+    expect(query?.searchParams.get("scorer_id")).toBe(`eq.${scorerId}`);
+    expect(query?.searchParams.get("revision_number")).toBe("eq.1");
+    expect((await readRevision(new Request(revisionEndpoint), { params })).status).toBe(400);
     expect(mocks.admin).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
   });

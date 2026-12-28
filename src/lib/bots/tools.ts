@@ -752,7 +752,10 @@ export async function runBotTool(
   const invalid = (summary: string, error: z.ZodError) =>
     failure("invalid_arguments", summary, {}, error.issues[0]?.message.slice(0, 200));
 
-  switch (call.function.name) {
+  const { name } = call.function;
+  if (!botToolDefinitions(turnStep.writesAllowed).some((tool) => tool.function.name === name))
+    return failure("unknown_tool", "Used an unknown tool");
+  switch (name) {
     case "list_sessions": {
       const parsed = listArguments.safeParse(raw);
       if (!parsed.success) return invalid("Listed sessions", parsed.error);
@@ -854,7 +857,6 @@ export async function runBotTool(
       );
     }
     case "propose_session_action": {
-      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = proposeArguments.safeParse(raw);
       if (!parsed.success) return invalid("Proposed an action", parsed.error);
       const { action, number } = parsed.data;
@@ -867,7 +869,6 @@ export async function runBotTool(
       });
     }
     case "propose_request_changes": {
-      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = requestChangesArguments.safeParse(raw);
       if (!parsed.success) return invalid("Proposed requesting changes", parsed.error);
       const { number, feedback } = parsed.data;
@@ -880,7 +881,6 @@ export async function runBotTool(
       });
     }
     case "propose_clarification_answer": {
-      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = clarificationAnswerArguments.safeParse(raw);
       if (!parsed.success) return invalid("Proposed an answer", parsed.error);
       const { number, answer } = parsed.data;
@@ -893,7 +893,6 @@ export async function runBotTool(
       });
     }
     case "propose_new_session": {
-      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = newSessionArguments.safeParse(raw);
       if (!parsed.success) return invalid("Proposed a new session", parsed.error);
       const { factory, title, prompt } = parsed.data;
@@ -915,7 +914,6 @@ export async function runBotTool(
       );
     }
     case "remember": {
-      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = rememberArguments.safeParse(raw);
       if (!parsed.success) return invalid("Could not save a note", parsed.error);
       const { note } = parsed.data;
@@ -927,7 +925,6 @@ export async function runBotTool(
       });
     }
     case "forget": {
-      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = forgetArguments.safeParse(raw);
       if (!parsed.success) return invalid("Could not forget a note", parsed.error);
       const noteId = parsed.data.note_id.toLowerCase();

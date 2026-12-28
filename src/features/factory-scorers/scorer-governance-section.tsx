@@ -30,10 +30,7 @@ import {
 import { ScorerDraftLink } from "./scorer-draft-guard";
 import { scoreNumber, scorePercent } from "./score-outcome";
 
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const format = z
   .object({
     calibrationSet: id.optional(),

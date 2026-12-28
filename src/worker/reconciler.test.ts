@@ -834,12 +834,10 @@ describe("reconcileLinearState", () => {
       .mockImplementation(
         async () => new Response("", { status: 429, headers: { "Retry-After": "30" } }),
       );
-    const retry = Promise.withResolvers<void>();
-    mocks.observations.mockImplementation(
-      (key: string, ids: string[], sleep?: () => Promise<void>) =>
-        ids.includes("ISSUE-session-050")
-          ? actual.fetchLinearStateObservations(key, ids, sleep ? () => retry.promise : undefined)
-          : Promise.resolve(new Map(ids.map((id) => [id, observation]))),
+    mocks.observations.mockImplementation((key: string, ids: string[]) =>
+      ids.includes("ISSUE-session-050")
+        ? actual.fetchLinearStateObservations(key, ids)
+        : Promise.resolve(new Map(ids.map((id) => [id, observation]))),
     );
 
     const work = reconcileLinearState(admin as never);
@@ -860,7 +858,6 @@ describe("reconcileLinearState", () => {
       expect(provider).toHaveBeenCalledTimes(1);
     } finally {
       laterLifecyclePage.resolve();
-      retry.resolve();
       await work;
       provider.mockRestore();
     }

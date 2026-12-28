@@ -72,10 +72,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     return failure(409, "attached", "This image was already sent.");
   }
   const gated = await enforceRateLimit("botImages", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
   const admin = createSupabaseAdminClient();
   // Lease the row first, so a send racing this removal finds it gone, not attached to a missing object.
   const { data: leased, error: leaseError } = await admin

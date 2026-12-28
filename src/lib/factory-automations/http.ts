@@ -3,7 +3,7 @@ import "server-only";
 import type { z } from "zod";
 
 import { factoryResponseHeaders } from "@/lib/factories/route-context";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 
 const maxAutomationRequestBytes = 16 * 1024;
 
@@ -36,32 +36,13 @@ export function automationError(error: unknown) {
   }
 }
 
-export async function readAutomationCommand<Command, Input>(
+export function readAutomationCommand<Command, Input>(
   request: Request,
   schema: z.ZodType<Command, z.ZodTypeDef, Input>,
 ) {
-  const raw = await readBoundedJsonBody(request, maxAutomationRequestBytes);
-  if (!raw.ok && raw.code === "request_too_large") {
-    return {
-      ok: false,
-      response: automationResponse({ error: "The automation request is too large." }, 413),
-    } as const;
-  }
-  if (!raw.ok && raw.code === "unsupported_media_type") {
-    return {
-      ok: false,
-      response: automationResponse({ error: "Send the automation command as JSON." }, 415),
-    } as const;
-  }
-  const command = schema.safeParse(raw.ok ? raw.body : null);
-  if (!command.success) {
-    return {
-      ok: false,
-      response: automationResponse(
-        { error: "Check the automation command fields and try again." },
-        400,
-      ),
-    } as const;
-  }
-  return { ok: true, command: command.data } as const;
+  return readPrivateCommand(request, schema, maxAutomationRequestBytes, {
+    tooLarge: "The automation request is too large.",
+    notJson: "Send the automation command as JSON.",
+    invalid: "Check the automation command fields and try again.",
+  });
 }

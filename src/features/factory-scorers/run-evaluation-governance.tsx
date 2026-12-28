@@ -27,11 +27,7 @@ type Receipt = NonNullable<RunScore["receipt"]>;
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 const querySchema = z
   .object({
-    evaluationAdjudication: z
-      .string()
-      .uuid()
-      .transform((value) => value.toLowerCase())
-      .optional(),
+    evaluationAdjudication: z.string().uuid().toLowerCase().optional(),
     beforeAdjudicationAt: z.string().datetime({ offset: true }).optional(),
     beforeAdjudicationId: z.string().uuid().optional(),
     beforeReevaluationAt: z.string().datetime({ offset: true }).optional(),

@@ -89,9 +89,6 @@ export async function authorizeBotThreadSummary() {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return { ok: false, response: botThreadSummaryFailure("unauthenticated") } as const;
   const gated = await enforceRateLimit("botSummary", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", BOT_THREAD_SUMMARY_HEADERS["Cache-Control"]);
-    return { ok: false, response: gated.response } as const;
-  }
+  if (gated.response) return { ok: false, response: gated.response } as const;
   return { ok: true, supabase } as const;
 }

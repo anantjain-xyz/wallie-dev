@@ -11,6 +11,7 @@ import {
   factoryJudgeProviderMetadataSchema,
   factoryJudgeProviderOutputSchema,
 } from "@/lib/factory-evaluations/judge-contracts";
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 import {
   trustedPromptValue,
   untrustedPromptValue,
@@ -126,39 +127,16 @@ function readTelemetry(
 }
 
 async function readInferenceResponse(response: Response, signal: AbortSignal): Promise<unknown> {
-  if (Number(response.headers.get("content-length")) > maxResponseBytes) {
-    void response.body?.cancel().catch(() => undefined);
-    return null;
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return null;
-  const bytes = new Uint8Array(maxResponseBytes);
-  let size = 0;
-  const cancel = () => void reader.cancel().catch(() => undefined);
-  signal.addEventListener("abort", cancel, { once: true });
   try {
-    for (;;) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      signal.throwIfAborted();
-      if (next.done) break;
-      if (next.value.byteLength + size > bytes.length) {
-        cancel();
-        return null;
-      }
-      bytes.set(next.value, size);
-      size += next.value.byteLength;
-    }
+    const bytes = await readBoundedResponseBytes(response, maxResponseBytes, signal);
+    if (!bytes) return null;
     const parsed = parseFactoryDefinitionJson(
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes.subarray(0, size)),
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes),
     );
     return parsed.ok ? parsed.value : null;
   } catch (error) {
     if (signal.aborted) throw error;
     return null;
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
   }
 }
 

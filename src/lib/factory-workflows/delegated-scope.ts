@@ -45,10 +45,7 @@ export async function loadDelegatedAcceptedScope(
   }
   // The native reader only returns a matching allocation and live observation
   // after it locks the exact started child attempt.
-  const accepted = prepareAcceptedTriageInput({
-    assignment: pin,
-    observation: { pin, artifactMarkdown },
-  });
+  const accepted = prepareAcceptedTriageInput({ pin, artifactMarkdown });
   if (accepted.status !== "ready") {
     throw new FrozenRunContextUnavailableError(
       "The approved scope artifact did not match its receipt.",

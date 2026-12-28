@@ -5,6 +5,7 @@ import {
   workspaceConcurrencySetting,
   workspaceConcurrencyUpdateSchema,
 } from "@/lib/agent-config/workspace-concurrency";
+import { readJsonBody } from "@/lib/http/json-body";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 type RouteContext = { params: Promise<{ workspaceId: string }> };
@@ -40,19 +41,12 @@ export async function PUT(request: Request, context: RouteContext) {
   const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-  const parsed = workspaceConcurrencyUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid concurrency limit." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(
+    request,
+    workspaceConcurrencyUpdateSchema,
+    "Invalid concurrency limit.",
+  );
+  if (!parsed.ok) return parsed.response;
 
   const { supabase, workspace } = access.context;
   const { concurrencyLimit } = parsed.data;

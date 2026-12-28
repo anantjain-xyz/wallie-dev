@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { retentionChangedCode, runRetentionSaveSchema } from "@/lib/run-exports/contracts";
 import {
   factoryResponseHeaders as headers,
@@ -51,9 +52,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
   const { expected, retention, confirmShortening } = update.data;
   const { data, error } = await createSupabaseAdminClient().rpc("save_factory_run_retention", {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
+    ...factoryActorParams(context),
     p_expected_limits: expected,
     p_confirm_shortening: confirmShortening,
     p_transcript_days: retention.transcriptDays ?? undefined,

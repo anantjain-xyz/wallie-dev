@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { loadBenchmarkTaskChoices } from "@/features/factory-benchmarks/suites-data";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   benchmarkSuiteMutationResultSchema,
   saveBenchmarkSuiteSchema,
@@ -101,9 +102,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       command.data;
     const { data, error } = await createSupabaseAdminClient()
       .rpc("curate_factory_benchmark_suite", {
-        p_workspace_id: context.workspaceId,
-        p_factory_id: context.factoryId,
-        p_actor_user_id: context.access.user.id,
+        ...factoryActorParams(context),
         p_name: name,
         p_purpose: purpose,
         ...(allowEmpty ? { p_allow_empty: true } : {}),

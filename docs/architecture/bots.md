@@ -1403,8 +1403,7 @@ directly or through a retry of a retry. From it:
   same conversation the failed turn should have answered, plus the cards the
   failed attempts already proposed, as thread records. It does not read the
   failure notices of those attempts, nor a message posted while the retry was running (that one queued its
-  own turn). A worker on an older database without the field reads up to the
-  turn's own member message.
+  own turn).
 
 **Rules**, checked under the bot row lock in this order:
 

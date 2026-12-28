@@ -3,10 +3,7 @@ import { z } from "zod";
 import { AGENT_PROVIDERS, parseOpenCodeModelId } from "@/lib/agent-config/contracts";
 import { workspaceSecretKeySchema } from "@/lib/secrets/contracts";
 
-const uuid = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const uuid = z.string().uuid().toLowerCase();
 const version = z.number().int().positive().safe();
 const scope = z.object({
   grantId: uuid,

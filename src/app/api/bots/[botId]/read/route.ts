@@ -62,10 +62,7 @@ export async function POST(request: Request, { params }: Params) {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return failure("unauthenticated");
   const gated = await enforceRateLimit("botReads", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
 
   const { data, error } = await supabase.rpc("mark_bot_read", {
     p_bot_id: ids.data.botId,

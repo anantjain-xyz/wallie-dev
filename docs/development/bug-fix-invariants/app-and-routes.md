@@ -152,14 +152,6 @@ How to read this: [README](README.md).
 - Test: `src/app/api/cursor/connection/route.invariants.test.ts`, “/api/cursor/connection > starts a new flow only after canceling the user's earlier ones succeeded”
   - With the bug back: `Counterexample: ["10000000-0000-4000-8000-000000000000",[{"status":"starting","user_id":"10000000-0000-4000-8000-000000000000","id":"40000000-0000-4000-8000-000000000000"}],true]`
 
-### 323899aa-5: Membership lookup error returned workspace not found
-
-- Fix: [`323899aa`](https://github.com/anantjain-xyz/wallie-dev/commit/323899aa7fad6cfe707d7ef9e5c98a643cd9b2cb) ([#1148](https://github.com/anantjain-xyz/wallie-dev/pull/1148))
-- Invariant: When starting a Cursor sign-in for a workspace, a failed membership lookup returns 500, and 404 is returned only when the lookup succeeds and finds no active membership of that user.
-- Root cause: query-error-ignored
-- Test: `src/app/api/cursor/connection/route.invariants.test.ts`, “/api/cursor/connection > answers 404 for a workspace only when the membership lookup succeeds and finds no active membership”
-  - With the bug back: `Counterexample: ["10000000-0000-4000-8000-000000000000","20000000-0000-4000-8000-000000000000",[],true]`
-
 ### 377c1da7-1: Skip link had no target on the OAuth consent page
 
 - Fix: [`377c1da7`](https://github.com/anantjain-xyz/wallie-dev/commit/377c1da737d342ac7c52d8597117d30b68512ccd) ([#746](https://github.com/anantjain-xyz/wallie-dev/pull/746))
