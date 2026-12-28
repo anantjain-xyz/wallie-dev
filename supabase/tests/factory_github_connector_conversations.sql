@@ -56,6 +56,15 @@ create function pg_temp.deliver_github_comment(
   from github_linked_conversations thread where thread.kind = p_kind
 $$;
 
+-- What a factory manager reads in the connector history for one comment delivery.
+create function pg_temp.github_comment_history(p_delivery integer, p_lane text default 'all') returns jsonb
+language sql as $$
+  select coalesce(jsonb_agg(item.entry), '[]') from github_conversation_scope scope
+  cross join lateral jsonb_array_elements(public.list_factory_connector_deliveries(scope.workspace_id,
+    scope.factory_id, pg_temp.op651_id(1), scope.resource_id, p_lane, 50)->'deliveries') item(entry)
+  where (item.entry->>'id')::uuid = pg_temp.op651_id(p_delivery)
+$$;
+
 select ok(has_function_privilege('service_role',
   'public.ingest_github_connector_comment(bigint,bigint,bigint,uuid,text,text,integer,bigint,bigint,bigint,timestamptz,text)', 'execute')
   and not has_function_privilege('authenticated',
@@ -138,6 +147,15 @@ select ok(exists (select 1 from public.session_conversation_messages message
 
 select is(pg_temp.deliver_github_comment(221, 9101, 20, 'pull_request')->>'status', 'appended',
   'the PR issue envelope binds its numeric issue ID to the separately admitted canonical PR');
+select ok(pg_temp.github_comment_history(210) @> '[{"kind":"github_comment","status":"settled","reason":"appended",
+    "sourceReference":"Issue #101","canRetry":false,"nextAttemptAt":null}]'
+  and pg_temp.github_comment_history(211) @> '[{"status":"settled","reason":"stale"}]'
+  and pg_temp.github_comment_history(215) @> '[{"status":"settled","reason":"deleted"}]'
+  and pg_temp.github_comment_history(221) @> '[{"status":"settled","reason":"appended","sourceReference":"PR #102"}]',
+  'the connector history lists every comment that was processed at once, with its result and source');
+select ok(jsonb_array_length(pg_temp.github_comment_history(210, 'ingress')) = 1
+  and pg_temp.github_comment_history(210, 'outbound') = '[]',
+  'a processed comment is one incoming delivery, also after an exact replay');
 select is(pg_temp.deliver_github_comment(222, 9102, 21, 'pull_request', p_override_id => 67000102), null::jsonb,
   'a later payload cannot replace the bound PR issue ID with its different canonical PR ID');
 select is(pg_temp.deliver_github_comment(223, 9001, 21, 'pull_request'), null::jsonb,
@@ -202,6 +220,22 @@ select ok(pg_temp.deliver_github_comment(240, 9200, 26, p_body => 'Recovered aft
 select is((select count(*) from public.session_conversation_messages message join github_linked_conversations linked
   using (session_id) where linked.kind = 'issue' and message.external_message_id like 'github-comment:9200:%'),
   1::bigint, 'recovery appends exactly one message to the original conversation');
+select ok(jsonb_array_length(pg_temp.github_comment_history(240)) = 1
+  and pg_temp.github_comment_history(240) @> '[{"status":"settled","reason":"appended","attempts":2}]',
+  'a retried comment stays one history row, with its attempts');
+create temp table github_retried_history as select pg_temp.github_comment_history(240)->0 as entry;
+update internal.github_connector_comment_retries set status = 'failed', result = null, last_sqlstate = '55P03',
+  attempt_count = 8 where delivery_id = pg_temp.op651_id(240);
+select ok(jsonb_array_length(pg_temp.github_comment_history(240)) = 1
+  and pg_temp.github_comment_history(240) @> '[{"status":"settled","reason":"appended","canRetry":false}]',
+  'a comment processed by a redelivery after its retries failed is not shown as failed');
+delete from internal.github_connector_comment_retries where delivery_id = pg_temp.op651_id(240);
+select is(pg_temp.github_comment_history(240)#>>'{0,recordedAt}', (select entry->>'recordedAt' from github_retried_history),
+  'a retried comment keeps its place in the history after its retry row is pruned');
+update internal.github_connector_comment_deliveries set recorded_at = null, source_kind = null, source_number = null
+where delivery_id = pg_temp.op651_id(240);
+select is(pg_temp.github_comment_history(240), '[]'::jsonb,
+  'an old receipt without a time is left out of the history');
 select ok(pg_temp.defer_github_comment(241, 9201), 'another current-scoped delivery can enter the bounded retry lane');
 update internal.github_connector_comment_retries set deadline_at = clock_timestamp() - interval '1 second',
   next_attempt_at = clock_timestamp() where delivery_id = pg_temp.op651_id(241);
