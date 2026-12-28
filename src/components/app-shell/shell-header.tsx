@@ -584,8 +584,8 @@ export function ShellHeader({
   const openNewSession = useCallback(() => {
     if (createDisabledReason) return;
     startInteraction("open_create_dialog", interactionRouteTemplateForPath(pathname));
-    clearRecoverableLaunch();
     setUserCreateOwner({ key: composerKey, location: locationKey });
+    clearRecoverableLaunch();
   }, [clearRecoverableLaunch, composerKey, createDisabledReason, locationKey, pathname]);
 
   const navigateToHref = useCallback(
