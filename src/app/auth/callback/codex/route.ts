@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
 import { codexCredentialTag } from "@/lib/agent-credentials/remove-personal";
 import {
@@ -9,6 +10,7 @@ import {
   deleteCodexDeviceAuthFlow,
   getCodexDeviceAuthFlowSnapshot,
 } from "@/lib/codex/device-auth";
+import { logServerFailure } from "@/lib/http/server-failure";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -16,6 +18,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 export const runtime = "nodejs";
+
+/** Postgres refuses to compare any other text with a flow id, so such an id names no flow. */
+const flowIdSchema = z.string().uuid();
 
 export async function GET(request: NextRequest) {
   const supabase = await createSupabaseServerClient();
@@ -33,10 +38,9 @@ export async function GET(request: NextRequest) {
   const denied = await checkRequestWorkspaceAccess(request);
   if (denied) return denied.response;
 
-  const snapshot = await getCodexDeviceAuthFlowSnapshot({
-    flowId,
-    userId: user.id,
-  });
+  const snapshot = flowIdSchema.safeParse(flowId).success
+    ? await getCodexDeviceAuthFlowSnapshot({ flowId, userId: user.id })
+    : null;
   if (!snapshot) {
     return respondError("state_invalid", 404);
   }
@@ -78,7 +82,8 @@ export async function GET(request: NextRequest) {
     .single();
 
   if (error) {
-    return respondError("persist_failed", 500, error.message);
+    logServerFailure("codex-callback credential save", error);
+    return respondError("persist_failed", 500);
   }
 
   await deleteCodexDeviceAuthFlow({
@@ -110,10 +115,9 @@ export async function DELETE(request: NextRequest) {
   const denied = await checkRequestWorkspaceAccess(request);
   if (denied) return denied.response;
 
-  const canceled = await cancelCodexDeviceAuthFlow({
-    flowId,
-    userId: user.id,
-  });
+  const canceled =
+    flowIdSchema.safeParse(flowId).success &&
+    (await cancelCodexDeviceAuthFlow({ flowId, userId: user.id }));
   return NextResponse.json({ canceled });
 }
 
@@ -138,6 +142,6 @@ async function checkRequestWorkspaceAccess(
   return null;
 }
 
-function respondError(flash: string, status: number, detail?: string) {
-  return NextResponse.json({ error: detail ?? flash, status: flash }, { status });
+function respondError(flash: string, status: number) {
+  return NextResponse.json({ error: flash, status: flash }, { status });
 }
