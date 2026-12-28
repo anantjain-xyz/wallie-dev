@@ -2149,7 +2149,7 @@ describe("review readiness details", () => {
         return read(table);
       };
       const details = await loadSessionPrReadinessDetails(admin as never, "sess-1");
-      return { reasons: details?.reviewHold?.repairReasons, from };
+      return { details, reasons: details?.reviewHold?.repairReasons, from };
     };
 
     it.each([
@@ -2164,6 +2164,16 @@ describe("review readiness details", () => {
       const { reasons, from } = await load("not_waiting", failingTable());
       expect(reasons).toBeUndefined();
       expect(from).not.toHaveBeenCalledWith("session_review_repairs");
+    });
+
+    it("does not hide the other evidence when it cannot be read", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { details, reasons } = await load("repair_started", failingTable());
+      expect(reasons).toBeUndefined();
+      expect(details).toMatchObject({ reviewHold: { outcome: "repair_started" } });
+      expect(details?.checks).not.toHaveLength(0);
+      expect(logged).toHaveBeenCalledOnce();
+      logged.mockRestore();
     });
 
     it("is absent when the repair record is missing", async () => {

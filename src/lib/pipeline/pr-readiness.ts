@@ -1263,7 +1263,8 @@ function summarizeChecks(
 /**
  * What the automatic repair that ended a hold was started for, from its own
  * record. The hold's blockers cannot say: they also list problems no repair
- * handles and ones the pipeline did not opt into repairing.
+ * handles and ones the pipeline did not opt into repairing. Null leaves the page
+ * its generic repair note, so a failed read must not hide the other evidence.
  */
 async function loadRepairReasons(
   admin: AdminClient,
@@ -1278,7 +1279,12 @@ async function loadRepairReasons(
     .neq("outcome", "skipped")
     .order("created_at", { ascending: false })
     .limit(1);
-  if (error) throw new Error("Automatic repair history is unavailable.");
+  if (error) {
+    console.error("[pr-readiness] could not read what an automatic repair is for", {
+      error: error.message,
+      sessionId,
+    });
+  }
   const repair = data?.[0];
   if (!repair) return null;
   // One repair can carry both: `ci_failure` with the reviewer threads it received.
