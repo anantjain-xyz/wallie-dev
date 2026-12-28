@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
+
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 const timestamp = z.string().datetime({ offset: true });
 const canonicalMergeSchema = z
@@ -133,46 +135,14 @@ export async function readCanonicalGitHubJson(
   response: Response,
   signal: AbortSignal,
 ): Promise<unknown> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (declaredLength > MAX_RESPONSE_BYTES) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new CanonicalPrApiError("pr_invalid_response");
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new CanonicalPrApiError("pr_invalid_response");
-  const cancel = () => {
-    void reader.cancel().catch(() => undefined);
-  };
-  signal.addEventListener("abort", cancel, { once: true });
-  const chunks: Uint8Array[] = [];
-  let length = 0;
   try {
-    for (;;) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      signal.throwIfAborted();
-      if (next.done) break;
-      length += next.value.byteLength;
-      if (length > MAX_RESPONSE_BYTES) {
-        cancel();
-        throw new CanonicalPrApiError("pr_invalid_response");
-      }
-      chunks.push(next.value);
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+    const bytes = await readBoundedResponseBytes(response, MAX_RESPONSE_BYTES, signal);
+    if (bytes)
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
   } catch (error) {
-    if (signal.aborted || error instanceof CanonicalPrApiError) throw error;
-    throw new CanonicalPrApiError("pr_invalid_response");
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
+    if (signal.aborted) throw error;
   }
+  throw new CanonicalPrApiError("pr_invalid_response");
 }
 
 /** Only recognized validation failures prove this POST did not create a PR. */

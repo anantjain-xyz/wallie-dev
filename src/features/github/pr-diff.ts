@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import type { PrDiff, PrDiffFile } from "@/features/sessions/detail/review-evidence-contracts";
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 
 const MAX_FILES = 100;
 const MAX_PATCH_LINES = 400;
@@ -61,43 +62,10 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
-async function readJson(response: Response, signal: AbortSignal) {
-  if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new PrDiffApiError("github_invalid_response");
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new PrDiffApiError("github_invalid_response");
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  const cancel = () => void reader.cancel().catch(() => undefined);
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      signal.throwIfAborted();
-      if (next.done) break;
-      length += next.value.byteLength;
-      if (length > MAX_RESPONSE_BYTES) {
-        cancel();
-        throw new PrDiffApiError("github_invalid_response");
-      }
-      chunks.push(next.value);
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes),
-    ) as unknown;
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
+async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  const bytes = await readBoundedResponseBytes(response, MAX_RESPONSE_BYTES, signal);
+  if (!bytes) throw new PrDiffApiError("github_invalid_response");
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
 }
 
 function hasNextPage(link: string | null) {
