@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 
 const LazyWorkspaceShortcutsRuntime = dynamic(
@@ -60,7 +61,7 @@ function writeStoredEnabled(enabled: boolean) {
 
 export type ShellShortcutDestination = {
   href?: string;
-  id: string;
+  id: WorkspaceDestination;
   label: string;
 };
 

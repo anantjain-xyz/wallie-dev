@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { KeyboardShortcutsDialog } from "@/components/app-shell/keyboard-shortcuts-dialog";
+import { DESTINATION_SHORTCUTS } from "@/components/app-shell/workspace-location";
 import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import type {
@@ -80,16 +81,6 @@ function ShortcutChordIndicator({
   );
 }
 
-const DESTINATION_SHORTCUTS: Record<string, readonly string[]> = {
-  bots: ["G", "W"],
-  factory: ["G", "F"],
-  inbox: ["G", "I"],
-  insights: ["G", "A"],
-  sessions: ["G", "S"],
-  settings: ["G", ","],
-  workspace: ["G", "O"],
-};
-
 function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] {
   const destinationShortcut = (
     id: string,
@@ -119,10 +110,13 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
     },
   ];
   for (const destination of source.destinations) {
-    const keys = DESTINATION_SHORTCUTS[destination.id];
-    if (!keys) continue;
     shortcuts.push(
-      destinationShortcut(`nav-${destination.id}`, destination.label, keys, destination.href),
+      destinationShortcut(
+        `nav-${destination.id}`,
+        destination.label,
+        DESTINATION_SHORTCUTS[destination.id],
+        destination.href,
+      ),
     );
   }
   shortcuts.push(

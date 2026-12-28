@@ -41,6 +41,17 @@ export type WorkspaceDestination =
   | "workspace"
   | "settings";
 
+/** The key chord that opens each destination, shown in the sidebar and bound by the shortcuts. */
+export const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
+  bots: ["G", "W"],
+  inbox: ["G", "I"],
+  sessions: ["G", "S"],
+  insights: ["G", "A"],
+  factory: ["G", "F"],
+  workspace: ["G", "O"],
+  settings: ["G", ","],
+};
+
 type FactoryAccess = "managed" | "active" | "active-managed";
 
 type LocationRule = {
