@@ -487,6 +487,24 @@ describe("canonical onboarding snapshot", () => {
     },
   );
 
+  it("still loads setup when the Linear connector status cannot be read", async () => {
+    const fixture = createFixture({});
+    const answer = mocked.admin.rpc.getMockImplementation()!;
+    mocked.admin.rpc.mockImplementation(function (this: unknown, name: string) {
+      if (name === "read_workspace_linear_connector_status") {
+        return Promise.resolve({ data: null, error: { code: "PGRST202", message: "not found" } });
+      }
+      return answer.call(this, name);
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
+
+    expect(result).toMatchObject({ data: { setupHealth: { linearConnector: null } }, ok: true });
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
   it("uses authenticated member access even when the capped display list omits that member", async () => {
     const fixture = createFixture({
       memberRole: "member",

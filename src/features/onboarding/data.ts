@@ -582,7 +582,6 @@ function createOnboardingSnapshot(
       pipelineResult.error,
       stageResult.error,
       secretResult.error,
-      linearConnectorResult.error,
       routingResult.error,
       agentConfigResult.error,
       codexResult.error,
@@ -594,6 +593,14 @@ function createOnboardingSnapshot(
       memberResult.error,
     ]) {
       if (error) throw error;
+    }
+    // It only decides whether to ask for a reconnect, so setup still loads without it,
+    // for example before the API has seen a function that this deployment added.
+    if (linearConnectorResult.error) {
+      console.error("[onboarding] could not read the Linear connector status", {
+        error: linearConnectorResult.error.message,
+        workspaceId,
+      });
     }
 
     return {
