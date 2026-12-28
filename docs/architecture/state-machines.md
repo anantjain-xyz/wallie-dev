@@ -2180,7 +2180,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 | creation armed              | reset               | head pinned, claim released | Only the claim that armed it                                                                                                                                                                                          |
 | creation armed              | record pull request | published                   | Claim; verified number, base and head                                                                                                                                                                                 |
 
-Once published, `pull_state` (`draft`, `open`, `closed`, `merged`) follows GitHub through the same event RPCs and guards as the [session pull request link](#session-pull-request-link-and-github-events). While `pull_updated_at` is null, reading the publication applies one current GitHub read (`readFactoryImprovementPublication`).
+Once published, `pull_state` (`draft`, `open`, `closed`, `merged`) follows GitHub through the same event RPCs and guards as the [session pull request link](#session-pull-request-link-and-github-events). While `pull_updated_at` is null or an observation is pending, reading the publication applies one current GitHub read (`readFactoryImprovementPublication`).
 
 **Invariants**: base, head, pull request number and URL are recorded once, and `merged` is final (trigger). An armed creation whose response is unknown stays armed; later claims look for the pull request instead of creating another.
 **Retry, race and double-submit behaviour**: the review branch is create-only at the pinned commit, so a repeated ref creation is confirmed by reading it.

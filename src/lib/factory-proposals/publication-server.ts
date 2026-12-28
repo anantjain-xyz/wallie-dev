@@ -153,7 +153,8 @@ async function readStoredPublication(scope: PublicationScope) {
 /**
  * GitHub webhooks keep the recorded pull request state current. A record that no
  * webhook has reached can predate that, or miss a change made while it was being
- * saved, so its first read asks GitHub and saves the answer. When GitHub cannot
+ * saved, so its first read asks GitHub and saves the answer. So does a read of one
+ * whose reports from the same second are not settled yet. When GitHub cannot
  * answer, the recorded state stands and the next read tries again.
  */
 export async function readFactoryImprovementPublication(

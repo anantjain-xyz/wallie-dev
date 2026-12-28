@@ -302,6 +302,8 @@ select is(pg_temp.publication_pull_state(), 'closed', 'a reopen in the same seco
 insert into publication_observations values ('first', pg_temp.observe_publication('open', 5));
 insert into publication_observations values ('latest', pg_temp.observe_publication('closed', 5));
 select is((select count(token) from publication_observations), 2::bigint, 'each conflicting report reserves a read of GitHub');
+select is(pg_temp.read_publication()#>'{pullRequest,updatedAt}', 'null'::jsonb,
+  'a state that still waits for its read of GitHub shows no settled time, so the next reader asks again');
 select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'first'), 'closed', 5),
   'an overtaken read cannot settle the state');
 select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'open', 4),
@@ -309,6 +311,7 @@ select ok(not pg_temp.finish_publication_observation((select token from publicat
 select ok(pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'open', 5, true),
   'the latest read settles reports from the same second');
 select is(pg_temp.publication_pull_state(), 'draft', 'the settled state is the one GitHub returned');
+select isnt(pg_temp.read_publication()#>'{pullRequest,updatedAt}', 'null'::jsonb, 'a settled state shows its time again');
 select ok(not pg_temp.finish_publication_observation((select token from publication_observations where name = 'latest'), 'closed', 6),
   'a used read cannot write again');
 select is(pg_temp.observe_publication('open', 5, true), null::uuid, 'an agreeing report needs no read');

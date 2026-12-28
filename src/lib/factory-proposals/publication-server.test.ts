@@ -456,6 +456,8 @@ function recordedFixture(
   delivered?: Omit<RecordedPull, "number" | "url">,
 ) {
   let stored: RecordedPull = { number: pullRequest.number, url: pullRequest.url, ...recorded };
+  // While a reserved read is pending, the projection leaves out the time.
+  let pending = false;
   const events: z.infer<typeof event>[] = [];
   const get = vi.fn<ReturnType<typeof createCanonicalPrApi>["get"]>();
   vi.mocked(createCanonicalPrApi).mockReturnValue({
@@ -471,7 +473,11 @@ function recordedFixture(
       fetch: async (input, init) => {
         const request = new Request(input, init);
         if (new URL(request.url).pathname.endsWith("/get_factory_improvement_publication"))
-          return Response.json({ ...publication, creationArmed: true, pullRequest: stored });
+          return Response.json({
+            ...publication,
+            creationArmed: true,
+            pullRequest: pending ? { ...stored, updatedAt: null } : stored,
+          });
         const body: unknown = await request.json();
         const applied = event.parse(body);
         const { source_pull_request_state, source_is_draft, source_updated_at } = applied;
@@ -488,14 +494,12 @@ function recordedFixture(
             stored = { ...stored, ...(delivered ?? reported) };
             return Response.json(true);
           case "/rest/v1/rpc/begin_github_pull_request_observation":
-            return Response.json(
-              stored.updatedAt === reported.updatedAt && stored.state !== reported.state
-                ? observationToken
-                : null,
-            );
+            pending ||= stored.updatedAt === reported.updatedAt && stored.state !== reported.state;
+            return Response.json(pending ? observationToken : null);
           case "/rest/v1/rpc/finish_github_pull_request_observation":
             expect(body).toMatchObject({ observation_token: observationToken });
             stored = { ...stored, ...reported };
+            pending = false;
             return Response.json(true);
           default:
             throw new Error(`Unexpected request: ${request.url}`);
@@ -553,6 +557,25 @@ it("asks GitHub again when a webhook from the same second lands first", async ()
 
   expect((await scenario.read())?.pullRequest).toMatchObject({ state: "closed", updatedAt });
   expect(scenario.get).toHaveBeenCalledTimes(2);
+});
+
+it("settles reports from the same second on the next read when GitHub fails in between", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const updatedAt = "2026-11-23T07:00:00Z";
+  const scenario = recordedFixture(
+    { state: "open", updatedAt: null },
+    { state: "open", updatedAt },
+  );
+  const closed = { ...pullRequest, draft: false, state: "closed" as const, updatedAt };
+  scenario.get
+    .mockResolvedValueOnce(closed)
+    .mockRejectedValueOnce(new CanonicalPrApiError("pr_api_failed", { status: 503 }))
+    .mockResolvedValue(closed);
+
+  expect((await scenario.read())?.pullRequest?.state).toBe("open");
+  expect((await scenario.read())?.pullRequest).toMatchObject({ state: "closed", updatedAt });
+  expect((await scenario.read())?.pullRequest?.state).toBe("closed");
+  expect(scenario.get).toHaveBeenCalledTimes(4);
 });
 
 it("reads GitHub only for a recorded pull request that can still change unreported", async () => {

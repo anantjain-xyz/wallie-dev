@@ -13,6 +13,8 @@
 --
 -- `pull_updated_at` stays null until the first report. Wallie reads GitHub once
 -- for such a record, which also corrects publications saved before this change.
+-- The projection also leaves the time out while a read is still to settle equal
+-- times, so a read that failed is tried again.
 --
 -- All five functions keep their signatures, results, checks and grants.
 
@@ -79,7 +81,8 @@ AS $function$
     'creationArmed', publication.creation_armed,
     'pullRequest', case when publication.pull_number is not null then jsonb_build_object(
       'number', publication.pull_number, 'url', publication.pull_url, 'state', publication.pull_state,
-      'updatedAt', publication.pull_updated_at) end,
+      -- Null while two reports from one second wait for a read of GitHub.
+      'updatedAt', case when publication.pull_observation_token is null then publication.pull_updated_at end) end,
     'current', coalesce(internal.factory_improvement_publication_scope_current(publication), false));
 $function$;
 
