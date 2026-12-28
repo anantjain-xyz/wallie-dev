@@ -33,8 +33,6 @@ const data: PipelineDashboardData = {
       title,
       number: position * 10 + index + 1,
       id: `session-${position}-${index}`,
-      workspaceId: workspace.id,
-      createdAt: now,
       updatedAt: now,
       currentStageId: `stage-${position}`,
       pipelineId: "proof-pipeline",

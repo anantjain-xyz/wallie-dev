@@ -37,7 +37,6 @@ export function newCard(
   overrides: Partial<PipelineDashboardCard> = {},
 ): PipelineDashboardCard {
   return {
-    createdAt: new Date(START).toISOString(),
     currentStageId: stage.id,
     id: `session-${number}`,
     latestRunId: null,
@@ -51,7 +50,6 @@ export function newCard(
     rejectionCount: 0,
     title: `Title ${number}`,
     updatedAt: new Date(START + number * 1_000).toISOString(),
-    workspaceId: WORKSPACE.id,
     ...overrides,
   };
 }
@@ -88,7 +86,7 @@ export const boardData = (
 
 export const sessionRow = (card: PipelineDashboardCard, archived = false) => ({
   archived_at: archived ? new Date(START).toISOString() : null,
-  created_at: card.createdAt,
+  created_at: new Date(START).toISOString(),
   current_stage_id: card.currentStageId,
   factory_id: FACTORY_ID,
   id: card.id,
@@ -100,7 +98,7 @@ export const sessionRow = (card: PipelineDashboardCard, archived = false) => ({
   rejection_count: card.rejectionCount,
   title: card.title,
   updated_at: card.updatedAt,
-  workspace_id: card.workspaceId,
+  workspace_id: WORKSPACE.id,
 });
 
 /** The database behind a board: it pages lanes and reports each change as a realtime event. */
