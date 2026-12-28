@@ -144,7 +144,7 @@ async function main() {
 
   const heartbeatTimer = setInterval(() => {
     heartbeatTasks.run("heartbeat", () =>
-      sendHeartbeat(admin, config.workerId, scheduler.getActiveJobIds()),
+      sendHeartbeat(admin, config.workerId, scheduler.getActiveAttempts()),
     );
   }, config.heartbeatIntervalMs);
 

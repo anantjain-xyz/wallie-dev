@@ -63,9 +63,9 @@ describe("createScheduler", () => {
     expect(mocked.claimNextJob).toHaveBeenCalledTimes(3);
     expect(scheduler.getActiveJobIds()).toEqual(["job-1", "job-2", "job-3"]);
     expect(mocked.sendHeartbeat).toHaveBeenLastCalledWith(admin, "worker-test", [
-      "job-1",
-      "job-2",
-      "job-3",
+      { jobId: "job-1", attemptCount: 1 },
+      { jobId: "job-2", attemptCount: 1 },
+      { jobId: "job-3", attemptCount: 1 },
     ]);
   });
 

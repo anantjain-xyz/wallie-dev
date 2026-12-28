@@ -137,7 +137,9 @@ describe("native Workflow ownership", () => {
         workerRuntime: "workerd",
       });
       expect(vi.mocked(runClaimedJob).mock.calls[0]![2]!.timeoutMs).toBeLessThanOrEqual(60_000);
-      expect(sendHeartbeat).toHaveBeenCalledExactlyOnceWith(f.admin, `cloudflare-${f.id}`, ["job"]);
+      expect(sendHeartbeat).toHaveBeenCalledExactlyOnceWith(f.admin, `cloudflare-${f.id}`, [
+        { jobId: "job", attemptCount: 2 },
+      ]);
       expect(deregisterWorker).toHaveBeenCalledExactlyOnceWith(f.admin, `cloudflare-${f.id}`);
       f.run.status = "success";
       await instance.restart();

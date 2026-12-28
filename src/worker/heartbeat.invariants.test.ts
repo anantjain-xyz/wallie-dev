@@ -334,5 +334,30 @@ describe("heartbeat job ownership invariants", () => {
         { numRuns: 40 },
       );
     });
+
+    it("a worker still unwinding an old attempt does not hold off recovery of the attempt that replaced it", async () => {
+      ready.push("retaken");
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_INTERVAL);
+      await settle();
+      expect([...running.keys()]).toEqual(["retaken"]);
+
+      // Another worker claimed attempt 2 and crashed an hour ago.
+      const replacement = claimed("retaken", HOUR, Date.now());
+      db.tables.agent_jobs = [{ ...replacement.job, attempt_count: 2 }];
+      db.tables.agent_runs = [{ ...replacement.run, attempt_count: 2 }];
+      db.retired.length = 0;
+      await sweepStalledRuns(db as never, STALL_TIMEOUT);
+      expect(db.retired).toEqual(["retaken"]);
+
+      // The attempt this worker still holds stays protected.
+      db.tables.agent_jobs = [replacement.job];
+      db.tables.agent_runs = [replacement.run];
+      db.retired.length = 0;
+      await sweepStalledRuns(db as never, STALL_TIMEOUT);
+      expect(db.retired).toEqual([]);
+
+      running.get("retaken")?.();
+      await settle();
+    });
   });
 });

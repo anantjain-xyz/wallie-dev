@@ -135,6 +135,9 @@ The model's variables map to tables as follows:
 | `RetryLimitExceeded`           | `attempt_count`, less release deferrals and workflow resumes, above `max_retries + 1`                |
 | `RepairBudgetExceeded`         | `sessions.execution_repair_attempts` above the pinned `maxRepairAttempts`                            |
 
+A heartbeat counts for `UnsweptStalledJob` only when it names the claimed
+attempt, or comes from an older worker that lists job ids without attempts.
+
 `ApprovedIsTerminal` is not checked: Linear Rework re-runs an approved,
 unarchived session.
 

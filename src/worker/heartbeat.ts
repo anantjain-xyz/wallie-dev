@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
+import { heartbeatOwnership, type ActiveAttempt } from "@/lib/worker/heartbeat-attempts";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -14,8 +15,7 @@ export async function registerWorker(admin: AdminClient, workerId: string): Prom
       worker_id: workerId,
       started_at: new Date().toISOString(),
       last_heartbeat_at: new Date().toISOString(),
-      active_job_ids: [],
-      metadata: {},
+      ...heartbeatOwnership([]),
     },
     { onConflict: "worker_id" },
   );
@@ -24,20 +24,21 @@ export async function registerWorker(admin: AdminClient, workerId: string): Prom
 }
 
 /**
- * Update the worker's heartbeat timestamp and report the jobs it is currently
- * processing. The worker runs multiple jobs concurrently, so this is the full
- * in-flight set — the stall detector uses it to skip runs a live worker holds.
+ * Update the worker's heartbeat timestamp and report the attempts it is
+ * currently processing. The worker runs multiple jobs concurrently, so this is
+ * the full in-flight set — the stall detector uses it to skip attempts a live
+ * worker holds.
  */
 export async function sendHeartbeat(
   admin: AdminClient,
   workerId: string,
-  activeJobIds: string[],
+  activeAttempts: readonly ActiveAttempt[],
 ): Promise<void> {
   const { error } = await admin
     .from("worker_heartbeats")
     .update({
       last_heartbeat_at: new Date().toISOString(),
-      active_job_ids: activeJobIds,
+      ...heartbeatOwnership(activeAttempts),
     })
     .eq("worker_id", workerId);
 

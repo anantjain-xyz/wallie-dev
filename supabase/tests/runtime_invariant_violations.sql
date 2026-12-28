@@ -73,7 +73,7 @@ $$;
 -- Fixture writes run in one block so they print nothing into the TAP stream.
 do $fixtures$
 begin
-  perform pg_temp.riv_session(n) from generate_series(1, 24) n;
+  perform pg_temp.riv_session(n) from generate_series(1, 26) n;
 
   -- OneActiveJob: the unique index is the enforcement; the check is the backstop.
   drop index public.agent_jobs_active_session_idx;
@@ -137,15 +137,18 @@ begin
   set local session_replication_role = origin;
 
   -- UnsweptStalledJob: idle for a day with no heartbeat (14), with a fresh
-  -- heartbeat (15), and with a publication still before its deadline (16).
+  -- heartbeat (15), and with a publication still before its deadline (16). A
+  -- fresh heartbeat for attempt 1 while attempt 2 is idle (25), and for both (26).
   perform pg_temp.riv_run(1411, pg_temp.riv_job(1401, pg_temp.riv_id(14), 'running', 1), 'running', 1);
   perform pg_temp.riv_run(1511, pg_temp.riv_job(1501, pg_temp.riv_id(15), 'running', 1), 'running', 1);
   perform pg_temp.riv_run(1611, pg_temp.riv_job(1601, pg_temp.riv_id(16), 'running', 1), 'running', 1);
+  perform pg_temp.riv_run(2511, pg_temp.riv_job(2501, pg_temp.riv_id(25), 'running', 2), 'running', 2);
+  perform pg_temp.riv_run(2611, pg_temp.riv_job(2601, pg_temp.riv_id(26), 'running', 2), 'running', 2);
   set local session_replication_role = replica;
   update public.agent_jobs set started_at = now() - interval '1 day'
-  where id in (pg_temp.riv_id(1401), pg_temp.riv_id(1501), pg_temp.riv_id(1601));
+  where id in (pg_temp.riv_id(1401), pg_temp.riv_id(1501), pg_temp.riv_id(1601), pg_temp.riv_id(2501), pg_temp.riv_id(2601));
   update public.agent_runs set created_at = now() - interval '1 day', last_activity_at = now() - interval '1 day'
-  where id in (pg_temp.riv_id(1411), pg_temp.riv_id(1511), pg_temp.riv_id(1611));
+  where id in (pg_temp.riv_id(1411), pg_temp.riv_id(1511), pg_temp.riv_id(1611), pg_temp.riv_id(2511), pg_temp.riv_id(2611));
   insert into public.session_checkpoint_publications(run_id, workspace_id, session_id, job_id, attempt_count,
     expected_artifact_version, artifact_md, deadline_at)
   values (pg_temp.riv_id(1611), 'b1b2c3d4-0001-4000-8000-000000000001', pg_temp.riv_id(16), pg_temp.riv_id(1601), 1,
@@ -153,6 +156,13 @@ begin
   set local session_replication_role = origin;
   insert into public.worker_heartbeats(worker_id, last_heartbeat_at, active_job_ids)
   values ('runtime-invariant-fixture', now(), array[pg_temp.riv_id(1501)]);
+  insert into public.worker_heartbeats(worker_id, last_heartbeat_at, active_job_ids, metadata)
+  values
+    ('runtime-invariant-old-attempt', now(), array[pg_temp.riv_id(2501)],
+      jsonb_build_object('activeAttempts', jsonb_build_array(pg_temp.riv_id(2501) || ':1'))),
+    ('runtime-invariant-both-attempts', now(), array[pg_temp.riv_id(2601)],
+      jsonb_build_object('activeAttempts',
+        jsonb_build_array(pg_temp.riv_id(2601) || ':1', pg_temp.riv_id(2601) || ':2')));
 
   -- OverdueCheckpointPublication: still pending an hour after its deadline.
   perform pg_temp.riv_run(1711, pg_temp.riv_job(1701, pg_temp.riv_id(17), 'running', 1), 'running', 1);
@@ -226,6 +236,8 @@ select ok(pg_temp.riv_fired('StaleQueuedJob', pg_temp.riv_id(1201)), 'StaleQueue
 select ok(not pg_temp.riv_fired('StaleQueuedJob', pg_temp.riv_id(1301)), 'StaleQueuedJob ignores a fresh job');
 select ok(pg_temp.riv_fired('UnsweptStalledJob', pg_temp.riv_id(1401)), 'UnsweptStalledJob reports an abandoned claim');
 select ok(not pg_temp.riv_fired('UnsweptStalledJob', pg_temp.riv_id(1501)), 'a fresh heartbeat protects a claim');
+select ok(pg_temp.riv_fired('UnsweptStalledJob', pg_temp.riv_id(2501)), 'a heartbeat for an older attempt does not protect the current claim');
+select ok(not pg_temp.riv_fired('UnsweptStalledJob', pg_temp.riv_id(2601)), 'a heartbeat that names the current attempt protects it');
 select ok(not pg_temp.riv_fired('UnsweptStalledJob', pg_temp.riv_id(1601)), 'a publication before its deadline protects a claim');
 select ok(not pg_temp.riv_fired('UnsweptStalledJob', pg_temp.riv_id(801)), 'an active claim is not stalled');
 select ok(pg_temp.riv_fired('OverdueCheckpointPublication', pg_temp.riv_id(1711)), 'OverdueCheckpointPublication reports a missed deadline');

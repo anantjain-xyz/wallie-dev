@@ -86,6 +86,7 @@ function buildAdmin(
     runs?: Run[];
     jobs?: Job[];
     heartbeatJobIds?: string[];
+    heartbeats?: Array<Record<string, unknown>>;
     failRead?: string;
     failCleanupRead?: boolean;
     beforeRead?: (table: string) => Promise<void>;
@@ -100,9 +101,11 @@ function buildAdmin(
     agent_runs: input.runs ?? [run()],
     session_checkpoint_publications: input.publications ?? [],
     agent_jobs: input.jobs ?? [job()],
-    worker_heartbeats: input.heartbeatJobIds?.length
-      ? [{ active_job_ids: input.heartbeatJobIds, last_heartbeat_at: freshTime() }]
-      : [],
+    worker_heartbeats:
+      input.heartbeats ??
+      (input.heartbeatJobIds?.length
+        ? [{ active_job_ids: input.heartbeatJobIds, last_heartbeat_at: freshTime() }]
+        : []),
   };
   const inserts: Array<Record<string, unknown>> = [];
   const reads: Array<{ table: string; filters: Record<string, unknown> }> = [];
@@ -635,6 +638,22 @@ describe("sweepStalledRuns ownership recovery", () => {
     });
     await sweepStalledRuns(admin as never, TIMEOUT);
     expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["names only an older attempt", { activeAttempts: ["job-1:1"] }, true],
+    ["names the current attempt", { activeAttempts: ["job-1:2"] }, false],
+    ["names both attempts", { activeAttempts: ["job-1:1", "job-1:2"] }, false],
+    ["comes from a worker that reports no attempts", {}, false],
+  ])("a fresh heartbeat that %s decides recovery", async (_case, metadata, recovered) => {
+    const { admin } = buildAdmin({
+      jobs: [job({ attempt_count: 2 })],
+      runs: [run({ attempt_count: 2 })],
+      heartbeats: [{ active_job_ids: ["job-1"], last_heartbeat_at: freshTime(), metadata }],
+    });
+    const result = await sweepStalledRuns(admin as never, TIMEOUT);
+    expect(result.retriedJobIds).toEqual(recovered ? ["job-1"] : []);
+    expect(result.counts.heartbeatProtected).toBe(recovered ? 0 : 1);
   });
 
   it("recovers an aged pre-start placeholder without inventing run ownership", async () => {

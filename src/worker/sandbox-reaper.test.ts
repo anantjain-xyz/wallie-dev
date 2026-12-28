@@ -39,7 +39,11 @@ function buildAdminMock(
   opts: {
     failJobs?: boolean;
     jobs?: Array<{ id: string; attempt_count: number; status: string }>;
-    heartbeats?: Array<{ active_job_ids: string[]; last_heartbeat_at: string }>;
+    heartbeats?: Array<{
+      active_job_ids: string[];
+      last_heartbeat_at: string;
+      metadata?: { activeAttempts: string[] };
+    }>;
     failHeartbeats?: boolean;
     fail?: boolean;
   } = {},
@@ -325,6 +329,25 @@ describe("reapOrphanSandboxes", () => {
       expect(mocked.stopSandboxById).toHaveBeenCalledOnce();
     },
   );
+
+  it("does not let a worker still unwinding an older attempt hold a completed attempt's sandbox", async () => {
+    mocked.listRunningSandboxes.mockResolvedValue([
+      { id: "published", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+    ]);
+    const heartbeat = {
+      active_job_ids: ["job-1"],
+      last_heartbeat_at: new Date().toISOString(),
+      metadata: { activeAttempts: ["job-1:1", "job-1:2"] },
+    };
+    const { admin } = buildAdminMock(
+      [{ sandbox_id: "published", agent_job_id: "job-1", attempt_count: 2, status: "success" }],
+      { jobs: [{ id: "job-1", attempt_count: 2, status: "success" }], heartbeats: [heartbeat] },
+    );
+
+    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
+    heartbeat.metadata.activeAttempts = ["job-1:1"];
+    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual(["published"]);
+  });
 
   it("fails closed when a completed job's worker heartbeat cannot be read", async () => {
     mocked.listRunningSandboxes.mockResolvedValueOnce([

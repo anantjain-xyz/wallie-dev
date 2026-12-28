@@ -5,6 +5,7 @@ import type {
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { ActiveAttempt } from "@/lib/worker/heartbeat-attempts";
 import { redactedLogError } from "@/lib/worker/log-error";
 
 import type { WorkerConfig } from "./config";
@@ -28,6 +29,8 @@ export interface Scheduler {
   run(): Promise<void>;
   /** The jobs this worker is currently processing. */
   getActiveJobIds(): string[];
+  /** The exact attempts behind those jobs, including one still unwinding. */
+  getActiveAttempts(): ActiveAttempt[];
   /** After run() settles, wait for claimed jobs and their heartbeat writes. */
   waitForIdle(): Promise<void>;
 }
@@ -37,14 +40,14 @@ export interface Scheduler {
  * up to `config.maxConcurrentJobs` jobs at once, repeatedly filling its free
  * capacity from the concurrency-aware claim RPC (which still enforces the
  * per-workspace limit). The heartbeat reports the full in-flight set so the
- * stall detector never sweeps a job a live worker is holding.
+ * stall detector never sweeps an attempt a live worker is holding.
  */
 export function createScheduler(
   admin: AdminClient,
   config: WorkerConfig,
   options: SchedulerOptions,
 ): Scheduler {
-  const inFlight = new Map<string, { jobId: string; promise: Promise<void> }>();
+  const inFlight = new Map<string, ActiveAttempt & { promise: Promise<void> }>();
   const heartbeats = new Set<Promise<void>>();
   const delay = options.delay ?? defaultDelay;
 
@@ -52,8 +55,12 @@ export function createScheduler(
     return [...new Set([...inFlight.values()].map((attempt) => attempt.jobId))];
   }
 
+  function getActiveAttempts(): ActiveAttempt[] {
+    return [...inFlight.values()].map(({ jobId, attemptCount }) => ({ jobId, attemptCount }));
+  }
+
   function emitHeartbeat(): Promise<void> {
-    const heartbeat = sendHeartbeat(admin, config.workerId, getActiveJobIds()).finally(() => {
+    const heartbeat = sendHeartbeat(admin, config.workerId, getActiveAttempts()).finally(() => {
       heartbeats.delete(heartbeat);
     });
     heartbeats.add(heartbeat);
@@ -83,7 +90,7 @@ export function createScheduler(
         // Stop advertising the freed job before the next interval tick.
         void emitHeartbeat();
       });
-    inFlight.set(attemptKey, { jobId: job.id, promise });
+    inFlight.set(attemptKey, { jobId: job.id, attemptCount: job.attempt_count, promise });
   }
 
   async function run(): Promise<void> {
@@ -137,7 +144,7 @@ export function createScheduler(
     await Promise.allSettled([...heartbeats]);
   }
 
-  return { getActiveJobIds, run, waitForIdle };
+  return { getActiveAttempts, getActiveJobIds, run, waitForIdle };
 }
 
 function defaultDelay(ms: number): Promise<void> {
