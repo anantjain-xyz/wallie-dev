@@ -8,7 +8,7 @@ import {
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
-import { blockingReviewTargetSchema } from "./blocking-review-target";
+import { blockingReviewTargetSchema } from "@/lib/pipeline/review-delivery-contracts";
 import { createReviewReadReuse } from "./review-read-reuse";
 
 const approvalDeliverySchema = z.object({

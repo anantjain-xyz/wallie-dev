@@ -1,4 +1,4 @@
-import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
+import { reviewEvidenceDeliverySchema } from "@/lib/pipeline/review-delivery-contracts";
 
 /** A parsed code-delivery payload with nothing observed yet; override what a test varies. */
 export function reviewDelivery(overrides: Record<string, unknown> = {}) {
