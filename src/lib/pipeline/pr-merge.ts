@@ -329,7 +329,8 @@ async function recordMerge(admin: AdminClient, claim: SessionPrMergeClaim, deps:
       p_pr_number: claim.prNumber,
     })
     .abortSignal(signal);
-  if (error || !observationId) return;
+  if (error) throw new Error("Pull request merge observation could not begin.", { cause: error });
+  if (!observationId) return;
   const { token, repositoryFullName } = await deps.resolveRepository(admin, claim, signal);
   const api = deps.createApi({ ...claim, repositoryFullName }, token, signal);
   const pr = await api.get(claim.prNumber);
