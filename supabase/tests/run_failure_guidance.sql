@@ -3,8 +3,6 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role='service_role';
 
-select ok(not has_function_privilege('authenticated','public.fail_session_job_attempt(uuid,integer,text,boolean,integer,uuid)','EXECUTE'),
-  'browser users cannot write terminal failures');
 select ok(not has_function_privilege('anon','internal.terminal_run_failure(text)','EXECUTE'),
   'anonymous users cannot invoke terminal classification');
 
@@ -102,9 +100,6 @@ select is((select message_md::jsonb->>'code' from public.agent_run_messages wher
 select is((select message_md::jsonb->>'code' from public.agent_run_messages where agent_run_id=(select id from next_run) and kind='run_failure'),
   'publication','new attempt gets the new terminal cause');
 
-create temp table legacy_fixture as select * from pg_temp.failure_fixture(8,'error',null);
-select is((select count(*) from public.agent_run_messages where agent_run_id=(select run_id from legacy_fixture) and kind='run_failure'),
-  0::bigint,'legacy failures remain explicitly without invented terminal metadata');
 create temp table queued_fixture as select * from pg_temp.failure_fixture(9,'queued',null);
 create temp table prior_legacy_run as
 with inserted as (

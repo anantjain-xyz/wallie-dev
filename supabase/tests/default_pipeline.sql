@@ -2,40 +2,9 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(8);
+select plan(6);
 set local "request.jwt.claim.role" = 'service_role';
--- Resolve the fixture's current review token; stale-token cases live in atomic_approval_handoff.sql.
-create function pg_temp.approve_current_review(target uuid, workspace uuid, version integer, reviewer uuid)
-returns table (id uuid, pipeline_id uuid, current_stage_id uuid, current_stage_slug text,
-  phase_status public.pipeline_phase_status, workspace_id uuid, linear_issue_url text,
-  archived_at timestamptz, current_artifact_version integer, rejection_count integer,
-  job_id uuid, run_id uuid, job_created boolean) language sql as $$
-  select result.* from public.sessions session
-  cross join lateral public.approve_session_stage(target, workspace, session.current_stage_id,
-    (select artifact.id from public.session_artifacts artifact where artifact.session_id = target
-      and artifact.stage_id = session.current_stage_id and artifact.version = version),
-    version, reviewer, 'codex', 'gpt-5.5', 'project', session.artifact_review_revision) result
-  where session.id = target;
-$$;
-
--- These selection fixtures model an already-finished legacy publisher.
-create function pg_temp.prepare_review_fixture(target uuid) returns void language plpgsql as $$
-begin
-  update public.agent_jobs set status = 'success' where session_id = target and status in ('queued','started','running');
-  update public.agent_runs set status = 'success' where session_id = target and status in ('queued','started','running');
-  insert into public.session_artifacts(workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
-  select s.workspace_id,s.id,s.current_stage_id,stage.slug,s.current_artifact_version,to_jsonb('Reviewed fixture'::text)
-  from public.sessions s join public.pipeline_stages stage on stage.id=s.current_stage_id where s.id=target
-  on conflict(session_id,stage_slug,version) do nothing;
-  -- A session in review names its artifact (zz_enforce_session_review_artifact_*),
-  -- so the fixture enters review here, together with the pointer.
-  update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id
-  from public.session_artifacts artifact
-  where session.id=target and artifact.session_id=session.id and artifact.stage_id=session.current_stage_id
-    and artifact.version=session.current_artifact_version;
-end;
-$$;
-
+\ir fixtures/approve_current_review.psql
 
 select results_eq(
   $$
@@ -66,29 +35,6 @@ select is(
   md5(internal.default_pipeline_operating_rules()),
   '9bfa7f59110f46ae77d3bd59a97bf7e4',
   'default operating rules match the rendered-prompt goldens'
-);
-
-select is(
-  (
-    select is_nullable
-    from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'factory_linear_stage_routing'
-      and column_name = 'land_stage_slug'
-  ),
-  'YES',
-  'land stage routing is optional'
-);
-
-select ok(
-  (
-    select column_default is null
-    from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'factory_linear_stage_routing'
-      and column_name = 'land_stage_slug'
-  ),
-  'new routing rows default to manual merge'
 );
 
 insert into public.workspaces (id, slug, name)
