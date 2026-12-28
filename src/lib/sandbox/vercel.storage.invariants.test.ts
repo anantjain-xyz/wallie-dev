@@ -46,7 +46,7 @@ const onHandle =
     await call(handle);
   };
 
-/** Every operation reports an error by throwing, or by logging when it is best effort. */
+/** Every operation reports an error by throwing. */
 const operations: Record<
   string,
   (connection: VercelConnection, fail: () => void) => Promise<unknown>
@@ -61,16 +61,12 @@ const operations: Record<
   exec: onHandle((handle) => handle.exec("git", ["status"])),
   list: (connection, fail) => {
     fail();
-    return listRunningVercelSandboxes(connection, { throwOnError: true });
-  },
-  listAndLog: (connection, fail) => {
-    fail();
     return listRunningVercelSandboxes(connection);
   },
   readFile: onHandle((handle) => handle.readFile("/tmp/a")),
   stop: (connection, fail) => {
     fail();
-    return stopVercelSandboxById("sbx-1", connection, { throwOnError: true });
+    return stopVercelSandboxById("sbx-1", connection);
   },
   writeFile: onHandle((handle) => handle.writeFile("/tmp/a", "data")),
 };
@@ -138,9 +134,6 @@ describe("Vercel Sandbox provider errors", () => {
               failedPath = new URL(url).pathname;
               return answer(url, renderBody(body, token), status);
             });
-            const log = vi.spyOn(console, "error").mockImplementation(() => {});
-            log.mockClear();
-
             const result = operation(
               {
                 credentials: { projectId: "prj_1", teamId: "team_1", token },
@@ -151,7 +144,7 @@ describe("Vercel Sandbox provider errors", () => {
                 failing = true;
               },
             ).then(
-              () => (log.mock.calls[0]?.[1] as { error?: string } | undefined)?.error,
+              () => undefined,
               (error: Error) => error.message,
             );
             let settled = false;

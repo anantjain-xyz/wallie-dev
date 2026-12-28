@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { getErrorMessage } from "@/lib/error-message";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { wakeWorker } from "@/lib/worker/wake";
 import { evaluateSessionPrReadiness } from "@/lib/pipeline/pr-readiness";
@@ -27,19 +28,6 @@ export type PipelinePhaseActionResult = {
   };
   success: boolean;
 };
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error) return error.message;
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
-  }
-  return fallback;
-}
 
 export async function handleApproval(input: {
   admin?: AdminClient;

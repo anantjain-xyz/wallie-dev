@@ -64,28 +64,24 @@ export async function prepareSessionSandbox(input: {
 }): Promise<void> {
   const { handle, provider, repoAlreadyCloned, request } = input;
   request.signal?.throwIfAborted();
+  const toolBootstraps = [
+    resolveMemoryBootstrap(provider),
+    resolveNodeBootstrap(provider),
+    resolveGitHubCliBootstrap(provider),
+    resolveAgentCliInstall(request.agentProvider),
+    resolveBrowserBootstrap(provider),
+  ];
   const mode = request.mode ?? { kind: "fresh-branch" as const };
   if (mode.kind === "checkpoint") {
     assertValidSandboxCheckpoint(mode);
-    await initializeCheckpointRepository({ handle, repoAlreadyCloned, request });
+    await initializeCheckpointRepository({ handle, request });
     await checkoutSandboxCheckpoint({
       sandbox: handle,
       branch: request.branch,
       checkpoint: mode,
       signal: request.signal,
     });
-    await runSetupScript(
-      handle,
-      [
-        "set -euo pipefail",
-        resolveMemoryBootstrap(provider),
-        resolveNodeBootstrap(provider),
-        resolveGitHubCliBootstrap(provider),
-        resolveAgentCliInstall(request.agentProvider),
-        resolveBrowserBootstrap(provider),
-      ].join(" && "),
-      request,
-    );
+    await runSetupScript(handle, ["set -euo pipefail", ...toolBootstraps].join(" && "), request);
     return;
   }
   const revision = request.baseBranch;
@@ -109,11 +105,7 @@ export async function prepareSessionSandbox(input: {
     `git -C ${shellQuote(handle.repoPath)} config user.email ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.email)}`,
     `git -C ${shellQuote(handle.repoPath)} config user.name ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.name)}`,
     `git -C ${shellQuote(handle.repoPath)} ${checkoutArgs}`,
-    resolveMemoryBootstrap(provider),
-    resolveNodeBootstrap(provider),
-    resolveGitHubCliBootstrap(provider),
-    resolveAgentCliInstall(request.agentProvider),
-    resolveBrowserBootstrap(provider),
+    ...toolBootstraps,
   ].join(" && ");
 
   await runSetupScript(handle, script, request);
@@ -122,7 +114,6 @@ export async function prepareSessionSandbox(input: {
 /** An empty checkout never resolves the repository's moving default branch. */
 export async function initializeCheckpointRepository(input: {
   handle: SandboxHandle;
-  repoAlreadyCloned: boolean;
   request: CreateSessionSandboxInput;
 }): Promise<void> {
   const { handle, request } = input;
@@ -136,12 +127,8 @@ export async function initializeCheckpointRepository(input: {
     `printf "https://x-access-token:%s@github.com\\n" "$GH_TOKEN" > "$HOME/.git-credentials"`,
     `chmod 600 "$HOME/.git-credentials"`,
     "git config --global credential.helper store",
-    ...(input.repoAlreadyCloned
-      ? []
-      : [
-          `git init -q ${shellQuote(handle.repoPath)}`,
-          `git -C ${shellQuote(handle.repoPath)} remote add origin ${shellQuote(`https://github.com/${request.repoFullName}.git`)}`,
-        ]),
+    `git init -q ${shellQuote(handle.repoPath)}`,
+    `git -C ${shellQuote(handle.repoPath)} remote add origin ${shellQuote(`https://github.com/${request.repoFullName}.git`)}`,
     `git -C ${shellQuote(handle.repoPath)} config user.email ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.email)}`,
     `git -C ${shellQuote(handle.repoPath)} config user.name ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.name)}`,
   ].join(" && ");

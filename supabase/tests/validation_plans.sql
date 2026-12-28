@@ -27,21 +27,21 @@ select is(pg_temp.failure_state($$select public.pin_session_validation_plan((sel
 select is(pg_temp.failure_state($$update public.session_validation_plans set plan='{}'$$),'23514','privileged SQL cannot rewrite a plan');
 select is(pg_temp.failure_state($$delete from public.session_validation_plans$$),'23514','privileged SQL cannot erase a plan');
 
-select is(pg_temp.failure_state($$select public.record_session_validation_evidence((select run_id from first_run),repeat('b',40),repeat('c',40),
+select is(pg_temp.failure_state($$select internal.record_session_validation_evidence((select run_id from first_run),repeat('b',40),repeat('c',40),
   jsonb_set(pg_temp.command_receipt(),'{0,command}','"true"'))$$),'23514','a receipt cannot claim success for a substituted command');
-select is(pg_temp.failure_state($$select public.record_session_validation_evidence((select run_id from first_run),repeat('d',40),repeat('c',40),
+select is(pg_temp.failure_state($$select internal.record_session_validation_evidence((select run_id from first_run),repeat('d',40),repeat('c',40),
   jsonb_set(jsonb_set(pg_temp.command_receipt(),'{0,commitSha}',to_jsonb(repeat('d',40))),'{0,finalCommitSha}',to_jsonb(repeat('d',40))))$$),'23514','passed evidence cannot be reused on another commit');
-select is((public.record_session_validation_evidence((select run_id from first_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','the frozen plan produces evidence for its exact commit');
+select is((internal.record_session_validation_evidence((select run_id from first_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','the frozen plan produces evidence for its exact commit');
 
 create temp table report_run as select * from pg_temp.evidence_fixture('Required report in frozen plan');
 select public.pin_session_validation_plan((select run_id from report_run),repeat('b',40),repeat('c',40),
   jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"report","path":"tests.json","kind":"report","required":true}]'));
-select is(pg_temp.failure_state($$select public.record_session_validation_evidence((select run_id from report_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())$$),'23514','a receipt cannot omit reports required by the frozen plan');
+select is(pg_temp.failure_state($$select internal.record_session_validation_evidence((select run_id from report_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())$$),'23514','a receipt cannot omit reports required by the frozen plan');
 
 create temp table screenshot_run as select * from pg_temp.evidence_fixture('Required screenshot in frozen plan');
 select public.pin_session_validation_plan((select run_id from screenshot_run),repeat('b',40),repeat('c',40),
   jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"shot","path":"shot.png","kind":"screenshot","required":true}]'));
-select is((public.record_session_validation_evidence((select run_id from screenshot_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','required screenshot reports are stored as visual proofs, not text receipt keys');
+select is((internal.record_session_validation_evidence((select run_id from screenshot_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','required screenshot reports are stored as visual proofs, not text receipt keys');
 
 create temp table missing_shot_run as select * from pg_temp.evidence_fixture('Missing required screenshot');
 select public.pin_session_validation_plan((select run_id from missing_shot_run),repeat('b',40),repeat('c',40),
@@ -135,7 +135,7 @@ select ok(not pg_temp.proof_gate((select run_id from proof_run)),'a required pro
 
 create temp table stale_run as select * from pg_temp.evidence_fixture('Source changed during validation');
 select public.pin_session_validation_plan((select run_id from stale_run),repeat('b',40),repeat('c',40),(select value from plan));
-select is((public.record_session_validation_evidence((select run_id from stale_run),repeat('d',40),repeat('e',40),pg_temp.command_receipt('stale'))).records->0->>'status','stale','later source remains recoverable with explicitly stale evidence');
+select is((internal.record_session_validation_evidence((select run_id from stale_run),repeat('d',40),repeat('e',40),pg_temp.command_receipt('stale'))).records->0->>'status','stale','later source remains recoverable with explicitly stale evidence');
 create temp table superseded_run as select * from pg_temp.evidence_fixture('Superseded plan attempt');
 update public.agent_jobs set attempt_count=2 where id=(select job_id from superseded_run);
 select is(pg_temp.failure_state($$select public.pin_session_validation_plan((select run_id from superseded_run),repeat('b',40),repeat('c',40),(select value from plan))$$),'PT409','a superseded attempt cannot pin a plan');
@@ -182,7 +182,7 @@ select is((public.record_session_browser_verification((select run_id from visual
 select is(pg_temp.failure_state($$select public.record_session_browser_verification((select run_id from visual_run),1,repeat('b',40),repeat('c',40),
   jsonb_set((select value from visual_receipt),'{0,reason}','"tool_not_approved"'))$$),'PT409','a recorded browser outcome cannot be replaced');
 select is(pg_temp.failure_state($$update public.session_browser_verification_receipts set records='[]'$$),'23514','privileged updates cannot rewrite browser history');
-select is((public.record_session_validation_evidence((select run_id from visual_run),repeat('b',40),repeat('c',40),
+select is((internal.record_session_validation_evidence((select run_id from visual_run),repeat('b',40),repeat('c',40),
   pg_temp.command_receipt())).records->0->>'status','passed','unsupported visual capture leaves the exact text receipt passing');
 
 grant select on first_run,plan,visual_run,visual_receipt to authenticated,service_role;

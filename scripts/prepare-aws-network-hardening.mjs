@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { awsPartition } from "./lib/aws-partition.mjs";
+
 const fields = {
   "account-id": ["ACCOUNT_ID", /^\d{12}$/],
   region: ["REGION", /^(?:[a-z]{2}-[a-z]+|us-gov-[a-z]+)-\d+$/],
@@ -31,11 +33,7 @@ function main() {
   const replacements = Object.fromEntries(
     Object.entries(fields).map(([key, [placeholder]]) => [placeholder, values[key]]),
   );
-  replacements.PARTITION = values.region.startsWith("cn-")
-    ? "aws-cn"
-    : values.region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  replacements.PARTITION = awsPartition(values.region);
   const template = readFileSync(
     new URL("../infra/aws/network-hardening-policy.template.json", import.meta.url),
     "utf8",

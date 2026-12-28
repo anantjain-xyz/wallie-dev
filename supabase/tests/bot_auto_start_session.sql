@@ -168,7 +168,7 @@ select is(pg_temp.start_card((select confirmed from raced))->'session'->'number'
 create temp table interrupted as select pg_temp.propose_step(4, 'Interrupted start.') as card;
 update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claim);
-select is(public.recover_expired_bot_turns(1), 1, 'fixture: the expired turn is requeued');
+select is(internal.recover_expired_bot_turns(1), 1, 'fixture: the expired turn is requeued');
 create temp table reclaim as select * from public.claim_bot_turn();
 select ok((select reclaim.turn_id = claim.turn_id and reclaim.attempt_id <> claim.attempt_id from reclaim, claim),
   'fixture: another worker claims the interrupted turn');

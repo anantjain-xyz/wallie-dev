@@ -293,6 +293,7 @@ const complete = (
     candidate,
     checkId: "check-1",
     repository,
+    startedAt: new Date().toISOString(),
     userId: "user-1",
     workspaceId: "workspace-1",
   });
@@ -427,19 +428,6 @@ describe("completeSandboxCapabilityCheck", () => {
     expect(filters[0].eq).toContainEqual(["sandbox_connection_revision", "reserved-revision"]);
   });
 
-  it("refuses a probe without durable check ownership", async () => {
-    const { admin } = adminMock();
-    const result = await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: null,
-      repository,
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
-    expect(result.status).toBe("error");
-    expect(result.errorText).toBe("Sandbox capability check reservation is required.");
-    expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
-  });
   it("validates Cursor credentials for Cursor capability checks", async () => {
     mocked.loadWorkspaceAgentConfig.mockResolvedValueOnce({
       effort: "xhigh",

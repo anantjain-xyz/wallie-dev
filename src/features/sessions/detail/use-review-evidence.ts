@@ -3,15 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
+import type { ReviewEvidenceDelivery } from "@/lib/pipeline/review-delivery-contracts";
 import {
   loadSupabaseBrowserClient,
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
-import {
-  reviewEvidenceResponseSchema,
-  type ReviewEvidenceDelivery,
-} from "./review-evidence-contracts";
+import { reviewEvidenceResponseSchema } from "./review-evidence-contracts";
 import { createReviewReadReuse } from "./review-read-reuse";
 
 export function useReviewEvidence(sessionId: string | undefined) {

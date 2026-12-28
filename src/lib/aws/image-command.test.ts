@@ -10,7 +10,7 @@ let runCommand: (
   options: { processGroup: boolean; signal: AbortSignal; timeout: number },
 ) => Promise<string>;
 beforeAll(async () => {
-  const script = new URL("../../../scripts/publish-aws-image.mjs", import.meta.url).href;
+  const script = new URL("../../../scripts/lib/aws-image-command.mjs", import.meta.url).href;
   ({ runCommand } = await import(script));
 });
 

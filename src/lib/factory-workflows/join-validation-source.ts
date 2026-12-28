@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 
 type Candidate = { commitSha: string; treeSha: string };

@@ -8,7 +8,6 @@ const mocked = vi.hoisted(() => ({
 }));
 
 // The real approval and follow-up commands run; only the database, configuration and worker are faked.
-vi.mock("@/lib/pipeline/processor", () => import("@/lib/pipeline/approval"));
 vi.mock("@/lib/pipeline/pr-readiness", () => ({
   evaluateSessionPrReadiness: async () => null,
 }));

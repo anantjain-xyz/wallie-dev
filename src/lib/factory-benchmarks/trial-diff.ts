@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { redactRunSensitiveText } from "@/lib/agent-runner/redact-sensitive-text";
 import { AgentOutputSafety } from "@/lib/agent-runner/safety";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 

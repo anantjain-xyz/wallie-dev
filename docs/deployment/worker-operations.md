@@ -225,9 +225,7 @@ command/media ordinal. A hard interruption can close an open entry as
 output or credentials and cannot satisfy validation policy. Raising the deadline
 does not extend any in-flight claim.
 Apply the forward timing, Retry and deadline-ceiling migrations before starting
-the new worker. The dispatcher tolerates the opposite order for the ceiling: a
-database that still rejects a deadline above 30 minutes is claimed at 30
-minutes, with a logged warning, until its migration is applied.
+the new worker.
 
 Do not manually set a queued job to running. That bypasses row locks, workspace
 capacity, mutation locks, attempt accounting, and heartbeat ownership.

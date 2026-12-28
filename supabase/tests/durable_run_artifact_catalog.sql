@@ -63,20 +63,20 @@ insert into storage.objects (bucket_id, name, metadata)
 select 'session-validation-evidence', path, '{"size":20,"mimetype":"text/plain"}'
 from catalog_assets;
 
-create temp table catalog_observed as select * from public.record_session_validation_evidence(
+create temp table catalog_observed as select * from internal.record_session_validation_evidence(
   (select f.run_id from catalog_fixture f), repeat('b', 40), repeat('c', 40), '[]'::jsonb,
   (select jsonb_agg(jsonb_build_object('id', a.id, 'key', a.key, 'kind', a.kind, 'required', false,
     'storagePath', a.path, 'sha256', repeat('e', 64), 'contentType', 'text/plain', 'sizeBytes', 20))
   from catalog_assets a)
 );
-create temp table catalog_observed_mismatch as select * from public.record_session_validation_evidence(
+create temp table catalog_observed_mismatch as select * from internal.record_session_validation_evidence(
   (select f.run_id from catalog_mismatch f), repeat('c', 40), repeat('d', 40), '[]'::jsonb
 );
 create temp table catalog_frozen_plan as select * from public.pin_session_validation_plan(
   (select f.run_id from catalog_tree_mismatch f), repeat('b', 40), repeat('c', 40),
   '{"version":1,"commands":[]}'::jsonb
 );
-create temp table catalog_wrong_tree_receipt as select * from public.record_session_validation_evidence(
+create temp table catalog_wrong_tree_receipt as select * from internal.record_session_validation_evidence(
   (select f.run_id from catalog_tree_mismatch f), repeat('b', 40), repeat('d', 40), '[]'::jsonb
 );
 create temp table catalog_tree_published as

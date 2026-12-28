@@ -45,10 +45,13 @@ function fixture(provider: (typeof SANDBOX_PROVIDER_IDS)[number] = "vercel", rem
   const bytes = Buffer.from(
     `# v2 git bundle\n${headSha} ${SOURCE_CHECKPOINT_REF}\n\nsynthetic-pack`,
   );
+  const runId = "00000000-0000-4000-8000-000000000001";
+  let pushed = false;
   const input = {
     baseSha: "a".repeat(40),
     headSha,
-    branch: "wallie/attempt",
+    retainedRef: `refs/wallie/checkpoints/${runId}/${headSha}`,
+    runId,
     bytes,
     sha256: createHash("sha256").update(bytes).digest("hex"),
     remoteUrl: "https://github.com/example/repo.git",
@@ -61,20 +64,25 @@ function fixture(provider: (typeof SANDBOX_PROVIDER_IDS)[number] = "vercel", rem
     readFile: vi.fn(),
     stop: vi.fn(),
     [Symbol.asyncDispose]: vi.fn().mockResolvedValue(undefined),
-    exec: vi.fn(async (command, args) => ({
-      output: async () => ({
-        stdout:
-          command === "git" && args[0] === "bundle" && args[1] === "unbundle"
-            ? `${headSha} ${SOURCE_CHECKPOINT_REF}\n`
-            : command === "git" && args.includes("ls-remote")
-              ? remoteOutput
-              : "",
-        stderr: "",
-      }),
-      exitCode: Promise.resolve(0),
-      logs: async function* () {},
-      kill: async () => undefined,
-    })),
+    exec: vi.fn(async (command, args) => {
+      if (args[0] === "push") pushed = true;
+      return {
+        output: async () => ({
+          stdout:
+            command === "git" && args[0] === "bundle" && args[1] === "unbundle"
+              ? `${headSha} ${SOURCE_CHECKPOINT_REF}\n`
+              : command === "git" && args.includes("ls-remote")
+                ? pushed
+                  ? `${headSha}\t${input.retainedRef}\n`
+                  : remoteOutput
+                : "",
+          stderr: "",
+        }),
+        exitCode: Promise.resolve(0),
+        logs: async function* () {},
+        kill: async () => undefined,
+      };
+    }),
   };
   vi.mocked(loadRequiredWorkspaceSandboxConnection).mockResolvedValue({ connection } as never);
   vi.mocked(reserveWorkspaceSandbox).mockResolvedValue("operation");
@@ -102,7 +110,9 @@ describe("source delivery utility sandboxes", () => {
     "restores, pushes, and cleans up on the selected %s connection revision",
     async (provider) => {
       const f = fixture(provider);
-      await expect(restoreAndPushSourceInSandbox(f.input, f.context)).resolves.toBe(f.input.branch);
+      await expect(restoreAndPushSourceInSandbox(f.input, f.context)).resolves.toBe(
+        f.input.retainedRef,
+      );
       expect(reserveWorkspaceSandbox).toHaveBeenCalledWith(f.admin, {
         connection: f.connection,
         provider,
@@ -130,7 +140,12 @@ describe("source delivery utility sandboxes", () => {
       );
       expect(f.handle.exec).toHaveBeenCalledWith(
         "git",
-        ["push", f.input.remoteUrl, `${f.input.headSha}:refs/heads/${f.input.branch}`],
+        [
+          "push",
+          `--force-with-lease=${f.input.retainedRef}:`,
+          f.input.remoteUrl,
+          `${f.input.headSha}:${f.input.retainedRef}`,
+        ],
         expect.objectContaining({ env: expect.objectContaining({ GIT_TERMINAL_PROMPT: "0" }) }),
       );
       expect(stopSandboxById).toHaveBeenCalledExactlyOnceWith(f.handle.id, {

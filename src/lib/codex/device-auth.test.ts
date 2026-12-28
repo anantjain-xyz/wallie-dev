@@ -130,7 +130,6 @@ const buildFlowRow = (values: Partial<DeviceAuthFlowRow>) =>
 
 const promptedFlow = (values: Partial<DeviceAuthFlowRow> = {}) =>
   buildFlowRow({
-    instructions: signInText.trim(),
     status: "prompted",
     user_code: "ABCD-EFGH",
     verification_uri: "https://chatgpt.com/activate",

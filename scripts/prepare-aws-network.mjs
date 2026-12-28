@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { awsPartition } from "./lib/aws-partition.mjs";
+
 const usage =
   "Usage: node scripts/prepare-aws-network.mjs policy|variables --account-id <12 digits> --region <region> [--availability-zones <zone-a,zone-b>] [--cidr <private /16>]";
 
@@ -65,11 +67,7 @@ function main() {
   }
   if (values["availability-zones"] !== undefined || values.cidr !== undefined)
     throw new Error(usage);
-  const partition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const partition = awsPartition(region);
   const template = readFileSync(
     new URL("../infra/aws/network-policy.template.json", import.meta.url),
     "utf8",

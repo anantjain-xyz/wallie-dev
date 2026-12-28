@@ -163,7 +163,7 @@ describe("a secret echoed by Cursor", () => {
       );
       const { events } = await collectEvents(
         new CursorRunner({
-          credential: { ...credential, secret: credential.secret.toUpperCase() },
+          loadCredential: async () => ({ ...credential, secret: credential.secret.toUpperCase() }),
         }),
         sandbox,
         { secrets: [inputSecret] },
@@ -208,7 +208,10 @@ describe("the Cursor event stream", () => {
           );
           const sandbox = sandboxAt("/workspace");
           sandbox.scriptExec(isCli, stdout(lines, split), { exitCode });
-          const { error, events } = await collectEvents(new CursorRunner({ credential }), sandbox);
+          const { error, events } = await collectEvents(
+            new CursorRunner({ loadCredential: async () => credential }),
+            sandbox,
+          );
           expect(error).toBeUndefined();
 
           const succeeded =
@@ -327,7 +330,7 @@ describe("Cursor MCP configuration found on the machine", () => {
       XDG_CONFIG_HOME: join(home, ".config"),
       XDG_DATA_HOME: join(home, ".local/share"),
     });
-    await collectEvents(new CursorRunner({ credential }), sandbox);
+    await collectEvents(new CursorRunner({ loadCredential: async () => credential }), sandbox);
     const runDirectory = dirname(findLaunch(sandbox.calls, "$cursor_bin")!.promptFile);
     rmSync(runDirectory, { force: true, recursive: true });
     if (!existsSync(join(base, "started"))) return undefined;

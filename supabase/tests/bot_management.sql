@@ -373,8 +373,6 @@ select ok((select bool_and(l.last_activity_at is not null and l.last_message_seq
 select is((select count(*)::integer from public.list_my_bots(pg_temp.id(102))), 0,
   'nothing in a workspace the caller is not a member of');
 select is((select count(*)::integer from public.list_my_bots(null)), 0, 'nothing for a null workspace');
-select is((select unread from public.my_bot_unread(pg_temp.id(101))), 1,
-  'my_bot_unread, kept for older clients, still answers the default bot');
 select public.mark_bot_read(id, last_message_sequence) from public.bots where is_default;
 select is(array(select l.unread from public.list_my_bots(pg_temp.id(101)) l), array[0, 0],
   'marking one bot read leaves the other''s count alone');

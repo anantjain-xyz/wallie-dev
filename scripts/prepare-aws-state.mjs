@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { awsPartition } from "./lib/aws-partition.mjs";
+
 const usage =
   "Usage: node scripts/prepare-aws-state.mjs bootstrap-policy|access-policy|backend --account-id <12 digits> --region <region> [--component foundation|registry|application|postgres|backup (backend only)]";
 
@@ -47,11 +49,7 @@ function main() {
     return;
   }
 
-  const partition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const partition = awsPartition(region);
   const template = readFileSync(
     new URL(`../infra/aws/state-${command}.template.json`, import.meta.url),
     "utf8",

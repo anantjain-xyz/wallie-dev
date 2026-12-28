@@ -64,6 +64,28 @@ describe("createTimerTaskTracker", () => {
     expect(lifecycle.getPhase()).toBe("drained");
   });
 
+  it("runs one task per label at a time, and again after it settles, even by failing", async () => {
+    const onError = vi.fn();
+    const tracker = createTimerTaskTracker(onError);
+    const first = Promise.withResolvers<void>();
+    const task = vi.fn(() => first.promise);
+    tracker.runSingle("run exports", task);
+    tracker.runSingle("run exports", task);
+    const other = vi.fn(async () => {});
+    tracker.runSingle("PR merge", other);
+    await Promise.resolve();
+    expect(task).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledOnce();
+
+    first.reject(new Error("export failed"));
+    await tracker.waitForIdle();
+    expect(onError).toHaveBeenCalledOnce();
+    task.mockResolvedValueOnce(undefined);
+    tracker.runSingle("run exports", task);
+    await tracker.waitForIdle();
+    expect(task).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     [
       "a plain PostgREST error",

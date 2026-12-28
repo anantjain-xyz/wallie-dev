@@ -4,7 +4,7 @@
 -- approval and failure), recipients (reviewer, creator, member without factory
 -- access, benchmark sessions, archived bots, inactive owners, other
 -- workspaces), stale review and clarification events, dedupe on re-drain, the
--- per-bot cap, mark_bot_read and my_bot_unread, and RLS for a non-owner.
+-- per-bot cap, mark_bot_read and unread counts, and RLS for a non-owner.
 -- supabase/tests/bot_session_events_concurrency.sql covers a transition while
 -- a bot row is locked.
 begin;
@@ -74,7 +74,7 @@ select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""'])
   'the RPCs and trigger functions are security definer with an empty search_path')
 from pg_proc proc
 where proc.oid in ('public.drain_bot_session_events(integer)'::regprocedure,
-  'public.mark_bot_read(uuid,integer)'::regprocedure, 'public.my_bot_unread(uuid)'::regprocedure,
+  'public.mark_bot_read(uuid,integer)'::regprocedure,
   'internal.record_bot_session_event_for_session()'::regprocedure,
   'internal.record_bot_session_event_for_job()'::regprocedure,
   'internal.record_bot_session_event_for_clarification()'::regprocedure);
@@ -483,7 +483,7 @@ select ok((select m.payload->>'run_id' = (select run_id::text from failing)
 reset "request.jwt.claim.role";
 
 -- ===========================================================================
--- Unread: mark_bot_read and my_bot_unread
+-- Unread: mark_bot_read and list_my_bots
 -- ===========================================================================
 -- Member 1's bot: 6 session notices so far (sequences 1-6). Add the owner's message, a tool
 -- step, a card resolution notice, a card and a final answer.
@@ -503,7 +503,7 @@ from public.bots b join public.bot_turns t on t.bot_id = b.id and t.status = 'qu
 
 select pg_temp.login(1);
 set local role authenticated;
-select results_eq($$select bot_id, last_read_sequence, unread from public.my_bot_unread('b0740000-0000-4000-8000-000000000101')$$,
+select results_eq($$select bot_id, last_read_sequence, unread from public.list_my_bots('b0740000-0000-4000-8000-000000000101')$$,
   $$values ('b0740000-0000-4000-8000-000000000701'::uuid, 0, 8)$$,
   'unread counts session notices, cards and final answers, not the owner''s message, tool steps or resolutions');
 select is(public.mark_bot_read(pg_temp.id(701), 3), '{"last_read_sequence":3,"unread":5}'::jsonb,
@@ -523,19 +523,19 @@ reset role;
 
 select pg_temp.login(2);
 set local role authenticated;
-select results_eq($$select bot_id, unread from public.my_bot_unread('b0740000-0000-4000-8000-000000000101')$$,
+select results_eq($$select bot_id, unread from public.list_my_bots('b0740000-0000-4000-8000-000000000101')$$,
   $$values ('b0740000-0000-4000-8000-000000000702'::uuid, 100)$$,
   'another member sees only their own bot, counted up to 100');
 select is((select count(*)::integer from public.bot_messages where bot_id = pg_temp.id(701)), 0,
   'and cannot read the owner''s notices (RLS)');
 select is((select count(*)::integer from public.bots where id = pg_temp.id(701)), 0, 'or the owner''s bot');
-select is((select count(*)::integer from public.my_bot_unread(pg_temp.id(102))), 0,
+select is((select count(*)::integer from public.list_my_bots(pg_temp.id(102))), 0,
   'and has no bot in a workspace they do not belong to');
 reset role;
 
 select pg_temp.login(5);
 set local role authenticated;
-select is((select count(*)::integer from public.my_bot_unread(pg_temp.id(101))), 0, 'an inactive member has no count');
+select is((select count(*)::integer from public.list_my_bots(pg_temp.id(101))), 0, 'an inactive member has no count');
 select throws_ok($$select public.mark_bot_read('b0740000-0000-4000-8000-000000000705', 1)$$, '42501',
   'Bot is unavailable.', 'and cannot mark their old bot read');
 reset role;

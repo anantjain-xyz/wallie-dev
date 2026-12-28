@@ -16,6 +16,13 @@ export function normalizeMeasuredUsage(
   };
 }
 
+/** Adds cached to uncached input. Callers default an omitted cache count themselves. */
+export function totalInputTokens(...counts: unknown[]): number | undefined {
+  if (!counts.every(isTokenCount)) return undefined;
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  return isTokenCount(total) ? total : undefined;
+}
+
 export function isTokenCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }

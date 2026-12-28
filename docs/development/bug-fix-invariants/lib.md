@@ -295,10 +295,8 @@ How to read this: [README](README.md).
 ### 2f9e0d55-3: Best-effort follow-ups failed without a log
 
 - Fix: [`2f9e0d55`](https://github.com/anantjain-xyz/wallie-dev/commit/2f9e0d555b8392220abd5067e38babb524dc9fb1) ([#1172](https://github.com/anantjain-xyz/wallie-dev/pull/1172))
-- Invariant: For each of these follow-ups, any thrown or returned error is logged once without its credentials and leaves the counted result unchanged: the canonical pull request drain and plan auto-approval after a recovered adoption, the claim release after a failed publication, plan auto-approval after a synchronized pull request or released review hold, and the canonical pull request drain after a workflow join.
+- Invariant: For each of these follow-ups, any thrown or returned error is logged once without its credentials and leaves the counted result unchanged: the claim release after a failed publication, plan auto-approval after a synchronized pull request or released review hold, and the canonical pull request drain after a workflow join.
 - Root cause: silent-best-effort-failure
-- Test: `src/lib/pipeline/checkpoint-publication.invariants.test.ts`, “checkpoint publication > logs each failed follow-up of a recovered adoption once and still reports the adoption”
-  - With the bug back: `Counterexample: [new Error(" https://x-access-token:ghp_0123456789abcdefghijABCDEFGHIJ012345@github.com/acme/app.git"),undefined,"rejection"]`
 - Test: `src/lib/pipeline/checkpoint-publication.invariants.test.ts`, “checkpoint publication > logs a claim release that fails after a failed publication, whether it rejects or returns an error”
   - With the bug back: `Counterexample: ["rejection",new Error(" https://x-access-token:ghp_0123456789abcdefghijABCDEFGHIJ012345@github.com/acme/app.git")]`
 - Test: `src/lib/pipeline/canonical-pr-publisher.invariants.test.ts`, “canonical pull request publication > logs every failed plan auto-approval after a synchronized pull request, without its credentials, and still counts the synchronization”
@@ -627,7 +625,7 @@ How to read this: [README](README.md).
 - Root cause: destructive-overwrite
 - Test: `src/lib/pipeline/source-delivery-git-core.invariants.test.ts`, “delivering a checkpoint to GitHub > never drops a commit from any remote ref, even one pushed while delivery runs, and reports only refs that hold the checkpoint”
   - With the bug back: `Counterexample: [1,"beside-head-0",null,false]`
-- Note: Covers both targets of restoreAndPushSourceWithWorkspace: the attempt branch and its live successor, the retained checkpoint ref.
+- Note: Covers the retained checkpoint ref, the only ref a delivery pushes. Attempt branches, which the original fix protected, are no longer pushed.
 
 ### 61eff9b3-1: Source checkpoint missed edits hidden by index flags and stat caches
 

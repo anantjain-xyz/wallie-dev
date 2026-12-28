@@ -4,7 +4,7 @@ import {
   reviewJson,
   reviewSessionParamsSchema,
 } from "@/features/sessions/review/http";
-import { reviewEvidenceDeliverySchema } from "@/features/sessions/detail/review-evidence-contracts";
+import { reviewEvidenceDeliverySchema } from "@/lib/pipeline/review-delivery-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { loadSessionPrReadinessDetails } from "@/lib/pipeline/pr-readiness";
 

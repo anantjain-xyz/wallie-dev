@@ -151,8 +151,15 @@ function memoryAdmin(loseAnswer: (patch: Row) => boolean = () => false) {
 
 const start = (admin: never) =>
   startSandboxCapabilityCheck({ admin, repositoryId: repository.id, workspaceId });
-const complete = (admin: never, checkId: string | null) =>
-  completeSandboxCapabilityCheck({ admin, checkId, repository, userId: "user-1", workspaceId });
+const complete = (admin: never, check: { id: string; checkedAt: string }) =>
+  completeSandboxCapabilityCheck({
+    admin,
+    checkId: check.id,
+    repository,
+    startedAt: check.checkedAt,
+    userId: "user-1",
+    workspaceId,
+  });
 const readState = (admin: never, model: string) =>
   readSandboxCapabilityCheckState({
     admin,
@@ -186,14 +193,14 @@ describe("sandbox capability check ordering", () => {
     mocked.probeSandboxCapabilities.mockImplementationOnce(
       () => new Promise((resolve) => (releaseOlder = () => resolve(passing))),
     );
-    const olderDone = complete(admin, older.check.id);
+    const olderDone = complete(admin, older.check);
     await vi.waitFor(() => expect(releaseOlder).toBeTypeOf("function"));
 
     vi.setSystemTime(new Date("2026-12-01T00:01:00Z"));
     const newer = await start(admin);
     mocked.loadWorkspaceAgentConfig.mockResolvedValueOnce({ provider: "codex", model: "new" });
     vi.setSystemTime(new Date("2026-12-01T00:02:00Z"));
-    expect((await complete(admin, newer.check.id)).status).toBe("success");
+    expect((await complete(admin, newer.check)).status).toBe("success");
     expect(await readState(admin, "new")).toBe("current");
 
     vi.setSystemTime(new Date("2026-12-01T00:03:00Z"));
@@ -209,11 +216,11 @@ describe("sandbox capability check ordering", () => {
     vi.setSystemTime(new Date("2026-12-01T00:01:00Z"));
     const newer = await start(admin);
     mocked.loadWorkspaceAgentConfig.mockResolvedValue({ provider: "codex", model: "new" });
-    expect((await complete(admin, newer.check.id)).status).toBe("success");
+    expect((await complete(admin, newer.check)).status).toBe("success");
 
     vi.setSystemTime(new Date("2026-12-01T00:02:00Z"));
     mocked.probeSandboxCapabilities.mockRejectedValueOnce(new Error("sandbox lost"));
-    expect((await complete(admin, older.check.id)).status).toBe("error");
+    expect((await complete(admin, older.check)).status).toBe("error");
 
     expect(await readState(admin, "new")).toBe("current");
   });
@@ -231,7 +238,7 @@ describe("sandbox capability check whose committed result got no answer", () => 
     mocked.probeSandboxCapabilities.mockResolvedValueOnce(capabilities);
     const { check } = await start(admin);
 
-    expect(await complete(admin, check.id)).toMatchObject({ capabilities, id: check.id, status });
+    expect(await complete(admin, check)).toMatchObject({ capabilities, id: check.id, status });
 
     expect(
       await getLatestSandboxCapabilityCheck({ admin, repositoryId: repository.id, workspaceId }),
@@ -249,13 +256,16 @@ describe("repeated starts of a workspace check", () => {
         }),
         async (steps) => {
           const admin = memoryAdmin();
-          let running: { id: string | null; since: number } | null = null;
+          let running: { id: string; since: number } | null = null;
           for (const step of steps) {
             if (step === "10 minutes") vi.setSystemTime(Date.now() + 10 * 60_000);
             if (step === "stale window")
               vi.setSystemTime(Date.now() + STALE_SANDBOX_CAPABILITY_CHECK_MS + 1);
             if (step === "finish" && running) {
-              await complete(admin, running.id);
+              await complete(admin, {
+                id: running.id,
+                checkedAt: new Date(running.since).toISOString(),
+              });
               running = null;
             }
             if (step !== "start") continue;
@@ -281,7 +291,11 @@ describe("repeated starts of a workspace check", () => {
 });
 
 describe("sandbox capability check that hangs", () => {
-  it.each(["setup", "probe"])("stops during %s before it reads as interrupted", async (phase) => {
+  it.each([
+    ["setup", 0],
+    ["probe", 0],
+    ["probe", 5 * 60_000],
+  ])("stops during %s before it reads as interrupted, %d ms late", async (phase, lateMs) => {
     vi.useFakeTimers({
       toFake: ["Date", "setTimeout", "clearTimeout"],
       now: new Date("2026-12-01T00:00:00Z"),
@@ -303,9 +317,11 @@ describe("sandbox capability check that hangs", () => {
     const latest = () =>
       getLatestSandboxCapabilityCheck({ admin, repositoryId: repository.id, workspaceId });
     const { check } = await start(admin);
-    void complete(admin, check.id);
+    // The request answers first, so the check itself can start late.
+    await vi.advanceTimersByTimeAsync(lateMs);
+    void complete(admin, check);
 
-    await vi.advanceTimersByTimeAsync(13 * 60_000);
+    await vi.advanceTimersByTimeAsync(13 * 60_000 - lateMs);
     expect(await latest()).toMatchObject({ status: "running" });
     expect(stop).not.toHaveBeenCalled();
 
@@ -332,7 +348,7 @@ describe("sandbox capability check whose process died", () => {
     const { check } = await start(admin);
     mocked.loadWorkspaceAgentConfig.mockResolvedValueOnce({ provider: "codex", model: "new" });
     mocked.probeSandboxCapabilities.mockImplementationOnce(() => new Promise(() => {}));
-    void complete(admin, check.id);
+    void complete(admin, check);
     await vi.waitFor(() => expect(mocked.probeSandboxCapabilities).toHaveBeenCalled());
     vi.setSystemTime(Date.now() + elapsedMs);
     expect(await readState(admin, "new")).toBe(disabled ? "running" : "failed");

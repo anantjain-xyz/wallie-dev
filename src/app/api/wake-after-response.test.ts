@@ -25,7 +25,6 @@ vi.mock("@/lib/workspaces/access", () => ({
   }),
 }));
 vi.mock("@/features/wallie/server", () => ({ loadAttemptOrdinalForRun: async () => 1 }));
-vi.mock("@/lib/pipeline/processor", () => import("@/lib/pipeline/approval"));
 vi.mock("@/lib/pipeline/pr-readiness", () => ({ evaluateSessionPrReadiness: async () => null }));
 vi.mock("@/lib/sessions/generate-title", () => ({ generateSessionTitle: async () => null }));
 vi.mock("@/lib/factory-definitions/runtime-definition", async (importOriginal) => ({
@@ -61,7 +60,6 @@ vi.mock("@/lib/wallie/service", async (importOriginal) => {
         retryRunId: input.runId,
         runType: "code",
         session: { current_stage_id: ID, id: ID, workspace_id: ID },
-        triggerType: "manual_retry",
         wake: input.wake,
       }),
   };

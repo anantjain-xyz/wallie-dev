@@ -415,6 +415,30 @@ describe("wallie service helpers", () => {
     );
   });
 
+  it.each([
+    { creationRequest: { id: "request-1", fingerprint: "fingerprint-1" } },
+    { commandFactoryId: "factory-1", factoryDefinitionDigest: "a".repeat(64) },
+    { restartOfSessionId: "session-1" },
+  ])("rejects a partial session command instead of creating a plain session: %j", async (part) => {
+    const rpc = vi.fn();
+    await expect(
+      createSessionWithFirstJob({
+        admin: { rpc } as unknown as Parameters<typeof createSessionWithFirstJob>[0]["admin"],
+        creatorMemberId: "member-1",
+        githubRepositoryId: null,
+        linearIssueId: null,
+        linearIssueUrl: null,
+        modelName: "gpt-5.5",
+        modelProvider: "codex",
+        promptMd: "Prompt",
+        title: "Title",
+        workspaceId: "workspace-1",
+        ...part,
+      }),
+    ).rejects.toThrow("A session command needs");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("blocks first-run prep when the resolved repository is archived", () => {
     expect(() =>
       assertSessionFirstRunReady({
@@ -802,7 +826,7 @@ function buildSupabaseMocks(opts: {
     if (name === "check_session_agent_credential") {
       return { data: opts.humanCredentialStatus ?? "ready", error: null };
     }
-    if (name !== "enqueue_session_job_with_run" && name !== "enqueue_session_retry_with_checkpoint")
+    if (name !== "enqueue_session_retry_with_checkpoint")
       throw new Error(`unexpected RPC: ${name}`);
     opts.enqueueCalls.push(args);
     if (opts.enqueueError) return { data: null, error: opts.enqueueError };
@@ -1442,7 +1466,7 @@ describe("enqueueSessionJobWithRun atomic receipt", () => {
       requestedByMemberId: "mem-1",
       runType: "project",
       session: { id: "sess-1", workspace_id: "ws-1", current_stage_id: "stage-product" },
-      triggerType: "manual_retry",
+      retryRunId: "run-failed",
     });
     expect(result).toMatchObject({
       created: false,
@@ -1450,13 +1474,13 @@ describe("enqueueSessionJobWithRun atomic receipt", () => {
       run: { id: "run-legacy", status: "running" },
     });
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
-      "enqueue_session_job_with_run",
+      "enqueue_session_retry_with_checkpoint",
       expect.objectContaining({
         p_session_id: "sess-1",
         p_workspace_id: "ws-1",
         p_expected_stage_id: "stage-product",
         p_requested_by_member_id: "mem-1",
-        p_trigger_type: "manual_retry",
+        p_retry_run_id: "run-failed",
         p_run_type: "project",
       }),
     );
@@ -1479,7 +1503,7 @@ describe("enqueueSessionJobWithRun atomic receipt", () => {
         requestedByMemberId: "mem-1",
         runType: "project",
         session: { id: "sess-1", workspace_id: "ws-1", current_stage_id: "stage-product" },
-        triggerType: "manual_retry",
+        retryRunId: "run-failed",
       });
       expect(result).toEqual({ created: false, jobId: "job-legacy", run: null });
     },
@@ -1498,7 +1522,7 @@ describe("enqueueSessionJobWithRun atomic receipt", () => {
         requestedByMemberId: "mem-1",
         runType: "project",
         session: { id: "sess-1", workspace_id: "ws-1", current_stage_id: "stage-product" },
-        triggerType: "manual_retry",
+        retryRunId: "run-failed",
       }),
     ).rejects.toMatchObject({
       name: "WallieActionError",
@@ -1528,7 +1552,7 @@ describe("enqueueSessionJobWithRun atomic receipt", () => {
         requestedByMemberId: "mem-1",
         runType: "project",
         session: { id: "sess-1", workspace_id: "ws-1", current_stage_id: "stage-product" },
-        triggerType: "manual_retry",
+        retryRunId: "run-failed",
       }),
     ).rejects.toEqual(failure);
     expect(rpc).toHaveBeenCalledOnce();

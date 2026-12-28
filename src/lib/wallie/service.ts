@@ -6,7 +6,7 @@ import { wakeWorker } from "@/lib/worker/wake";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { PinnedGitInput } from "@/lib/pipeline/types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { Enums, Tables } from "@/lib/supabase/database.types";
+import type { Tables } from "@/lib/supabase/database.types";
 import { resolveEffectiveSessionRepository } from "@/features/sessions/effective-repository";
 import {
   ACTIVE_AGENT_RUN_STATUSES,
@@ -148,6 +148,9 @@ export type EnqueueWallieRunResult = {
 
 export type EnqueueSessionJobWithRunInput = {
   admin: AdminClient;
+  requestedByMemberId: string;
+  /** The finished run whose saved checkpoint the new run starts from. */
+  retryRunId: string;
   /**
    * Mode stamped on the queued run. Defaults to the mode inferred from the
    * session's effective repository — the same resolution the processor
@@ -157,14 +160,7 @@ export type EnqueueSessionJobWithRunInput = {
   session: SessionForEnqueue;
   /** Runs after the commit; the default waits for the wake to be delivered. */
   wake?: () => Promise<void>;
-} & (
-  | {
-      requestedByMemberId: string | null;
-      triggerType: Enums<"agent_trigger_type">;
-      retryRunId?: never;
-    }
-  | { requestedByMemberId: string; triggerType: "manual_retry"; retryRunId: string }
-);
+};
 
 export type CreateSessionWithFirstJobResult = {
   jobId: string;
@@ -399,45 +395,35 @@ export async function createSessionWithFirstJob(input: {
     session_title: input.title,
     target_workspace_id: input.workspaceId,
   };
-  if (input.restartOfSessionId && !input.creationRequest) {
-    throw new Error("A creation request id is required to restart a session.");
-  }
-  if (input.draftSpecification && input.commandFactoryId === undefined) {
-    throw new Error("A confirmed session command is required to draft a specification.");
-  }
-  if (input.autoApprovePlanStage && input.commandFactoryId === undefined) {
-    throw new Error("A confirmed session command is required to auto-approve the plan stage.");
-  }
-  if (input.commandFactoryId !== undefined && input.factoryDefinitionDigest === undefined) {
-    throw new Error("A confirmed factory definition is required for a session command.");
-  }
-  if (input.factoryDefinitionDigest !== undefined && !input.creationRequest) {
-    throw new Error("A creation request id is required to confirm a factory definition.");
-  }
-  const requestArgs = input.creationRequest
-    ? {
-        ...args,
-        target_request_id: input.creationRequest.id,
-        target_request_hash: input.creationRequest.fingerprint,
-      }
-    : null;
-  const confirmationArgs =
-    requestArgs && input.factoryDefinitionDigest !== undefined
-      ? {
-          ...requestArgs,
-          expected_factory_definition_digest: input.factoryDefinitionDigest ?? "",
-          source_session_id: input.restartOfSessionId,
-        }
-      : null;
+  const { commandFactoryId, creationRequest, factoryDefinitionDigest } = input;
   const commandArgs =
-    confirmationArgs && input.commandFactoryId !== undefined
+    creationRequest && commandFactoryId !== undefined && factoryDefinitionDigest !== undefined
       ? {
-          ...confirmationArgs,
-          target_factory_id: input.commandFactoryId ?? undefined,
+          ...args,
+          target_request_id: creationRequest.id,
+          target_request_hash: creationRequest.fingerprint,
+          expected_factory_definition_digest: factoryDefinitionDigest ?? "",
+          source_session_id: input.restartOfSessionId,
+          target_factory_id: commandFactoryId ?? undefined,
           draft_specification: input.draftSpecification || undefined,
           auto_approve_plan_stage: input.autoApprovePlanStage || undefined,
         }
       : null;
+  // The plain RPC neither replays a request nor confirms a definition, so a
+  // partial command must not fall through to it.
+  if (
+    !commandArgs &&
+    (creationRequest ||
+      commandFactoryId !== undefined ||
+      factoryDefinitionDigest !== undefined ||
+      input.restartOfSessionId ||
+      input.draftSpecification ||
+      input.autoApprovePlanStage)
+  ) {
+    throw new Error(
+      "A session command needs a creation request id, a factory and a confirmed definition.",
+    );
+  }
   if (
     input.workflowSelection &&
     (!commandArgs ||
@@ -468,16 +454,7 @@ export async function createSessionWithFirstJob(input: {
           ...commandArgs,
           ...(input.workflowSelection ? { p_workflow_selection: input.workflowSelection } : {}),
         })
-    : confirmationArgs
-      ? admin.rpc("create_confirmed_factory_session_once_with_first_job", confirmationArgs)
-      : requestArgs
-        ? input.restartOfSessionId
-          ? admin.rpc("restart_session_once_with_first_job", {
-              ...requestArgs,
-              source_session_id: input.restartOfSessionId,
-            })
-          : admin.rpc("create_session_once_with_first_job", requestArgs)
-        : admin.rpc("create_session_with_first_job_and_attachments", args);
+    : admin.rpc("create_session_with_first_job_and_attachments", args);
   const { data, error } = await query.single();
 
   if (error || !data) {
@@ -786,26 +763,16 @@ export async function enqueueSessionJobWithRun(
     runType: input.runType,
     stage: { stageId: session.current_stage_id },
   });
-  const args = {
+  const { data, error } = await admin.rpc("enqueue_session_retry_with_checkpoint", {
     p_session_id: session.id,
     p_workspace_id: session.workspace_id,
     p_expected_stage_id: session.current_stage_id,
     p_agent_model_provider: runConfig.modelProvider,
     p_agent_model_name: runConfig.modelName,
     p_run_type: runConfig.runType,
-  };
-  const { data, error } =
-    input.retryRunId === undefined
-      ? await admin.rpc("enqueue_session_job_with_run", {
-          ...args,
-          p_requested_by_member_id: input.requestedByMemberId ?? undefined,
-          p_trigger_type: input.triggerType,
-        })
-      : await admin.rpc("enqueue_session_retry_with_checkpoint", {
-          ...args,
-          p_requested_by_member_id: input.requestedByMemberId,
-          p_retry_run_id: input.retryRunId,
-        });
+    p_requested_by_member_id: input.requestedByMemberId,
+    p_retry_run_id: input.retryRunId,
+  });
   if (error) throw error;
   const queued = data?.[0];
   if (!queued) throw new Error("Wallie enqueue returned no job.");
@@ -875,7 +842,6 @@ export async function retryWallieRun(input: {
     requestedByMemberId: input.requestedByMemberId,
     runType: validated.runType,
     session: validated.session,
-    triggerType: "manual_retry",
     retryRunId: existingRun.id,
     wake: input.wake,
   });

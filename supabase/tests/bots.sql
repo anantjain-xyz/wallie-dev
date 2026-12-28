@@ -69,8 +69,7 @@ from unnest(array[
   'public.claim_bot_turn()',
   'public.heartbeat_bot_turn(uuid,uuid,uuid)',
   'public.append_bot_turn_message(uuid,uuid,uuid,uuid,public.bot_message_author,public.bot_message_kind,text,jsonb)',
-  'public.finish_bot_turn(uuid,uuid,uuid,public.bot_turn_status,bigint,bigint,numeric,text,text)',
-  'public.recover_expired_bot_turns(integer)'
+  'public.finish_bot_turn(uuid,uuid,uuid,public.bot_turn_status,bigint,bigint,numeric,text,text)'
 ]::regprocedure[]) signature;
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'internal bot helpers are not callable by API roles')
@@ -462,9 +461,7 @@ select ok((select status = 'failed' and error_code = 'provider_unavailable' and 
 -- ===========================================================================
 -- The second claim (owner's bot) expired above. Recovery requeues it.
 select pg_temp.as_service();
-set local role service_role;
-select is(public.recover_expired_bot_turns(), 1, 'recovery handles the expired turn');
-reset role;
+select is(internal.recover_expired_bot_turns(32), 1, 'recovery handles the expired turn');
 select ok((select status = 'queued' and attempt_id is null and lease_id is null and lease_expires_at is null
     and deadline_at is null and attempt_count = 1 and finished_at is null
     from public.bot_turns where id = (select turn_id from claims where label = 'second')),
@@ -504,9 +501,7 @@ select ok((select turn_id = (select turn_id from claims where label = 'second') 
 update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'second');
 select pg_temp.as_service();
-set local role service_role;
-select is(public.recover_expired_bot_turns(10), 1, 'recovery handles the exhausted turn');
-reset role;
+select is(internal.recover_expired_bot_turns(10), 1, 'recovery handles the exhausted turn');
 select ok((select status = 'failed' and error_code = 'lease_expired' and finished_at is not null and attempt_count = 3
     from public.bot_turns where id = (select turn_id from claims where label = 'second')),
   'a turn whose lease expired on every attempt fails with a clear error');
@@ -520,9 +515,7 @@ reset role;
 update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'fourth');
 select pg_temp.as_service();
-set local role service_role;
-select is(public.recover_expired_bot_turns(), 1, 'recovery handles the superseded turn');
-reset role;
+select is(internal.recover_expired_bot_turns(32), 1, 'recovery handles the superseded turn');
 select ok((select status = 'canceled' and error_code = 'superseded' and finished_at is not null
     from public.bot_turns where id = (select turn_id from claims where label = 'fourth')),
   'the expired turn is canceled as superseded');

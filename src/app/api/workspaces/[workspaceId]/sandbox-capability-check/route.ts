@@ -94,6 +94,7 @@ export async function POST(request: Request, context: RouteContext) {
         admin,
         checkId: started.check.id,
         repository: started.repository,
+        startedAt: started.check.checkedAt,
         userId: access.context.user.id,
         workspaceId: access.context.workspace.id,
       });
