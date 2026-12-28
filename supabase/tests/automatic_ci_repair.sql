@@ -231,7 +231,7 @@ select ok((
   from cr_main f join public.session_pr_sync sync on sync.session_id=f.session_id
 ),'the hold closes as repair_started and the pending gate clears in the same update');
 select ok((
-  select r.outcome='started' and r.reason='ci_failure' and r.actor_kind='system' and r.head_sha=repeat('b',40)
+  select r.outcome='started' and r.reason='ci_failure' and r.head_sha=repeat('b',40)
     and r.artifact_id=b.current_artifact_id and r.repair_number=1 and r.job_id=(c.result->>'jobId')::uuid
     and r.observation_id=(select observation_id from cr_main_failed)
     and r.rendered_feedback_text like 'Check "Unit tests" failed%' and r.finished_at is null

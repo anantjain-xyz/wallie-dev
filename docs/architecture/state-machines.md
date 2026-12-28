@@ -743,7 +743,7 @@ The worker reads feedback with `loadJobFeedback()` (`src/lib/pipeline/job-feedba
 
 ### Run retention policy
 
-**State lives in** `public.factory_run_retention` (limits, `last_swept_at`); `public.workspace_run_retention` holds workspace-level limits that no sweep reads, and `save_workspace_run_retention` always refuses (PT409).
+**State lives in** `public.factory_run_retention` (limits, `last_swept_at`).
 Saves compare the expected limits (PT409), and shortening a limit needs confirmation (PT422). Shortening the transcript or evidence limit expires the workspace's running and completed exports (trigger `revoke_exports_on_stricter_retention`). A save that changes a limit clears `last_swept_at`. Sweeps pick the policy with the oldest `last_swept_at`.
 
 ### Run export

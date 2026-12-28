@@ -105,7 +105,7 @@ select public.pin_session_validation_plan(run_id, repeat('a', 40), repeat('b', 4
 insert into storage.objects(bucket_id, name, metadata)
 select 'session-validation-evidence', pg_temp.diagnosis_fixture_id(11)::text || '/' || run_id::text || '/' || asset_id::text,
   '{"mimetype":"text/plain","size":20}' from diagnosis_source;
-select public.record_session_validation_evidence(run_id, repeat('a', 40), repeat('b', 40),
+select internal.record_session_validation_evidence(run_id, repeat('a', 40), repeat('b', 40),
   jsonb_build_array(jsonb_build_object('key', 'tests', 'command', 'pnpm test', 'provenance', 'harness', 'status', 'failed',
     'exitCode', 1, 'startedAt', clock_timestamp(), 'completedAt', clock_timestamp(), 'commitSha', repeat('a', 40),
     'treeSha', repeat('b', 40), 'finalCommitSha', repeat('a', 40), 'finalTreeSha', repeat('b', 40),

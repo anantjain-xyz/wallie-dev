@@ -194,7 +194,7 @@ update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 s
 where id = (select turn_id from claims where label = 'five');
 select throws_ok($$select pg_temp.begin_call('five', 1)$$, 'PT409', null, 'an expired lease cannot begin a call');
 select pg_temp.as_service();
-select ok(public.recover_expired_bot_turns(10) >= 1, 'fixture: recovery requeues the expired turn');
+select ok(internal.recover_expired_bot_turns(10) >= 1, 'fixture: recovery requeues the expired turn');
 select is((select status::text from public.bot_turns where id = (select turn_id from claims where label = 'five')),
   'queued', 'fixture: the turn is queued again');
 select is(pg_temp.calls_of('five'), 1, 'the lost attempt''s call is still in the ledger');
