@@ -74,6 +74,11 @@ export async function requireWorkspaceAccessById(
         .maybeSingle(),
     ]);
 
+  // Postgres refuses an id that is not a UUID.
+  if (workspaceError?.code === "22P02") {
+    return { error: "Workspace not found.", ok: false, status: 404 };
+  }
+
   if (workspaceError) {
     throw workspaceError;
   }
