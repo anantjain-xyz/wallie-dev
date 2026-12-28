@@ -34,16 +34,10 @@ export function applyAnalyticsFields(
     Record<"from" | "to" | "compare" | "dimension" | "environment", string | undefined>
   >,
   core: Fields,
-  evidence: Fields,
   scorer: Fields,
 ) {
   const next = { ...core, ...changes };
   const dateChanged = next.from !== core.from || next.to !== core.to;
-  const dimensionChanged = next.dimension !== core.dimension;
-  const environmentChanged = next.environment !== core.environment;
-  const nextEvidence = { ...evidence };
-  if (dateChanged || dimensionChanged || environmentChanged) delete nextEvidence.cursor;
-  if (dimensionChanged && nextEvidence.metric === "throughput") delete nextEvidence.bucket;
   const nextScorer = { ...scorer };
   if (dateChanged) {
     delete nextScorer.scoreSnapshot;
@@ -51,11 +45,7 @@ export function applyAnalyticsFields(
     delete nextScorer.beforeScoreRun;
     delete nextScorer.evaluationDay;
   }
-  return {
-    ...next,
-    ...(nextEvidence.period === "compare" && next.compare === "off" ? {} : nextEvidence),
-    ...nextScorer,
-  };
+  return { ...next, ...nextScorer };
 }
 
 export function analyticsFieldsHref(path: string, fields: Fields) {

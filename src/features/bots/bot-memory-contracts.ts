@@ -23,7 +23,8 @@ export type BotNoteDeleted =
   | { status: "forgotten"; message: BotThreadMessage | null }
   | { status: "not_found"; message: null };
 
-export type BotNotesErrorCode =
+/** Shared by the notes and the thread summary, both on the Memory tab. */
+export type BotMemoryErrorCode =
   | "not_found"
   | "invalid_request"
   | "unauthenticated"
@@ -31,14 +32,14 @@ export type BotNotesErrorCode =
   | "network"
   | "server";
 
-export const BOT_NOTES_ERROR_STATUS = {
+export const BOT_MEMORY_ERROR_STATUS = {
   not_found: 404,
   invalid_request: 400,
   unauthenticated: 401,
   rate_limited: 429,
   network: 0,
   server: 500,
-} as const satisfies Record<BotNotesErrorCode, number>;
+} as const satisfies Record<BotMemoryErrorCode, number>;
 
 export function botNotesApiPath(botId: string) {
   return `/api/bots/${encodeURIComponent(botId)}/notes`;
@@ -48,11 +49,11 @@ export function botNoteApiPath(botId: string, noteId: string) {
   return `${botNotesApiPath(botId)}/${encodeURIComponent(noteId)}`;
 }
 
-const KNOWN = new Set<string>(Object.keys(BOT_NOTES_ERROR_STATUS));
+const KNOWN = new Set<string>(Object.keys(BOT_MEMORY_ERROR_STATUS));
 
-export function botNotesErrorFromResponse(status: number, body: unknown): BotNotesErrorCode {
+export function botMemoryErrorFromResponse(status: number, body: unknown): BotMemoryErrorCode {
   const code = responseCode(body);
-  if (code && KNOWN.has(code) && code !== "network") return code as BotNotesErrorCode;
+  if (code && KNOWN.has(code) && code !== "network") return code as BotMemoryErrorCode;
   if (status === 429) return "rate_limited";
   if (status === 401) return "unauthenticated";
   if (status === 404) return "not_found";
@@ -64,22 +65,23 @@ export function botNotesErrorFromResponse(status: number, body: unknown): BotNot
 export async function deleteBotNote(
   botId: string,
   noteId: string,
-): Promise<{ ok: true; result: BotNoteDeleted } | { ok: false; error: BotNotesErrorCode }> {
+): Promise<{ ok: true; result: BotNoteDeleted } | { ok: false; error: BotMemoryErrorCode }> {
   try {
     const response = await fetch(botNoteApiPath(botId, noteId), {
       cache: "no-store",
       method: "DELETE",
     });
     const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, error: botNotesErrorFromResponse(response.status, body) };
+    if (!response.ok)
+      return { ok: false, error: botMemoryErrorFromResponse(response.status, body) };
     return { ok: true, result: body as BotNoteDeleted };
   } catch {
     return { ok: false, error: "network" };
   }
 }
 
-/** What a failed Forget or delete says. */
-export function botNotesErrorCopy(error: BotNotesErrorCode) {
+/** What a failed read, Forget, delete or clear says. */
+export function botMemoryErrorCopy(error: BotMemoryErrorCode) {
   switch (error) {
     case "not_found":
       return "This bot isn’t available anymore.";

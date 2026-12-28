@@ -308,11 +308,6 @@ export function ColumnChart(props: ColumnChartProps) {
     const left = `calc(${(center(index) * 100).toFixed(3)}% - ${barWidth} / 2)`;
     return { width: barWidth, x: left } as CSSProperties;
   }
-  // Attribute fallback for renderers without CSS geometry: the same bar without the 24px cap.
-  function barAttrs(index: number) {
-    const left = center(index) * 100 - barPct / 2;
-    return { width: `${barPct.toFixed(3)}%`, x: `${left.toFixed(3)}%` };
-  }
 
   const chart = (
     <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
@@ -357,7 +352,6 @@ export function ColumnChart(props: ColumnChartProps) {
                 return (
                   <g key={slot}>
                     <rect
-                      {...barAttrs(index)}
                       className="ui-viz-bar"
                       fill={color}
                       height={barHeight}
@@ -368,7 +362,6 @@ export function ColumnChart(props: ColumnChartProps) {
                     {radius > 0 ? (
                       // Squares off the bottom corners so only the top is rounded.
                       <rect
-                        {...barAttrs(index)}
                         className="ui-viz-bar"
                         fill={color}
                         height={radius}

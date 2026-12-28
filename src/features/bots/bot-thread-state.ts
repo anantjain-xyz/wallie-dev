@@ -20,7 +20,7 @@ import type {
   BotThreadPage,
   BotTurnView,
 } from "./bot-thread-contracts";
-import type { BotNotesErrorCode } from "./bot-memory-contracts";
+import type { BotMemoryErrorCode } from "./bot-memory-contracts";
 import type { BotSentImage } from "./bot-image-drafts";
 import type { BotSendErrorCode } from "./bot-send-errors";
 import type { BotRetryErrorCode, BotStopErrorCode } from "./bot-settings-contracts";
@@ -81,7 +81,7 @@ export type BotTurnStopLocal = { phase: "pending" } | { phase: "failed"; error: 
  */
 export type BotNoteLocal =
   | { phase: "forgetting" }
-  | { phase: "failed"; error: BotNotesErrorCode }
+  | { phase: "failed"; error: BotMemoryErrorCode }
   | { phase: "gone" };
 
 export type BotThreadState = {

@@ -99,7 +99,7 @@ function ShellShortcutOwner({
 }) {
   const source = useMemo(
     () => ({
-      destinations: [{ href: "/w/acme/inbox", id: "inbox", label: "Inbox" }],
+      destinations: [{ href: "/w/acme/inbox", id: "inbox" as const, label: "Inbox" }],
       hrefs: {},
       onNavigate,
       onNewSession,

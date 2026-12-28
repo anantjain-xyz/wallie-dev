@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function BranchIcon({ className, ...props }: IconProps) {
+export function BranchIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className={iconClassName(className)}
-      fill="none"
-      {...props}
-    >
+    <Icon {...props}>
       <circle cx="4.5" cy="4" r="1.5" stroke="currentColor" strokeWidth="1.2" />
       <circle cx="11.5" cy="4" r="1.5" stroke="currentColor" strokeWidth="1.2" />
       <circle cx="4.5" cy="12" r="1.5" stroke="currentColor" strokeWidth="1.2" />
@@ -18,6 +12,6 @@ export function BranchIcon({ className, ...props }: IconProps) {
         strokeWidth="1.2"
         strokeLinecap="round"
       />
-    </svg>
+    </Icon>
   );
 }

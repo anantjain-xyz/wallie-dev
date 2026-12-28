@@ -23,7 +23,6 @@ import { botImageUploadsFor, type BotSentImage } from "./bot-image-drafts";
 import { deleteBotNote } from "./bot-memory-contracts";
 import type { BotDetailsChange } from "./bot-details-panel";
 import { BotDetailsPanel } from "./bot-details-panel-lazy";
-import { useBotThreadPinnedOnResize } from "./bot-details-pin";
 import { takeComposerFocus } from "./bot-focus-intent";
 import { setBotArchivedFromClient } from "./bot-management-client";
 import { botManagementErrorCopy } from "./bot-management-contracts";
@@ -98,8 +97,6 @@ export function BotChat({
   const [details, setDetails] = useState<"closed" | "open" | "unmounted">("unmounted");
   // The panel's own close, so the header's Details button closes it the same way.
   const closeDetailsRef = useRef<(() => void) | null>(null);
-  const chatRef = useRef<HTMLDivElement>(null);
-  useBotThreadPinnedOnResize(chatRef);
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
@@ -491,7 +488,7 @@ export function BotChat({
   }
 
   return (
-    <div className="contents" ref={chatRef}>
+    <>
       <BotChatView
         canManageWorkspace={canManageWorkspace}
         className="h-full"
@@ -538,6 +535,6 @@ export function BotChat({
           open={details === "open"}
         />
       )}
-    </div>
+    </>
   );
 }

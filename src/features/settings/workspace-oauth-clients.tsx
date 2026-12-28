@@ -30,7 +30,7 @@ export async function WorkspaceOAuthClients({
   const result = await Promise.all([
     loadOAuthClientData(
       { supabase, workspaceId: workspace.id },
-      { afterOAuthClient, afterOAuthGrant, isOperator: true },
+      { afterOAuthClient, afterOAuthGrant },
     ),
     supabase
       .from("workspace_members")

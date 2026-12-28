@@ -110,7 +110,7 @@ describe("grouped workspace navigation", () => {
       );
       // Analytics views are a rail group like Factory's, with no headings.
       expect(runs.groups).toEqual([{ id: "insights", items: runs.tabs }]);
-      expect(runs.rail.insights).toEqual(runs.groups);
+      expect(runs.drawer.insights).toEqual(runs.groups);
     },
   );
 
@@ -166,7 +166,7 @@ describe("grouped workspace navigation", () => {
       label: "Wallie",
     });
     expect(wallie.groups).toEqual([]);
-    expect(wallie.rail.bots).toBeUndefined();
+    expect(wallie.drawer.bots).toBeUndefined();
   });
 
   it("recognizes Inbox as the origin of a review without carrying the inbox filter as the resource owner", () => {
@@ -213,14 +213,8 @@ describe("grouped workspace navigation", () => {
       })),
     );
     // The desktop rail shows these as the Factory group; Analytics, Factory and Workspace are the rail groups.
-    expect(factory.rail).toEqual({
-      insights: factory.drawer.insights,
-      factory: factory.groups,
-      workspace: factory.drawer.workspace,
-    });
-    expect(nav({ pathname: "/w/tandem/inbox" }).rail).toEqual(
-      nav({ pathname: "/w/tandem/inbox" }).drawer,
-    );
+    expect(Object.keys(factory.drawer)).toEqual(["insights", "factory", "workspace"]);
+    expect(factory.drawer.factory).toEqual(factory.groups);
     expect(nav({ pathname: "/w/tandem/inbox" }).groups).toEqual([]);
     // Below the rail's breakpoint the same pages are a picker, not a second column.
     const markup = renderToStaticMarkup(
@@ -432,10 +426,8 @@ describe("grouped workspace navigation", () => {
   });
 
   describe("Workspace group", () => {
-    it("lists the Workspace pages in the rail and drawer", () => {
-      const { drawer, rail } = nav({ pathname: "/w/tandem/inbox" });
-      expect(rail.workspace).toEqual(drawer.workspace);
-      expect(rail.factory).toEqual(drawer.factory);
+    it("lists the Workspace pages in the drawer", () => {
+      const { drawer } = nav({ pathname: "/w/tandem/inbox" });
       expect(drawer.workspace?.[0].items.map(({ href }) => href)).toEqual([
         "/w/tandem/workspace",
         "/w/tandem/workspace/members",
@@ -455,7 +447,6 @@ describe("grouped workspace navigation", () => {
         "Integrations",
         "Usage & retention",
       ]);
-      expect(member.rail.workspace).toEqual(member.drawer.workspace);
     });
 
     it("marks Workspace and the current page active without a factory scope", () => {

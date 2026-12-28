@@ -673,12 +673,10 @@ export function AutomationEditor({
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
             <Button
               type="button"
-              className={
-                canPublish && !publishDisabled ? "ui-button ui-button-primary" : "ui-button"
-              }
+              className={!publishDisabled ? "ui-button ui-button-primary" : "ui-button"}
               aria-describedby={snapshot ? "automation-publish-effect" : undefined}
               onClick={publish}
-              disabled={!snapshot || publishDisabled}
+              disabled={publishDisabled}
             >
               <ActionButtonLabel
                 idle={snapshot?.publishedRevisionId ? "Publish revision" : "Publish and enable"}

@@ -5,11 +5,8 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  botThreadSummaryApiPath,
-  botThreadSummaryErrorFromResponse,
-  type BotThreadSummaryView,
-} from "./bot-summary-contracts";
+import { botMemoryErrorFromResponse } from "./bot-memory-contracts";
+import { botThreadSummaryApiPath, type BotThreadSummaryView } from "./bot-summary-contracts";
 import { BotSummaryPanel } from "./bot-summary-panel";
 import { BotSummarySection } from "./bot-summary-section";
 import {
@@ -90,9 +87,9 @@ describe("bot summary state", () => {
 
   it("maps route answers to error codes", () => {
     expect(botThreadSummaryApiPath("b 1")).toBe("/api/bots/b%201/summary");
-    expect(botThreadSummaryErrorFromResponse(404, { code: "not_found" })).toBe("not_found");
-    expect(botThreadSummaryErrorFromResponse(429, null)).toBe("rate_limited");
-    expect(botThreadSummaryErrorFromResponse(500, { code: "network" })).toBe("server");
+    expect(botMemoryErrorFromResponse(404, { code: "not_found" })).toBe("not_found");
+    expect(botMemoryErrorFromResponse(429, null)).toBe("rate_limited");
+    expect(botMemoryErrorFromResponse(500, { code: "network" })).toBe("server");
   });
 });
 

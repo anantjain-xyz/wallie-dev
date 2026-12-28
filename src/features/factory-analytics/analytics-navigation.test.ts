@@ -12,7 +12,6 @@ import { analyticsCohortHref } from "./analytics-view-shared";
 
 const factoryId = "58200000-0000-4000-8000-000000000001";
 const dates = { from: "2026-11-01", to: "2026-11-07" };
-const evidence = { metric: "throughput", period: "primary", bucket: "member:a", cursor: "test" };
 const scorer = {
   scorerRevision: "58200000-0000-4000-8000-000000000002",
   cohort: "58200000-0000-4000-8000-000000000003",
@@ -74,31 +73,19 @@ describe("Analytics navigation", () => {
     }
   });
 
-  it("clears evidence and scorer selection state only when their scopes change", () => {
+  it("clears scorer selection state only when their dates change", () => {
     const { query } = recoverAnalyticsFilters({ ...dates, dimension: "person" });
     const core = analyticsCoreFields(factoryId, query);
     const fields = { ...dates, dimension: "person" };
-    expect(applyAnalyticsFields(fields, core, evidence, scorer)).toMatchObject({
-      ...scorer,
-      ...evidence,
-    });
+    expect(applyAnalyticsFields(fields, core, scorer)).toMatchObject(scorer);
     fields.dimension = "definition";
-    expect(applyAnalyticsFields(fields, core, evidence, scorer)).toMatchObject(scorer);
-    expect(applyAnalyticsFields(fields, core, evidence, scorer)).not.toHaveProperty("bucket");
+    expect(applyAnalyticsFields(fields, core, scorer)).toMatchObject(scorer);
     fields.from = "2026-11-02";
-    const changed = applyAnalyticsFields(fields, core, evidence, scorer);
+    const changed = applyAnalyticsFields(fields, core, scorer);
     expect(changed).toMatchObject({ scorerRevision: scorer.scorerRevision, cohort: scorer.cohort });
-    for (const key of ["cursor", "scoreSnapshot", "beforeScoreRun", "evaluationDay"]) {
+    for (const key of ["scoreSnapshot", "beforeScoreRun", "evaluationDay"]) {
       expect(changed).not.toHaveProperty(key);
     }
-    expect(
-      applyAnalyticsFields(
-        { ...fields, compare: "off" },
-        core,
-        { ...evidence, period: "compare" },
-        scorer,
-      ),
-    ).not.toHaveProperty("metric");
   });
 
   it("keeps the requested comparison mode instead of the computed window", () => {

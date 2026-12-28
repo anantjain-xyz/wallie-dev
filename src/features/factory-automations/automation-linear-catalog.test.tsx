@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { AutomationLinearCatalog, AutomationLinearMapping } from "./automation-linear-catalog";
+import { AutomationLinearCatalog, useAutomationLinearCatalog } from "./automation-linear-catalog";
 import { AutomationLinearFilter, AutomationLinearSample } from "./automation-resource-fields";
 
 const endpoint = "/api/example/connectors";
@@ -44,6 +44,8 @@ const inventory = {
   ],
 };
 
+const Mapping = () => useAutomationLinearCatalog().mapping;
+
 function fields(canDiscover: boolean) {
   const changed = vi.fn();
   render(
@@ -54,7 +56,7 @@ function fields(canDiscover: boolean) {
       revisionUsesLinear
       savedIds={{ state: [legacyState], team: [teamId], project: [] }}
     >
-      <AutomationLinearMapping />
+      <Mapping />
       <form aria-label="Catalog selection">
         <AutomationLinearFilter
           kind="state"

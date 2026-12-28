@@ -1,8 +1,5 @@
-import type {
-  BotThreadSummaryErrorCode,
-  BotThreadSummaryPayload,
-  BotThreadSummaryView,
-} from "./bot-summary-contracts";
+import type { BotMemoryErrorCode } from "./bot-memory-contracts";
+import type { BotThreadSummaryPayload, BotThreadSummaryView } from "./bot-summary-contracts";
 
 /** The Clear control: asking to confirm, clearing, done, or failed. */
 export type BotThreadSummaryClear =
@@ -10,12 +7,12 @@ export type BotThreadSummaryClear =
   | { phase: "confirming" }
   | { phase: "clearing" }
   | { phase: "cleared" }
-  | { phase: "failed"; error: BotThreadSummaryErrorCode };
+  | { phase: "failed"; error: BotMemoryErrorCode };
 
 /** The Summary section of the settings dialog. */
 export type BotThreadSummaryState = {
   load: "loading" | "loaded" | "failed";
-  loadError: BotThreadSummaryErrorCode | null;
+  loadError: BotMemoryErrorCode | null;
   summary: BotThreadSummaryView | null;
   clear: BotThreadSummaryClear;
 };
@@ -23,13 +20,13 @@ export type BotThreadSummaryState = {
 export type BotThreadSummaryAction =
   | { type: "load-started" }
   | { type: "loaded"; payload: BotThreadSummaryPayload }
-  | { type: "load-failed"; error: BotThreadSummaryErrorCode }
+  | { type: "load-failed"; error: BotMemoryErrorCode }
   | { type: "clear-asked" }
   | { type: "clear-cancelled" }
   | { type: "clear-started" }
   /** Gone either way: cleared now, or already clear. */
   | { type: "clear-succeeded" }
-  | { type: "clear-failed"; error: BotThreadSummaryErrorCode };
+  | { type: "clear-failed"; error: BotMemoryErrorCode };
 
 export const initialBotThreadSummaryState: BotThreadSummaryState = {
   load: "loading",

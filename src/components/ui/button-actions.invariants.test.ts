@@ -7,7 +7,6 @@ import { sourceFiles, sourceRoot } from "@/app/stylesheet.fixtures";
 
 /** Buttons that spread their action in, and what the spread holds. */
 const SPREADS: Record<string, string> = {
-  "components/insights/filter-bar.tsx": "FilterButton: the props of its caller",
   "components/ui/button.tsx": "Button: the props of its caller",
   "components/ui/filter-controls.tsx": "the props of its caller",
   "features/onboarding/step-footer.tsx": "a form to submit, or onContinue as onClick",

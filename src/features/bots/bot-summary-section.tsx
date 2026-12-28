@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useReducer, useState } from "react";
 
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 
+import { botMemoryErrorFromResponse, type BotMemoryErrorCode } from "./bot-memory-contracts";
 import {
   botThreadSummaryApiPath,
-  botThreadSummaryErrorFromResponse,
   clearBotThreadSummary,
   type BotThreadSummaryPayload,
 } from "./bot-summary-contracts";
 import { BotSummaryPanel } from "./bot-summary-panel";
+import { useBotDetailsLoad } from "./use-bot-details-load";
 import { botThreadSummaryReducer, initialBotThreadSummaryState } from "./bot-summary-state";
 
 /**
@@ -30,38 +31,14 @@ export function BotSummarySection({
   const [state, dispatch] = useReducer(botThreadSummaryReducer, initialBotThreadSummaryState);
   const [initialNow] = useState(() => new Date().toISOString());
   const { announce } = useOptionalLiveRegion();
-  const loadRef = useRef<AbortController | null>(null);
 
-  async function load() {
-    loadRef.current?.abort();
-    const controller = new AbortController();
-    loadRef.current = controller;
-    dispatch({ type: "load-started" });
-    try {
-      const response = await fetch(botThreadSummaryApiPath(botId), {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        dispatch({
-          type: "load-failed",
-          error: botThreadSummaryErrorFromResponse(response.status, body),
-        });
-        return;
-      }
-      dispatch({ type: "loaded", payload: body as BotThreadSummaryPayload });
-    } catch {
-      if (!controller.signal.aborted) dispatch({ type: "load-failed", error: "network" });
-    }
-  }
-
-  const loadOnMount = useRef(load);
-  useEffect(() => {
-    void loadOnMount.current();
-    return () => loadRef.current?.abort();
-  }, []);
+  const load = useBotDetailsLoad<BotThreadSummaryPayload, BotMemoryErrorCode>({
+    path: botThreadSummaryApiPath(botId),
+    errorFromResponse: botMemoryErrorFromResponse,
+    onStarted: () => dispatch({ type: "load-started" }),
+    onLoaded: (payload) => dispatch({ type: "loaded", payload }),
+    onFailed: (error) => dispatch({ type: "load-failed", error }),
+  });
 
   async function clear() {
     if (state.clear.phase === "clearing") return;
@@ -84,7 +61,7 @@ export function BotSummarySection({
       onAskClear={() => dispatch({ type: "clear-asked" })}
       onCancelClear={() => dispatch({ type: "clear-cancelled" })}
       onConfirmClear={() => void clear()}
-      onReload={() => void load()}
+      onReload={load}
       state={state}
     />
   );

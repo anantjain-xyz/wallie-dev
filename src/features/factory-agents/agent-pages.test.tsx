@@ -220,7 +220,7 @@ it("keeps an exact draft and factory on Cancel, then switches once on Discard", 
 
   const confirmation = await chooseOtherFactory();
   expect(confirmation).toHaveTextContent(other.name);
-  await user.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+  await user.click(within(confirmation).getByRole("button", { name: "Keep editing" }));
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(name).toHaveValue("Release review draft");
   expect(prompt).toHaveValue(text);

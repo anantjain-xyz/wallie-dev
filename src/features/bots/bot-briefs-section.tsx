@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { useBotDetailsLoad } from "./use-bot-details-load";
 
 import {
   BOT_BRIEF_LIMITS,
@@ -40,36 +41,17 @@ export function BotBriefsSection({
   const [loaded, setLoaded] = useState<BotBriefsLoad>({ phase: "loading" });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<BotBriefsErrorCode | null>(null);
-  const loadRef = useRef<AbortController | null>(null);
   const { announce } = useOptionalLiveRegion();
 
-  async function load() {
-    loadRef.current?.abort();
-    const controller = new AbortController();
-    loadRef.current = controller;
-    setLoaded((current) => (current.phase === "ready" ? current : { phase: "loading" }));
-    try {
-      const response = await fetch(botBriefsApiPath(botId), {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        setLoaded({ phase: "failed", error: botBriefsErrorFromResponse(response.status, body) });
-        return;
-      }
-      setLoaded({ phase: "ready", briefs: body as BotBriefsPayload });
-    } catch {
-      if (!controller.signal.aborted) setLoaded({ phase: "failed", error: "network" });
-    }
-  }
-
-  const loadOnMount = useRef(load);
-  useEffect(() => {
-    void loadOnMount.current();
-    return () => loadRef.current?.abort();
-  }, []);
+  const load = useBotDetailsLoad<BotBriefsPayload, BotBriefsErrorCode>({
+    path: botBriefsApiPath(botId),
+    errorFromResponse: botBriefsErrorFromResponse,
+    // A value on screen stays while it is read again.
+    onStarted: () =>
+      setLoaded((current) => (current.phase === "ready" ? current : { phase: "loading" })),
+    onLoaded: (briefs) => setLoaded({ phase: "ready", briefs }),
+    onFailed: (error) => setLoaded({ phase: "failed", error }),
+  });
 
   async function change(enabled: boolean) {
     if (saving || loaded.phase !== "ready") return;
@@ -89,7 +71,7 @@ export function BotBriefsSection({
         setSaveError(error);
         announce(botBriefsErrorCopy(error));
         // Another tab changed it: show what is stored now.
-        if (error === "stale") void load();
+        if (error === "stale") load();
         return;
       }
       const saved = body as BotBriefsSaved;
@@ -116,7 +98,7 @@ export function BotBriefsSection({
       className={className}
       loaded={loaded}
       onChange={(enabled) => void change(enabled)}
-      onReload={() => void load()}
+      onReload={load}
       saveError={saveError}
       saving={saving}
     />

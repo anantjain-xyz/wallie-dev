@@ -836,6 +836,14 @@ export function FactoryDefinitionEditor({
     setFeedback(null);
   }
 
+  /** Shows what a confirmed write left behind, in place of the edits it saved. */
+  function adoptWorkspace(current: EditorWorkspace) {
+    setSnapshot(current.snapshot);
+    setHistory(current.history);
+    setEdit(editFrom(current.snapshot, edit?.input.kind));
+    setPreview(null);
+  }
+
   async function reload() {
     await run("reload", async () => {
       const currentTarget = selected
@@ -1033,10 +1041,7 @@ export function FactoryDefinitionEditor({
         const current = await loadWorkspace();
         const verified = await verifySave(current, receipt);
         if (!verified) throw new Error("Unexpected saved draft.");
-        setSnapshot(current.snapshot);
-        setHistory(current.history);
-        setEdit(editFrom(current.snapshot, edit.input.kind));
-        setPreview(null);
+        adoptWorkspace(current);
         setFeedback(
           { kind: "success", text: typeof verified === "string" ? verified : verified.text },
           true,
@@ -1120,10 +1125,7 @@ export function FactoryDefinitionEditor({
         const status = await verifySetup(current, receipt);
         if (!status) throw new Error("Unexpected setup state.");
         notifySessionRepositoriesChanged(workspaceId);
-        setSnapshot(current.snapshot);
-        setHistory(current.history);
-        setEdit(editFrom(current.snapshot, edit?.input.kind));
-        setPreview(null);
+        adoptWorkspace(current);
         refreshProfile();
         nextSetupFocus.current =
           action.action === "create-pipeline" || (repairing && workingSource(current.snapshot))
@@ -1227,10 +1229,7 @@ export function FactoryDefinitionEditor({
         const status = await verifyActivation(current, receipt);
         if (!status) throw new Error("Unexpected activation state.");
         notifySessionRepositoriesChanged(workspaceId);
-        setSnapshot(current.snapshot);
-        setHistory(current.history);
-        setEdit(editFrom(current.snapshot, edit?.input.kind));
-        setPreview(null);
+        adoptWorkspace(current);
         setConflict(false);
         setFeedback({ kind: "success", text: status }, true);
       },

@@ -29,6 +29,7 @@ import {
   workspaceSettingsPath,
   workspaceWorkflowsPath,
 } from "@/lib/routes";
+import { toURLSearchParams } from "@/lib/utils";
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
 export type WorkspaceDestination =
@@ -39,6 +40,17 @@ export type WorkspaceDestination =
   | "factory"
   | "workspace"
   | "settings";
+
+/** The key chord that opens each destination, shown in the sidebar and bound by the shortcuts. */
+export const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
+  bots: ["G", "W"],
+  inbox: ["G", "I"],
+  sessions: ["G", "S"],
+  insights: ["G", "A"],
+  factory: ["G", "F"],
+  workspace: ["G", "O"],
+  settings: ["G", ","],
+};
 
 type FactoryAccess = "managed" | "active" | "active-managed";
 
@@ -369,12 +381,8 @@ export function resolveWorkspaceScopeHint(
       : requested && (requested.status === "archived" || allowed.includes(requested))
         ? requested.id
         : null;
-  const next = new URLSearchParams();
-  for (const [key, value] of Object.entries(search)) {
-    if (key === WORKSPACE_SCOPE_HINT) continue;
-    for (const entry of typeof value === "string" ? [value] : (value ?? []))
-      next.append(key, entry);
-  }
+  const next = toURLSearchParams(search);
+  next.delete(WORKSPACE_SCOPE_HINT);
   if (factory) next.set(FACTORY_QUERY_PARAM, factory);
   return `${location.indexPath}${next.size ? `?${next}` : ""}`;
 }

@@ -1,6 +1,7 @@
 import {
   archiveSessionFromClient,
   isExhaustedFeedbackReceipt,
+  isFeedbackReceipt,
   isSessionPhaseMutationResult,
   unarchiveSessionFromClient,
 } from "@/features/sessions/client";
@@ -247,17 +248,6 @@ type PhaseFeedbackAnswer = Partial<SessionPhaseMutationResult> & {
   executionExhausted?: unknown;
   reconciliationRequired?: unknown;
 };
-
-/** The receipt the session page requires for feedback that queued a rerun. */
-function isFeedbackReceipt(body: PhaseFeedbackAnswer | null) {
-  return (
-    body !== null &&
-    [body.feedbackBatchId, body.revisionJobId, body.revisionRunId].every(
-      (id) => typeof id === "string" && id.length > 0,
-    ) &&
-    body.revisionGeneration === body.revisionJobId
-  );
-}
 
 /**
  * Request changes: the session page's reject with feedback, with the card's

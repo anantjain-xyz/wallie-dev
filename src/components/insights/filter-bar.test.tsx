@@ -20,11 +20,11 @@ describe("FilterBar", () => {
         freshness={<Freshness>Data current as of 2 Jan, 10:00 UTC</Freshness>}
         label="Run filters"
       >
-        <FilterButton>Clear</FilterButton>
+        <FilterButton href="?">Clear</FilterButton>
       </FilterBar>,
     );
     const group = screen.getByRole("group", { name: "Run filters" });
-    const row = screen.getByRole("button", { name: "Clear" }).parentElement!;
+    const row = screen.getByRole("link", { name: "Clear" }).parentElement!;
     const caption = screen.getByText("Data current as of 2 Jan, 10:00 UTC");
     expect(group).toContainElement(caption);
     expect(row).not.toContainElement(caption);
@@ -34,7 +34,7 @@ describe("FilterBar", () => {
   it("drops the panel in the plain variant", () => {
     render(
       <FilterBar label="Reporting filters" variant="plain">
-        <FilterButton>Clear</FilterButton>
+        <FilterButton href="?">Clear</FilterButton>
       </FilterBar>,
     );
     const group = screen.getByRole("group", { name: "Reporting filters" });
@@ -49,14 +49,14 @@ describe("filter row height", () => {
         <FilterChip count={3} pressed={false}>
           Open
         </FilterChip>
-        <FilterButton>Clear</FilterButton>
+        <FilterButton href="?">Clear</FilterButton>
         <SegmentedControl items={[{ label: "7d", value: "7d" }]} label="Period" value="7d" />
         <FilterSelect label="Stage" options={[{ label: "Any", value: "" }]} value="" />
       </>,
     );
     const controls = [
       screen.getByRole("button", { name: /Open/ }),
-      screen.getByRole("button", { name: "Clear" }),
+      screen.getByRole("link", { name: "Clear" }),
       screen.getByRole("group", { name: "Period" }),
       screen.getByRole("combobox"),
     ];
@@ -207,9 +207,6 @@ describe("disabled link variants", () => {
   it("render disabled buttons instead of links", () => {
     render(
       <>
-        <FilterButton disabled href="?">
-          Clear
-        </FilterButton>
         <SegmentedControl
           disabled
           items={[{ href: "?period=7d", label: "7d", value: "7d" }]}
@@ -219,23 +216,7 @@ describe("disabled link variants", () => {
       </>,
     );
     expect(screen.queryAllByRole("link")).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "7d" })).toBeDisabled();
-  });
-});
-
-describe("FilterButton", () => {
-  it("keeps the accessible name and handlers on its link variant", () => {
-    const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
-    render(
-      <FilterButton aria-label="Clear filters" href="?" id="clear" onClick={onClick}>
-        <svg aria-hidden="true" />
-      </FilterButton>,
-    );
-    const link = screen.getByRole("link", { name: "Clear filters" });
-    expect(link).toHaveAttribute("id", "clear");
-    fireEvent.click(link);
-    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 

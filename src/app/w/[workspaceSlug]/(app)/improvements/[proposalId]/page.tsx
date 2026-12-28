@@ -2,7 +2,6 @@ import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { z } from "zod";
 
 import {
   FilterBar,
@@ -47,6 +46,7 @@ import { ImprovementReviewForm } from "@/features/factory-proposals/improvement-
 import { ImprovementRunQualification } from "@/features/factory-proposals/improvement-run-qualification";
 import { loadImprovementScope } from "@/features/factory-proposals/improvement-scope";
 import { ImprovementTime, ReviewEventLabel } from "@/features/factory-proposals/improvement-status";
+import { databaseIntParam } from "@/lib/database-int-param";
 import { diagnosisReceiptSchema } from "@/lib/factory-diagnosis/contracts";
 import { getFailureCohort } from "@/lib/factory-failures/cohorts";
 import type { FactoryImprovementAdoption } from "@/lib/factory-proposals/adoption-contracts";
@@ -60,13 +60,6 @@ import {
   workspaceImprovementPath,
   workspaceImprovementsPath,
 } from "@/lib/routes";
-
-const reviewCursor = z
-  .string()
-  .regex(/^[1-9]\d*$/)
-  .transform(Number)
-  .pipe(z.number().int().positive().max(2_147_483_647))
-  .optional();
 
 const textLink = "underline decoration-border-strong underline-offset-4 hover:text-accent";
 
@@ -89,7 +82,7 @@ export default async function ImprovementPage({
     return <FactoryUnavailable title="Improvement proposal" workspaceSlug={workspaceSlug} />;
 
   const revision = factoryProposalUuidSchema.optional().safeParse(search.revision);
-  const before = reviewCursor.safeParse(search.before);
+  const before = databaseIntParam.optional().safeParse(search.before);
   const cohort = factoryProposalUuidSchema.optional().safeParse(search.cohort);
   const reviewState = proposalReviewDispositionSchema.safeParse(search.reviewState);
   const factoryQuery = { factory: scope.factoryId };

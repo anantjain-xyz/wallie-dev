@@ -43,7 +43,6 @@ export function flowSummary(
       pullRequestsFrom: "2026-01-05T08:00:00Z",
       deploymentsFrom: "2026-01-05T08:00:00Z",
       lifecycleWindowCovered: true,
-      deploymentProviderCompleteness: "complete",
       openRequests: {
         queued: 2,
         active: 1,
@@ -57,7 +56,6 @@ export function flowSummary(
     },
     freshness: {
       status: "ready",
-      lastSuccessAt: "2026-12-03T10:00:00Z",
       sourceSnapshotAt: "2026-12-03T10:00:00Z",
       evaluatedAt: "2026-12-03T10:05:00Z",
     },
@@ -106,9 +104,6 @@ export function throughputSummary(
     window,
     dimension: "model",
     observedMergeCount: 29,
-    mixedMergeCount: 2,
-    partialMergeCount: 0,
-    bucketMembershipCount: 29,
     bucketCount: 4,
     bucketsTruncated: false,
     omittedBucketMembershipCount: 0,
@@ -118,7 +113,7 @@ export function throughputSummary(
       { key: "mixed", label: "Mixed", mergeCount: 2, runCount: 7 },
       { key: "unknown", label: "Unknown", mergeCount: 2, runCount: 0 },
     ],
-    coverage: { captureStartedAt: "2026-01-05T08:00:00Z", unresolvedMergeCount: 0, partial: false },
+    coverage: { captureStartedAt: "2026-01-05T08:00:00Z", partial: false },
     evaluatedAt: "2026-12-03T10:05:00Z",
     metricKey: "canonical_merge_throughput",
     metricRevision: 1,
@@ -132,14 +127,11 @@ function costMeasure(
   return {
     metricKey: "delivery_cost",
     metricRevision: 1,
-    category: "product_attempt",
-    costState: "partial",
     knownCostUsd: 241.7,
     measuredAttempts: 88,
     estimatedAttempts: 6,
     unavailableAttempts: 1,
     pendingAttempts: 2,
-    unresolvedAttributionAttempts: 0,
     unlinkedAttempts: 0,
     knownCostPerObservedMergeUsd: 8.33,
     ratioState: "partial",
@@ -153,12 +145,9 @@ export function costSummary(
 ): Ready<"cost"> {
   return {
     ...window,
-    workspaceId: "00000000-0000-4000-8000-000000000001",
-    factoryId: "00000000-0000-4000-8000-000000000002",
     observedAt: "2026-12-03T10:05:00Z",
     mergeCohort: {
       observedMergeCount: 29,
-      unresolvedMergeCount: 0,
       captureStartedAt: "2026-01-05T08:00:00Z",
       partialCoverage: false,
     },
@@ -198,7 +187,6 @@ export function revertSummary(
     coverage: {
       captureStartedAt: "2026-01-05T08:00:00Z",
       revertEvidenceStartedAt: "2026-01-05T08:00:00Z",
-      unresolvedOriginalCount: 0,
       partial: false,
     },
     metricKey: "revert_rate",
@@ -224,15 +212,6 @@ export function deploymentTracking(
   return {
     connected: true,
     coverageFrom: "2026-01-05T08:00:00Z",
-    sources: [
-      {
-        kind: "github",
-        provider: "github",
-        environment: "production",
-        approvedAt: "2026-01-05T08:00:00Z",
-      },
-    ],
-    lastReceivedAt: "2026-12-03T09:00:00Z",
     deploymentsInWindow: 12,
     linkedDeploymentsInWindow: 9,
     trackedMergesInWindow: 29,

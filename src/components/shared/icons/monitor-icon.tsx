@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function MonitorIcon({ className, ...props }: IconProps) {
+export function MonitorIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className={iconClassName(className)}
-      fill="none"
-      {...props}
-    >
+    <Icon {...props}>
       <rect
         x="2.25"
         y="2.75"
@@ -24,6 +18,6 @@ export function MonitorIcon({ className, ...props }: IconProps) {
         strokeWidth="1.3"
         strokeLinecap="round"
       />
-    </svg>
+    </Icon>
   );
 }

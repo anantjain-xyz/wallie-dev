@@ -10,7 +10,10 @@ import type {
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { SidebarResizeHandle } from "@/components/app-shell/sidebar-resize-handle-lazy";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
-import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
+import {
+  DESTINATION_SHORTCUTS,
+  type WorkspaceDestination,
+} from "@/components/app-shell/workspace-location";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
@@ -28,16 +31,6 @@ export type ShellNavItem = {
   href: string;
   id: WorkspaceDestination;
   label: string;
-};
-
-const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
-  bots: ["G", "W"],
-  inbox: ["G", "I"],
-  sessions: ["G", "S"],
-  insights: ["G", "A"],
-  factory: ["G", "F"],
-  workspace: ["G", "O"],
-  settings: ["G", ","],
 };
 
 const navIconPaths = {

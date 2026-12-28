@@ -2,14 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { VERIFIED_SNAPSHOT_RECHECK_MS } from "@/features/wallie/verified-snapshot-subscription";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 
 import type { BotListEntry } from "./bot-management-contracts";
-import {
-  BOT_UNREAD_RECHECK_MS,
-  createBotUnreadSubscription,
-  parseBotUnreadRows,
-} from "./bot-unread-subscription";
+import { createBotUnreadSubscription, parseBotUnreadRows } from "./bot-unread-subscription";
 
 type Handler = (change?: unknown) => void;
 type Control = { handlers: Map<string, Handler[]> };
@@ -226,8 +223,23 @@ describe("bot unread subscription", () => {
     trigger(`workspace_members:UPDATE:id=eq.${memberId}`);
     await settle();
     expect(fetchUnread).toHaveBeenCalledTimes(2);
-    await settle(BOT_UNREAD_RECHECK_MS * 2);
+    await settle(VERIFIED_SNAPSHOT_RECHECK_MS * 2);
     expect(fetchUnread).toHaveBeenCalledTimes(3);
+  });
+
+  it("clears offline and reads again when the connection returns", async () => {
+    const fetchUnread = vi.fn(async () => bots(2));
+    const subscription = setup(fetchUnread);
+    await settle();
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    window.dispatchEvent(new Event("offline"));
+    expect(subscription.getSnapshot()).toEqual({ status: "offline", bots: null, unread: null });
+
+    onLine.mockRestore();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 2 });
+    expect(fetchUnread).toHaveBeenCalledTimes(2);
   });
 
   it("lets a read marker's answer supersede a read in flight, for that bot only", async () => {

@@ -2,43 +2,17 @@
 
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSubNavigation } from "@/components/app-shell/workspace-subnavigation";
+import { navigate } from "@/components/ui/next-link.fixtures";
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { OnThisPage } from "@/components/ui/page-sections-client";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
-const navigate = vi.fn();
-
-vi.mock("next/link", () => ({
-  useLinkStatus: () => ({ pending: false }),
-  default: ({
-    children,
-    href,
-    onNavigate,
-    ...props
-  }: {
-    children: ReactNode;
-    href: string;
-    onNavigate?: (event: { preventDefault: () => void }) => void;
-  } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a
-      href={href}
-      {...props}
-      onClick={(event) => {
-        onNavigate?.({ preventDefault: () => {} });
-        navigate(href);
-        event.preventDefault();
-      }}
-    >
-      {children}
-    </a>
-  ),
-}));
+vi.mock("next/link", async () => (await import("@/components/ui/next-link.fixtures")).linkModule);
 
 setUpOverlayDom();
 
