@@ -91,6 +91,22 @@ describe("createSessionFromClient", () => {
         "A session was already created for that request. Check Sessions before starting another.",
     });
   });
+  it("says that the Linear issue already has a session", async () => {
+    mockFetch({
+      body: { error: "Private diagnostic", code: "linear_issue_already_linked" },
+      ok: false,
+      status: 409,
+    });
+    await expect(
+      createSessionFromClient({
+        linearIssueUrl: "https://linear.app/acme/issue/TEAM-42/title",
+        workspaceId: WORKSPACE_ID,
+      }),
+    ).rejects.toMatchObject({
+      creationRejected: true,
+      message: "This Linear issue already has a session. Look for its title in Sessions.",
+    });
+  });
   it("keeps the caller's request identity across retries", async () => {
     const fetchMock = mockFetch({
       body: { number: 7, canonicalUrl: "/w/acme/sessions/7" },

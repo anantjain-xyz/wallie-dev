@@ -73,6 +73,8 @@ function sessionCreationErrorCopy(
   switch (code) {
     case "session_request_conflict":
       return "A session was already created for that request. Check Sessions before starting another.";
+    case "linear_issue_already_linked":
+      return "This Linear issue already has a session. Look for its title in Sessions.";
     case "factory_access_denied":
       return "You can’t start a session with these factory settings.";
     case "factory_archived":

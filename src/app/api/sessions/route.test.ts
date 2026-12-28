@@ -1237,6 +1237,7 @@ describe("POST /api/sessions", () => {
     );
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
+      code: "linear_issue_already_linked",
       error: "This Linear issue already has a session. Search for TEAM-42 to find it.",
     });
   });

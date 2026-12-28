@@ -53,6 +53,7 @@ type SessionCreationErrorCode =
   | "factory_execution_unready"
   | "factory_pipeline_unavailable"
   | "factory_repository_unavailable"
+  | "linear_issue_already_linked"
   | "session_attachments_changed"
   | "session_options_changed"
   | "session_request_conflict"
@@ -730,6 +731,7 @@ export async function createSessionCommand({
           return creationFailure(
             "conflict",
             `This Linear issue already has a session. Search for ${linearIssueId} to find it.`,
+            "linear_issue_already_linked",
           );
         }
         break;
