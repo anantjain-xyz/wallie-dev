@@ -128,7 +128,7 @@ select is((select array_agg(distinct rework_stage_slug || coalesce(rework_stage_
 
 -- Linear statuses the reconciler has seen.
 select is(array(select role || ' ' || privilege from unnest(array['anon', 'authenticated', 'service_role']) role,
-    unnest(array['select', 'insert', 'update', 'delete']) privilege
+    unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) privilege
   where has_table_privilege(role, 'public.linear_observed_statuses', privilege) order by 1),
   array['service_role delete', 'service_role insert', 'service_role select', 'service_role update'],
   'only the server reads and writes the observed Linear statuses');

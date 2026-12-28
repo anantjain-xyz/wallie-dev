@@ -28,7 +28,7 @@ comment on column public.linear_observed_statuses.mapped_names is
   'The name a status mapping matched last. A status whose current name matches nothing follows it while the mappings give every name here the same action.';
 
 alter table public.linear_observed_statuses enable row level security;
-revoke all on table public.linear_observed_statuses from public, anon, authenticated;
+revoke all on table public.linear_observed_statuses from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table public.linear_observed_statuses to service_role;
 
 -- A session that Done or Canceled ended is archived and not observed again, so

@@ -356,7 +356,15 @@ describe("reconcileLinearState", () => {
     );
     expect(result.canceled).toBe(1);
     expect(recordStatuses).toHaveBeenLastCalledWith(
-      [expect.objectContaining({ mapped_names: [mapped], status_name: renamed })],
+      // The learned name is left out of the write, so it stays as stored.
+      [
+        {
+          linear_state_id: "state-1",
+          observed_at: expect.any(String),
+          status_name: renamed,
+          workspace_id: "workspace-1",
+        },
+      ],
       { onConflict: "workspace_id,linear_state_id" },
     );
   });

@@ -101,7 +101,9 @@ const observedStatusRefreshMs = 24 * 60 * 60_000;
 
 /**
  * Remembers the Linear statuses a sweep saw, by ID. A name that a mapping matches replaces the
- * earlier one; a name that matches nothing keeps it. Unchanged statuses are written once a day.
+ * earlier one. A name that matches nothing leaves the stored one out of the write: this snapshot
+ * may be older than what an overlapping sweep has just learned. Unchanged statuses are written
+ * once a day.
  */
 export async function recordObservedLinearStatuses(
   admin: AdminClient,
@@ -111,36 +113,39 @@ export async function recordObservedLinearStatuses(
 ): Promise<void> {
   const config = { ...DEFAULT_LINEAR_ROUTING_CONFIG, statusMappings: snapshot.statusMappings };
   const now = Date.now();
-  const rows = new Map<string, TablesInsert<"linear_observed_statuses">>();
+  const matched = new Map<string, TablesInsert<"linear_observed_statuses">>();
+  const unmatched = new Map<string, TablesInsert<"linear_observed_statuses">>();
   for (const observation of observations) {
     if (!observation) continue;
     const { stateId, statusName } = observation;
     const known = snapshot.observedStatuses.get(stateId);
-    const mappedNames = classifyLinearStatus(statusName, config).route
-      ? [statusName]
-      : (known?.mappedNames ?? []);
+    const isMatched = classifyLinearStatus(statusName, config).route !== null;
     if (
       known?.name === statusName &&
-      known.mappedNames.join("\n") === mappedNames.join("\n") &&
+      (!isMatched || known.mappedNames.join("\n") === statusName) &&
       now - Date.parse(known.observedAt) < observedStatusRefreshMs
     ) {
       continue;
     }
-    rows.set(stateId, {
+    const row = {
       linear_state_id: stateId,
-      mapped_names: mappedNames,
       observed_at: new Date(now).toISOString(),
       status_name: statusName,
       workspace_id: workspaceId,
-    });
+    };
+    if (isMatched) matched.set(stateId, { ...row, mapped_names: [statusName] });
+    else unmatched.set(stateId, row);
   }
-  if (rows.size === 0) return;
-  // One order for every sweep, so two of them cannot wait on each other's rows.
-  const ordered = [...rows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row);
-  const { error } = await admin
-    .from("linear_observed_statuses")
-    .upsert(ordered, { onConflict: "workspace_id,linear_state_id" });
-  if (error) throw error;
+  // An upsert updates only the columns that its rows carry, so the two kinds go separately.
+  for (const rows of [matched, unmatched]) {
+    if (rows.size === 0) continue;
+    // One order for every sweep, so two of them cannot wait on each other's rows.
+    const ordered = [...rows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row);
+    const { error } = await admin
+      .from("linear_observed_statuses")
+      .upsert(ordered, { onConflict: "workspace_id,linear_state_id" });
+    if (error) throw error;
+  }
 }
 
 export async function saveLinearStatusMappings(input: {

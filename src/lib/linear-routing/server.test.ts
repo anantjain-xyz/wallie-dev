@@ -161,26 +161,26 @@ describe("recordObservedLinearStatuses", () => {
       seen("new", "Triage"),
       seen("from-receipt", "Dropped"),
     ]);
-    const written = (id: string, name: string, mapped: string[]) =>
-      expect.objectContaining({
-        linear_state_id: id,
-        mapped_names: mapped,
-        status_name: name,
-        workspace_id: "workspace",
-      });
+    const written = (id: string, name: string, mapped: { mapped_names?: string[] } = {}) => ({
+      linear_state_id: id,
+      observed_at: expect.any(String),
+      status_name: name,
+      workspace_id: "workspace",
+      ...mapped,
+    });
+    // An unmatched name leaves the stored names out of the write, so a sweep with an
+    // older snapshot cannot erase what another one has just learned.
     expect(upserts).toEqual([
       [
-        written("from-receipt", "Dropped", ["Canceled", "Duplicate"]),
-        written("new", "Triage", []),
-        written("old", "Rework", ["Rework"]),
-        written("remapped", "in  progress", ["in  progress"]),
-        written("renamed", "Shipped", ["Done"]),
+        written("old", "Rework", { mapped_names: ["Rework"] }),
+        written("remapped", "in  progress", { mapped_names: ["in  progress"] }),
       ],
+      [written("from-receipt", "Dropped"), written("new", "Triage"), written("renamed", "Shipped")],
     ]);
     await recordObservedLinearStatuses(admin as never, "workspace", snapshot, [
       seen("same", "Todo"),
     ]);
-    expect(upserts).toHaveLength(1);
+    expect(upserts).toHaveLength(2);
   });
 });
 
