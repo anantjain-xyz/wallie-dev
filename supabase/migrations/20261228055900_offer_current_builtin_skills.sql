@@ -130,6 +130,11 @@ $skill$)
   from next_revisions next join catalog using (slug);
 $_$;
 
+-- One factory that cannot be locked undoes this for all of them. A request through
+-- the API ends after at most 8 seconds (its statement_timeout), so wait longer than
+-- that for a manager who is saving a skill.
+set lock_timeout = '10s';
+
 select internal.provision_factory_builtin_skills(workspace_id, id)
 from public.factories
 order by workspace_id, id;
