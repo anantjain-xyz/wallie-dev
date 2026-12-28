@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
-import { ACTIVE_AGENT_RUN_STATUSES, stopRunSandbox } from "@/lib/pipeline/cancel";
+import { isActiveAgentRunStatus, stopRunSandbox } from "@/lib/pipeline/cancel";
 import type { SandboxConnection } from "@/lib/sandbox/types";
 import { heldAttempts } from "@/lib/worker/heartbeat-attempts";
 import { redactedLogError } from "@/lib/worker/log-error";
@@ -141,8 +141,8 @@ export async function sweepStalledRuns(
       options.workspaceId,
     ),
     loadPinnedRecoverySettings(admin, candidates),
-    loadStallTimeouts(admin, workspaceIds),
-    loadMaxRetries(admin, workspaceIds),
+    loadWorkspaceSetting(admin, workspaceIds, "stall_timeout_ms", 1),
+    loadWorkspaceSetting(admin, workspaceIds, "max_retries", 0),
   ]);
   if (!runs) {
     incomplete("attempt_runs_unreadable");
@@ -194,7 +194,7 @@ export async function sweepStalledRuns(
     }
     // An owned terminal failure is already resolved transactionally. Legacy
     // terminal runs are history, not evidence about the latest queue claim.
-    if (ownedRun && !isActiveRun(ownedRun)) continue;
+    if (ownedRun && !isActiveAgentRunStatus(ownedRun.status)) continue;
     const pinned = pinnedSettings.get(job.id);
     const timeoutMs =
       pinned?.stallTimeoutMs ?? stallTimeouts.get(job.workspace_id) ?? defaultStallTimeoutMs;
@@ -268,7 +268,7 @@ export async function sweepStalledRuns(
     // can start during stop(), but its distinct run/sandbox is never selected.
     const resolvedRuns = ownedRun
       ? [ownedRun]
-      : jobRuns.filter((run) => run.attempt_count === null && isActiveRun(run));
+      : jobRuns.filter((run) => run.attempt_count === null && isActiveAgentRunStatus(run.status));
     for (const run of resolvedRuns) {
       result.stalledRunIds.push(run.id);
       if (!(await insertRunErrorMessage(admin, run, reason)))
@@ -342,10 +342,6 @@ function attemptEntity(job: ClaimedJob) {
     jobId: job.id,
     attemptCount: job.attempt_count,
   };
-}
-
-function isActiveRun(run: RecoveryRun) {
-  return (ACTIVE_AGENT_RUN_STATUSES as readonly string[]).includes(run.status);
 }
 
 async function loadClaimedJobs(
@@ -455,66 +451,32 @@ async function loadHeldAttempts(admin: AdminClient, nowMs: number) {
   return heldAttempts(data ?? []);
 }
 
-/**
- * Load stall_timeout_ms from workspace_agent_config for a set of workspaces.
- */
-async function loadStallTimeouts(
+/** Whole-number workspace overrides of one worker setting; missing entries use the default. */
+async function loadWorkspaceSetting(
   admin: AdminClient,
   workspaceIds: string[],
+  key: "max_retries" | "stall_timeout_ms",
+  minimum: number,
 ): Promise<Map<string, number> | null> {
-  const result = new Map<string, number>();
-
-  if (workspaceIds.length === 0) return result;
-
   const { data, error } = await admin
     .from("workspace_agent_config")
     .select("workspace_id, value_json")
     .in("workspace_id", workspaceIds)
-    .eq("key", "stall_timeout_ms");
+    .eq("key", key);
 
   if (error) {
-    console.error("[stall-detector] failed to load stall timeouts", { error: error.message });
+    console.error("[stall-detector] failed to load workspace settings", {
+      error: error.message,
+      key,
+    });
     return null;
   }
 
-  for (const row of data ?? []) {
-    const value = row.value_json;
-    if (typeof value === "number" && Number.isInteger(value) && value > 0) {
-      result.set(row.workspace_id, value);
-    }
-  }
-
-  return result;
-}
-
-/**
- * Load max_retries per workspace; missing entries fall back to the default.
- */
-async function loadMaxRetries(
-  admin: AdminClient,
-  workspaceIds: string[],
-): Promise<Map<string, number> | null> {
   const result = new Map<string, number>();
-
-  if (workspaceIds.length === 0) return result;
-
-  const { data, error } = await admin
-    .from("workspace_agent_config")
-    .select("workspace_id, value_json")
-    .in("workspace_id", workspaceIds)
-    .eq("key", "max_retries");
-
-  if (error) {
-    console.error("[stall-detector] failed to load max retries", { error: error.message });
-    return null;
-  }
-
-  for (const row of data ?? []) {
-    const value = row.value_json;
-    if (typeof value === "number" && Number.isInteger(value) && value >= 0) {
-      result.set(row.workspace_id, value);
+  for (const { value_json: value, workspace_id } of data ?? []) {
+    if (typeof value === "number" && Number.isInteger(value) && value >= minimum) {
+      result.set(workspace_id, value);
     }
   }
-
   return result;
 }

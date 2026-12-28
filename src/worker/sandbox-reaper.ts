@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { listRunningSandboxes, redactSandboxProviderError, stopSandboxById } from "@/lib/sandbox";
-import { STALE_SANDBOX_CAPABILITY_CHECK_MS } from "@/lib/sandbox-capabilities/constants";
+import { isActiveAgentRunStatus } from "@/lib/pipeline/cancel";
+import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
 import { loadAllConnectedSandboxConnections } from "@/lib/sandbox-connections/server";
 import { loadSandboxProtectedJobAttempts } from "@/lib/sandbox-connections/run-cleanup-ownership";
 import type { SandboxConnection } from "@/lib/sandbox/types";
@@ -255,7 +256,7 @@ async function loadKnownConnectionSandboxState(input: {
       sessionId: row.session_id,
       ...(row.agent_job_id ? { jobId: row.agent_job_id } : {}),
     });
-    if (isActiveRunStatus(row.status) || row.source_recovery_required) {
+    if (isActiveAgentRunStatus(row.status) || row.source_recovery_required) {
       active.add(row.sandbox_id);
     }
   }
@@ -263,7 +264,7 @@ async function loadKnownConnectionSandboxState(input: {
   for (const row of checkRows) {
     if (!row.sandbox_id) continue;
     known.add(row.sandbox_id);
-    if (isActiveCapabilityCheck(row)) {
+    if (readSandboxCapabilityCheckOutcome(row).status === "running") {
       active.add(row.sandbox_id);
     }
   }
@@ -312,10 +313,6 @@ async function loadProtectedJobAttempts(
   }
 }
 
-function isActiveRunStatus(status: Tables<"agent_runs">["status"]) {
-  return status === "queued" || status === "started" || status === "running";
-}
-
 /**
  * A sign-in still waiting on its command, as `begin_sandbox_connection_mutation`
  * counts it. An authenticated flow has already read its auth cache, so its
@@ -325,11 +322,4 @@ function isActiveCodexAuthFlow(row: CodexAuthFlowSandboxRow) {
   if (row.status !== "starting" && row.status !== "prompted") return false;
   const expiresAt = Date.parse(row.expires_at);
   return Number.isNaN(expiresAt) || expiresAt > Date.now();
-}
-
-function isActiveCapabilityCheck(row: CapabilityCheckSandboxRow) {
-  if (row.status !== "running") return false;
-  const checkedAt = Date.parse(row.checked_at);
-  if (Number.isNaN(checkedAt)) return true;
-  return Date.now() - checkedAt <= STALE_SANDBOX_CAPABILITY_CHECK_MS;
 }

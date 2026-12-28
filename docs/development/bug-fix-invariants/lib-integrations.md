@@ -789,7 +789,7 @@ How to read this: [README](README.md).
 - Root cause: missing-ownership-fence
 - Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > past its grace period and with no source to recover, the reaper stops the sandbox of every ended run except a successful one whose exact attempt an open job, or a succeeded job with a fresh worker heartbeat, still claims”
   - With the bug back: `Counterexample: [[{"heartbeatAge":60000,"jobStatus":"success","runs":["success"]}]]`
-- Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > with no source to recover, retiring a Vercel connection refuses, stopping nothing, exactly while a successful run of the workspace is still claimed that way, and otherwise stops every sandbox of an ended run”
+- Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > with no source to recover, retiring a Vercel connection refuses, stopping nothing, exactly while a run is open or a successful one is still claimed that way, and otherwise stops every recorded sandbox”
   - With the bug back: `Counterexample: [[{"heartbeatAge":0,"jobStatus":"success","runs":["success"]}]]`
 - Test: `src/worker/sandbox-cleanup-ownership.invariants.test.ts`, “sandbox cleanup of finished runs > with no source to recover, retiring an E2B connection refuses, stopping nothing, exactly while a run is open or a successful one is still claimed that way, and otherwise stops every recorded sandbox”
   - With the bug back: `Counterexample: [[{"heartbeatAge":60000,"jobStatus":"success","runs":["success"]}]]`

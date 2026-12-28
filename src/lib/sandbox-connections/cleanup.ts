@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { listRunningSandboxes, stopSandboxById } from "@/lib/sandbox";
 import type { SandboxConnection } from "@/lib/sandbox/types";
-import { STALE_SANDBOX_CAPABILITY_CHECK_MS } from "@/lib/sandbox-capabilities/constants";
+import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { hasRetainedSandboxSource, loadSandboxProtectedJobAttempts } from "./run-cleanup-ownership";
 import { SandboxConnectionActiveWorkError } from "./server";
@@ -28,7 +28,6 @@ export async function stopVercelWorkspaceOwnedSandboxes(input: {
   admin: AdminClient;
   connection: VercelConnection;
   workspaceId: string;
-  requireAllOwned?: boolean;
 }): Promise<void> {
   if (await hasRetainedSandboxSource(input.admin, input)) {
     throw new SandboxConnectionActiveWorkError();
@@ -96,29 +95,22 @@ export async function stopVercelWorkspaceOwnedSandboxes(input: {
     }
   }
   for (const row of checkRows) {
-    if (row.sandbox_id && isActiveCapabilityCheck(row)) {
+    if (row.sandbox_id && readSandboxCapabilityCheckOutcome(row).status === "running") {
       activeAnywhere.add(row.sandbox_id);
     }
   }
 
   // Disconnect must retain credentials if another live owner prevents us from
   // retiring one of this workspace's recorded sandbox obligations.
-  if (input.requireAllOwned && [...ownedByWorkspace].some((id) => activeAnywhere.has(id))) {
+  if ([...ownedByWorkspace].some((id) => activeAnywhere.has(id))) {
     throw new SandboxConnectionActiveWorkError();
   }
 
   for (const sandbox of sandboxes) {
-    if (!ownedByWorkspace.has(sandbox.id) || activeAnywhere.has(sandbox.id)) continue;
+    if (!ownedByWorkspace.has(sandbox.id)) continue;
     await stopSandboxById(sandbox.id, {
       connection: input.connection,
       throwOnError: true,
     });
   }
-}
-
-function isActiveCapabilityCheck(row: CapabilityCheckSandboxRow, now = Date.now()) {
-  if (row.status !== "running") return false;
-  const checkedAt = Date.parse(row.checked_at);
-  if (Number.isNaN(checkedAt)) return true;
-  return now - checkedAt <= STALE_SANDBOX_CAPABILITY_CHECK_MS;
 }
