@@ -5,7 +5,7 @@ import { z } from "zod";
 import { automationFilterTextSchema } from "@/lib/factory-automations/contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-import { pullRequestEventSchema } from "./webhook-payloads";
+import { pullRequestAuthorKind, pullRequestEventSchema } from "./webhook-payloads";
 
 const githubId = z.number().int().positive().safe();
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
@@ -56,6 +56,7 @@ export async function captureGitHubAutomationPullRequest(payload: unknown, deliv
       p_base_branch: pr.base.ref,
       p_head_branch: pr.head.ref,
       p_head_sha: pr.head.sha,
+      ...pullRequestAuthorKind(pr),
       ...(pr.head.repo ? { p_head_repository_id: pr.head.repo.id } : {}),
       ...(merged && pr.merge_commit_sha ? { p_merge_commit_sha: pr.merge_commit_sha } : {}),
     })

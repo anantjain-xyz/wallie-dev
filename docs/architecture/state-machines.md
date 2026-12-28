@@ -1659,7 +1659,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 ### GitHub pull request automation event
 
 **State lives in** `internal.github_automation_pr_deliveries.(disposition, provider_updated_at)` (append-only). **Owners**: `ingest_factory_github_automation_pr`; `src/features/github/pr-automation.ts`.
-**Dispositions**: `accepted`, `causal_suppressed`, `duplicate`, `ambiguous`, `stale`. An unmerged closed pull request can reopen; a merge is terminal. **Invariants**: 1. one receipt per delivery and workspace; 2. one occurrence per rule and semantic event (occurrence key). A workspace whose rows are locked returns `busy` without a receipt; the webhook fails, and a manual redelivery records only that workspace.
+**Dispositions**: `accepted`, `causal_suppressed` (Wallie's own pull request, or one that may be: see [GitHub pull request automation events](factory-github-automation-events.md)), `duplicate`, `ambiguous`, `stale`. An unmerged closed pull request can reopen; a merge is terminal. **Invariants**: 1. one receipt per delivery and workspace; 2. one occurrence per rule and semantic event (occurrence key). A workspace whose rows are locked returns `busy` without a receipt; the webhook fails, and a manual redelivery records only that workspace.
 
 ### Linear issue discovery
 

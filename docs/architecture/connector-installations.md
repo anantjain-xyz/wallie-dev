@@ -218,6 +218,10 @@ automation rules consume their existing event types independently. A pull
 request with an existing Wallie source or an active automation intake keeps
 that attribution when it receives the request label.
 
+A label on a pull request Wallie opened is denied. A person's own pull request
+can start work, also from a branch that starts with `wallie/`; see
+[how Wallie tells them apart](factory-github-automation-events.md).
+
 ### GitHub conversation continuity
 
 The `issue_comment` webhook attaches comments from a verified human to the

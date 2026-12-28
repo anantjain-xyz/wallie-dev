@@ -43,7 +43,8 @@ create function pg_temp.deliver_request(
   p_sender bigint default 67410002, p_sender_kind public.connector_actor_kind default 'human',
   p_owner bigint default 67410001, p_installation bigint default 67410033, p_repository bigint default 67410034,
   p_head_ref text default 'changes/fixture', p_source_offset int default 0,
-  p_body text default 'Review the private GitHub request.'
+  p_body text default 'Review the private GitHub request.',
+  p_author_kind public.connector_actor_kind default null
 ) returns jsonb language sql as $$
   select public.ingest_github_connector_work(p_installation, p_repository, p_owner, pg_temp.op651_id(p_delivery_slot),
     p_kind, (67000000 + p_number + p_source_offset)::bigint, p_number, p_action, p_state,
@@ -53,13 +54,13 @@ create function pg_temp.deliver_request(
     case when p_kind = 'pull_request' and p_head_ref is not null then repeat('a',40) end,
     case when p_kind = 'pull_request' and p_head_ref is not null then 'main' end,
     case when p_action = 'labeled' then 'Verified GitHub request' end,
-    case when p_action = 'labeled' then p_body end)
+    case when p_action = 'labeled' then p_body end, p_author_kind)
 $$;
 
 select ok(has_function_privilege('service_role',
-  'public.ingest_github_connector_work(bigint,bigint,bigint,uuid,text,bigint,integer,text,text,timestamptz,bigint,public.connector_actor_kind,bigint,text,text,text,text,text)', 'execute')
+  'public.ingest_github_connector_work(bigint,bigint,bigint,uuid,text,bigint,integer,text,text,timestamptz,bigint,public.connector_actor_kind,bigint,text,text,text,text,text,public.connector_actor_kind)', 'execute')
   and not has_function_privilege('authenticated',
-  'public.ingest_github_connector_work(bigint,bigint,bigint,uuid,text,bigint,integer,text,text,timestamptz,bigint,public.connector_actor_kind,bigint,text,text,text,text,text)', 'execute'),
+  'public.ingest_github_connector_work(bigint,bigint,bigint,uuid,text,bigint,integer,text,text,timestamptz,bigint,public.connector_actor_kind,bigint,text,text,text,text,text,public.connector_actor_kind)', 'execute'),
   'only the trusted webhook service can submit a verified event');
 select is(pg_temp.deliver_request(201, 10, 10, p_owner => 99), null::jsonb,
   'the repository cannot be substituted under another owner');
@@ -137,6 +138,16 @@ select is(pg_temp.deliver_request(221, 21, 20, 'pull_request', p_head_ref => nul
   'a fork or deleted head cannot start work without an exact same-repository ref');
 select is(pg_temp.deliver_request(222, 22, 20, 'pull_request', p_head_ref => 'wallie/owned')->>'status', 'denied',
   'a reserved Wallie branch does not recursively start another session');
+select is(pg_temp.deliver_request(225, 65, 20, 'pull_request', p_head_ref => 'wallie/setup-fixture-mjq2x9ab',
+  p_author_kind => 'service')->>'status', 'denied',
+  'a person cannot request work on a pull request Wallie opened from its setup branch');
+select is(pg_temp.deliver_request(226, 66, 20, 'pull_request',
+  p_head_ref => 'wallie/sessions/' || pg_temp.op651_id(142) || '/' || pg_temp.op651_id(143),
+  p_author_kind => 'human')->>'status', 'denied',
+  'a branch named for a session stays reserved whoever opened its pull request');
+select is(pg_temp.deliver_request(227, 67, 20, 'pull_request', p_head_ref => 'wallie/my-fix',
+  p_author_kind => 'human')->>'status', 'admitted',
+  'a person can request work on a pull request a person opened from their own wallie/ branch');
 create temp table admitted_pr as select pg_temp.deliver_request(223, 23, 20, 'pull_request') as receipt;
 select ok(receipt->>'status' = 'admitted' and exists (
   select 1 from public.sessions session join public.session_conversation_sources source on source.session_id = session.id
@@ -250,8 +261,8 @@ select pg_temp.switch_repository(false);
 select pg_temp.switch_repository(true);
 select is(pg_temp.deliver_request(249, 35, 60), null::jsonb,
   'switching the repository off and on does not resume a stopped rule');
-select is((select count(*) from public.sessions where workspace_id = pg_temp.op651_id(11)), 2::bigint,
-  'all issue and PR deliveries created only their two authorized sessions');
+select is((select count(*) from public.sessions where workspace_id = pg_temp.op651_id(11)), 3::bigint,
+  'all issue and PR deliveries created only their three authorized sessions');
 update public.workspaces set deletion_requested_at = clock_timestamp() where id = pg_temp.op651_id(11);
 select is(pg_temp.deliver_request(236, 36, 20, 'pull_request'), null::jsonb,
   'a workspace pending deletion acknowledges the delivery without trying to admit work');

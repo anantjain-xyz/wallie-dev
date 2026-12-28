@@ -16000,6 +16000,7 @@ export type Database = {
       ingest_factory_github_automation_pr: {
         Args: {
           p_action: string
+          p_author_kind?: Database["public"]["Enums"]["connector_actor_kind"]
           p_base_branch: string
           p_delivery_id: string
           p_draft: boolean
@@ -16049,6 +16050,7 @@ export type Database = {
       ingest_github_connector_work: {
         Args: {
           p_action: string
+          p_author_kind?: Database["public"]["Enums"]["connector_actor_kind"]
           p_base_ref?: string
           p_delivery_id: string
           p_github_repository_id: number

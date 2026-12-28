@@ -12,7 +12,14 @@ The automation receipt retains the scoped delivery ID, provider PR ID, PR number
 
 Older snapshots and updates after a merge are stale. An unmerged closed PR can reopen. Contradictory snapshots at the same provider timestamp are retained as ambiguous, unless a verified merge establishes the terminal state. An accepted PR event creates a receipt even when every rule filters it out.
 
-Wallie resolves causal sessions from exact, repository-scoped canonical and legacy PR links. A PR from an automation-owned session or workflow child is suppressed. A PR from an incident session or its workflow child records an occurrence that admission denies as a recursive event. A reserved same-repository Wallie branch without a resolved link is also suppressed while its ownership is uncertain. An unrelated fork using the same branch text does not acquire that identity.
+Wallie resolves causal sessions from exact, repository-scoped canonical and legacy PR links. A PR from an automation-owned session or workflow child is suppressed. A PR from an incident session or its workflow child records an occurrence that admission denies as a recursive event. An unrelated fork using the same branch text does not acquire that identity.
+
+A same-repository PR from a `wallie/` branch can arrive before its link is stored, and setup and improvement PRs never get one. Without a resolved link it is suppressed, so that Wallie's own PRs cannot start more work, unless both of these show that a person owns it:
+
+- The signed event says a person opened the PR (`pull_request.user.type` is `User`). Wallie opens its PRs as its GitHub App, which GitHub reports as `Bot`.
+- The branch name contains no UUID. Every branch Wallie names for a session, run, join, or improvement contains the ID of that record.
+
+So `wallie/my-fix` opened by a person runs its automations like any other branch. [GitHub requests](connector-installations.md#github-requests) apply the same check to a labeled PR. Name a new kind of Wallie branch with a record ID, or open its PR as the App.
 
 The occurrence worker still checks the pinned rule, pause state, execution authority, and remaining capacity before admitting a session. The session prompt carries the trusted repository name, PR number, and source head SHA.
 

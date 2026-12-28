@@ -26,9 +26,18 @@ export const pullRequestEventSchema = z.object({
     number: z.number().int().positive().max(2_147_483_647),
     state: z.enum(["closed", "open"]),
     updated_at: z.string().datetime({ offset: true }),
+    user: z.object({ type: z.string() }).nullish(),
   }),
   repository: z.object({ id: githubId }),
 });
+
+/** Wallie opens its pull requests as its GitHub App, so GitHub names a `Bot` as their author. */
+export function pullRequestAuthorKind(pullRequest: { user?: { type: string } | null }) {
+  if (!pullRequest.user) return {};
+  return {
+    p_author_kind: pullRequest.user.type === "User" ? ("human" as const) : ("service" as const),
+  };
+}
 
 /**
  * `deployment_status`: a hosting provider (for example Vercel's Git

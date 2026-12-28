@@ -352,6 +352,22 @@ describe("GitHub webhook boundary", () => {
     expect(forkArgs).not.toHaveProperty("p_base_ref");
   });
 
+  it("keeps the author of a pull request apart from the person who labels it", async () => {
+    const event = {
+      ...automationPayload,
+      pull_request: { ...automationPayload.pull_request, user: { id: 9, type: "Bot" } },
+      action: "labeled",
+      repository: connectorIssue.repository,
+      sender: connectorIssue.sender,
+      label: connectorIssue.label,
+    };
+    expect((await POST(request(event))).status).toBe(200);
+    expect(mocked.automationRpc).toHaveBeenCalledExactlyOnceWith(
+      "ingest_github_connector_work",
+      expect.objectContaining({ p_sender_kind: "human", p_author_kind: "service" }),
+    );
+  });
+
   it("records a signed issue deletion without treating it as a new request", async () => {
     const secret = "synthetic-github-signing-key";
     mocked.verify.mockImplementation((body: string, signature: string) =>
