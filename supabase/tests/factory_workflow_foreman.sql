@@ -1,137 +1,16 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '648a0000-0000-4000-8000-000000000001';
-
-create function pg_temp.op648_id(slot integer) returns uuid language sql immutable as $$
-  select ('648a0000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
-$$;
-insert into auth.users(id, email) values (pg_temp.op648_id(1), 'op648-grants@example.test');
-insert into public.workspaces(id, slug, name) values (pg_temp.op648_id(11), 'op648-grant-proof', 'Delegated grant proof');
-insert into public.workspace_members(id, workspace_id, user_id, kind, role)
-values (pg_temp.op648_id(21), pg_temp.op648_id(11), pg_temp.op648_id(1), 'human', 'owner');
-
-create temp table op648_scope as
-select workspace_id, id as factory_id from public.factories
-where workspace_id = pg_temp.op648_id(11) and is_default;
-insert into public.factory_agent_prompt_revisions(id, workspace_id, factory_id, agent_id, revision_number,
-  prompt_md, prompt_sha256, created_by)
-select pg_temp.op648_id(91), workspace_id, factory_id, id, 2,
-  'Choose a configured destination.', encode(sha256(convert_to('Choose a configured destination.', 'UTF8')), 'hex'),
-  pg_temp.op648_id(21)
-from public.factory_agents where workspace_id = pg_temp.op648_id(11) and is_default;
-insert into public.pipelines(id, workspace_id, factory_id, name, is_default)
-select pg_temp.op648_id(31), workspace_id, factory_id, 'Workflow receipt pipeline', true from op648_scope;
-insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug, name)
-values (pg_temp.op648_id(32), pg_temp.op648_id(31), pg_temp.op648_id(11), 1, 'inspect-output', 'Inspect output');
-insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions)
-values (pg_temp.op648_id(33), pg_temp.op648_id(11), 64720033, 'https://github.test/installations/64720033',
-  647200, 'Organization', 'Fixture', '{"contents":"write","pull_requests":"write"}');
-insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id, name, full_name, private, html_url, default_branch)
-select pg_temp.op648_id(34), workspace_id, factory_id, pg_temp.op648_id(33), 64720034,
-  'workflow-fixture', 'fixture/workflow-fixture', true, 'https://github.test/fixture/workflow-fixture', 'main'
-from op648_scope;
-
--- Root's grant can read A and B. Its pinned definition only exercises A.
--- C is a live same-factory repository outside both inherited scope envelopes.
-insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id,
-  name, full_name, private, html_url, default_branch)
-select pg_temp.op648_id(repo.slot), scope.workspace_id, scope.factory_id, pg_temp.op648_id(33),
-  64720000 + repo.slot, repo.name, 'fixture/' || repo.name, true, 'https://github.test/fixture/' || repo.name, 'main'
-from op648_scope scope
-cross join (values (61, 'context-a'), (62, 'context-b'), (63, 'context-c')) repo(slot, name);
-
-create temp table grant_scope as
-select principal.*, policy.id as policy_id
-from op648_scope scope
-cross join lateral public.create_service_principal(
-  scope.workspace_id, scope.factory_id, pg_temp.op648_id(1), 'Workflow router', 'workflow-router') principal
-cross join lateral public.save_execution_policy(scope.workspace_id, pg_temp.op648_id(1), 0,
-  '{"version":1,"maxRepairAttempts":1,"maxExecutionMs":60000,"maxTotalTokens":null,"maxCostUsd":null}') policy;
-
-create temp table approved_grants as
-select intent.scenario, intent.revision_slot, intent.activation_number, approved.*
-from grant_scope scope
-cross join (values
-  ('root', 43, 4, array[pg_temp.op648_id(61), pg_temp.op648_id(62)], interval '2 hours'),
-  ('narrow', 44, 1, '{}'::uuid[], interval '1 hour'),
-  ('outside-parent-definition', 45, 2, array[pg_temp.op648_id(62)], interval '1 hour'),
-  ('outside-parent-grant', 46, 3, array[pg_temp.op648_id(63)], interval '1 hour')
-) intent(scenario, revision_slot, activation_number, context_repositories, expires_in)
-cross join lateral public.approve_factory_execution_grant(
-  scope.workspace_id, scope.factory_id, pg_temp.op648_id(1), scope.id, pg_temp.op648_id(34),
-  intent.context_repositories, '{}', scope.policy_id, pg_temp.op648_id(21),
-  clock_timestamp() + intent.expires_in, 0, null, '{sessions:create}'::public.factory_command_scope[]) approved;
-create temp view op648_grant as select * from approved_grants where scenario = 'root';
-create temp view scoped_child_grants as select * from approved_grants where scenario <> 'root';
-
-insert into public.workspace_secrets(id, workspace_id, key, encrypted_value)
-select pg_temp.op648_id(revision_slot + 30), workspace_id, 'OP647_GRANT_KEY_' || revision_slot, 'fixture-ciphertext'
-from approved_grants;
-insert into public.workspace_sandbox_settings(workspace_id, active_provider) values (pg_temp.op648_id(11), 'e2b')
-on conflict (workspace_id) do update set active_provider = excluded.active_provider;
-insert into public.workspace_e2b_sandbox_connections(workspace_id, encrypted_api_key)
-values (pg_temp.op648_id(11), 'fixture-sandbox-ciphertext');
-
-create temp table scoped_revisions as
-select grant_row.scenario, pg_temp.op648_id(grant_row.revision_slot) as revision_id, grant_row.activation_number,
-  grant_row.id as grant_id, grant_row.version as grant_version, binding.id as binding_id,
-  grant_row.workspace_id, grant_row.factory_id,
-  jsonb_build_object(
-    'schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.op648_id(31),
-    'repositoryId', grant_row.github_repository_id, 'sandboxProvider', 'e2b',
-    'readContextRepositoryIds', to_jsonb(case when grant_row.scenario = 'root' then array[pg_temp.op648_id(61)]
-      else grant_row.read_context_repository_ids end),
-    'credentialBindingId', binding.id, 'executionGrant', jsonb_build_object('id', grant_row.id, 'version', grant_row.version),
-    'implementationAgent', jsonb_build_object('agentId', prompt.agent_id, 'promptRevisionId', prompt.id,
-      'promptMd', prompt.prompt_md, 'promptSha256', prompt.prompt_sha256),
-    'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5', 'effort', 'high',
-      'concurrencyLimit', 1, 'stallTimeoutMs', 900000, 'maxRetries', 3, 'maxTurns', 5),
-    'executionPolicyRevisionId', grant_row.execution_policy_revision_id, 'deliveryPolicyRevisionId', null,
-    'skillIds', '[]'::jsonb, 'toolIds', '[]'::jsonb, 'operatingRulesMd', '', 'operatingRuleStageIds', '[]'::jsonb,
-    'stages', jsonb_build_array(jsonb_build_object('id', pg_temp.op648_id(32), 'slug', 'inspect-output',
-      'name', 'Inspect output', 'description', '', 'promptTemplateMd', 'Inspect the admitted output.',
-      'anyoneCanApprove', false, 'previousStageIds', '[]'::jsonb, 'approverMemberIds', jsonb_build_array(pg_temp.op648_id(21))))
-  )::text as body
-from approved_grants grant_row
-join public.factory_agent_prompt_revisions prompt on prompt.id = pg_temp.op648_id(91)
-cross join lateral public.create_factory_secret_binding(grant_row.workspace_id, grant_row.factory_id, pg_temp.op648_id(1),
-  grant_row.id, grant_row.version, prompt.agent_id, 'codex', pg_temp.op648_id(grant_row.revision_slot + 30)) binding;
-create temp view scoped_child_revisions as select * from scoped_revisions where scenario <> 'root';
-
-insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json, canonical_digest, created_by)
-select revision_id, workspace_id, factory_id, 1, body, encode(sha256(convert_to(body, 'UTF8')), 'hex'), pg_temp.op648_id(21)
-from scoped_revisions;
-insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-select workspace_id, factory_id, revision_id, activation_number, pg_temp.op648_id(21)
-from scoped_revisions order by activation_number;
-select public.issue_factory_machine_token(workspace_id, factory_id, pg_temp.op648_id(1), id, version,
-  pg_temp.op648_id(36), repeat('a', 64), 'Delegated grant fixture', '{sessions:create}') from op648_grant;
-create function pg_temp.op648_create_service_root(p_slot integer, p_title text) returns jsonb language plpgsql as $$
-declare
-  scope record;
-  permit record;
-  request_id uuid := gen_random_uuid();
-  receipt jsonb;
-begin
-  select workspace_id, factory_id into strict scope from op648_scope;
-  select * into strict permit from public.admit_factory_command(scope.workspace_id, scope.factory_id, 'machine_token',
-    pg_temp.op648_id(36), repeat('a', 64), 'sessions:create', request_id, repeat('b', 64), 'api');
-  if permit.status <> 'admitted' then raise exception 'Service route fixture admission failed: %', permit.status; end if;
-  receipt := public.execute_factory_session_mutation(scope.workspace_id, scope.factory_id, 'machine_token',
-    pg_temp.op648_id(36), repeat('a', 64), request_id, repeat('b', 64), 'api', permit.admission_id, permit.lease_id,
-    'create', pg_temp.op648_id(p_slot), jsonb_build_object('title', p_title, 'prompt', 'Choose a configured route.',
-      'agentId', (select agent_id from public.factory_agent_prompt_revisions where id = pg_temp.op648_id(91)),
-      'repositoryId', pg_temp.op648_id(34), 'draftSpecification', false));
-  perform public.release_factory_command_admission(permit.admission_id, permit.lease_id);
-  return receipt;
-end;
-$$;
+\set op651_fixture_namespace 64800000
+\set op651_parallel_only true
+\set op651_seed_only true
+\ir fixtures/factory_workflow_branch.psql
+\ir fixtures/factory_workflow_service_root.psql
+\ir fixtures/factory_workflow_checkpoint_evidence.psql
 
 create temp table delegated_root as
 select fixture.scenario, scope.*, fields.*
-from op648_scope scope
+from op651_scope scope
 cross join (values ('narrow', 101), ('outside-parent-definition', 102), ('outside-parent-grant', 103),
   ('unknown-usage', 104), ('over-budget', 105), ('revoked-authority', 106),
   ('reordered-usage', 108), ('late-cost', 109), ('read-after-route', 110), ('stale-owner', 111),
@@ -139,30 +18,30 @@ cross join (values ('narrow', 101), ('outside-parent-definition', 102), ('outsid
   ('child-limit', 115), ('expired-accounting', 116), ('conflicting-intent', 117), ('clarified-delegate', 118),
   ('openrouter-profile', 119))
   fixture(scenario, request_slot)
-cross join lateral jsonb_to_record(pg_temp.op648_create_service_root(fixture.request_slot,
+cross join lateral jsonb_to_record(pg_temp.op651_create_service_root(fixture.request_slot,
   'Grant narrowing root ' || fixture.scenario)) fields(
   "sessionId" uuid, "jobId" uuid, "runId" uuid
 );
 -- An OpenCode foreman profile on OpenRouter under the root grant, activated after the roots
 -- were admitted so they stay pinned to the Codex root definition.
 insert into public.workspace_secrets(id, workspace_id, key, encrypted_value)
-select pg_temp.op648_id(147), workspace_id, 'OP647_OPENROUTER_KEY', 'fixture-openrouter-ciphertext' from op648_grant;
+select pg_temp.op651_id(148), workspace_id, 'OP647_OPENROUTER_KEY', 'fixture-openrouter-ciphertext' from op651_grant;
 create temp table openrouter_profile as
-select revision.workspace_id, revision.factory_id, pg_temp.op648_id(47) as revision_id,
+select revision.workspace_id, revision.factory_id, pg_temp.op651_id(48) as revision_id,
   jsonb_set(jsonb_set(jsonb_set(revision.definition_json::jsonb, '{agent,provider}', '"opencode"'),
     '{agent,model}', '"openrouter/anthropic/claude-opus-5.5"'),
     '{credentialBindingId}', to_jsonb(binding.id))::text as body
 from public.factory_definition_revisions revision
-cross join op648_grant grant_row
-cross join lateral public.create_factory_secret_binding(grant_row.workspace_id, grant_row.factory_id, pg_temp.op648_id(1),
-  grant_row.id, grant_row.version, (select agent_id from public.factory_agent_prompt_revisions where id = pg_temp.op648_id(91)),
-  'opencode', pg_temp.op648_id(147), 'openrouter') binding
-where revision.id = pg_temp.op648_id(43);
+cross join op651_grant grant_row
+cross join lateral public.create_factory_secret_binding(grant_row.workspace_id, grant_row.factory_id, pg_temp.op651_id(1),
+  grant_row.id, grant_row.version, (select agent_id from public.factory_agent_prompt_revisions where id = pg_temp.op651_id(91)),
+  'opencode', pg_temp.op651_id(148), 'openrouter') binding
+where revision.id = pg_temp.op651_id(43);
 insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json, canonical_digest, created_by)
-select revision_id, workspace_id, factory_id, 1, body, encode(sha256(convert_to(body, 'UTF8')), 'hex'), pg_temp.op648_id(21)
+select revision_id, workspace_id, factory_id, 1, body, encode(sha256(convert_to(body, 'UTF8')), 'hex'), pg_temp.op651_id(21)
 from openrouter_profile;
 insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-select workspace_id, factory_id, revision_id, 5, pg_temp.op648_id(21) from openrouter_profile;
+select workspace_id, factory_id, revision_id, 6, pg_temp.op651_id(21) from openrouter_profile;
 select is(internal.is_factory_workflow_foreman_profile(definition), eligible,
   'foreman profile eligibility for ' || definition::text)
 from (values
@@ -174,65 +53,15 @@ from (values
 select public.set_git_continuity_release(true, revision, 'Delegated grant narrowing fixture')
 from public.get_git_continuity_release_state() where not enabled;
 
-create function pg_temp.adopt_source_checkpoint(p_session_id uuid, p_job_id uuid)
-returns uuid language plpgsql as $$
-declare
-  started uuid;
-  lease uuid;
-  artifact_version integer;
-begin
-  select current_artifact_version into strict artifact_version from public.sessions where id = p_session_id;
-  update public.agent_jobs set status = 'running', attempt_count = 1,
-    git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
-  where id = p_job_id;
-  started := public.start_session_job_attempt(p_job_id, 1, pg_temp.op648_id(32), artifact_version,
-    'codex', 'gpt-5.5', 'code', 'wallie/op648-smoke-' || p_job_id);
-  if started is null then raise exception 'Root attempt failed to start.'; end if;
-  perform public.pin_session_job_git_input(p_job_id, 1, started, pg_temp.op648_id(34), 'main', repeat('a', 40));
-  if not found or not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.op648_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), '', '', '', artifact_version, 'Private root checkpoint.') then
-    raise exception 'Root checkpoint preparation failed.';
-  end if;
-  lease := public.claim_session_checkpoint_publication(started);
-  if lease is null or not public.adopt_session_checkpoint_publication(started, lease, null, null) then
-    raise exception 'Root checkpoint adoption failed.';
-  end if;
-  if not exists (select 1 from public.session_git_heads h where (h.session_id, h.checkpoint_run_id) = (p_session_id, started)) then
-    raise exception 'Root checkpoint did not become the accepted head.';
-  end if;
-  return started;
-end;
-$$;
 create temp table root_checkpoint as
 select root.*, pg_temp.adopt_source_checkpoint("sessionId", "jobId") as checkpoint_run_id from delegated_root root;
-
-select is((select count(*) from scoped_child_grants child cross join op648_grant root_grant
-  where child.id <> root_grant.id and
-    (child.service_principal_id, child.github_repository_id, child.budget_payer_member_id, child.execution_policy_revision_id) =
-    (root_grant.service_principal_id, root_grant.github_repository_id, root_grant.budget_payer_member_id, root_grant.execution_policy_revision_id)),
-  3::bigint, 'all child profiles have separately approved grants under the same inherited authority');
-select ok(resolved.id = profile.grant_id and resolved.version = profile.grant_version and binding.id = profile.binding_id,
-  'the child profile independently resolves its live grant and credential: ' || profile.scenario)
-from scoped_child_revisions profile
-join scoped_child_grants child using (scenario)
-cross join lateral internal.resolve_definition_execution_grant(profile.workspace_id, profile.factory_id, profile.body::jsonb,
-  child.github_repository_id, child.execution_policy_revision_id) resolved
-cross join lateral internal.lock_definition_credential_binding(profile.workspace_id, profile.factory_id, profile.body::jsonb,
-  resolved.id, resolved.service_principal_id) binding;
-
-select ok(child.read_context_repository_ids <@ root_grant.read_context_repository_ids and
-  not (to_jsonb(child.read_context_repository_ids) <@ (parent.definition_json::jsonb->'readContextRepositoryIds')),
-  'the effective-scope expansion is allowed by the raw root grant and excluded from its frozen definition')
-from scoped_child_grants child cross join op648_grant root_grant
-join public.factory_definition_revisions parent on parent.id = pg_temp.op648_id(43)
-where child.scenario = 'outside-parent-definition';
 
 create temp table route_graph as
 select profile.scenario, jsonb_set(jsonb_build_object(
   'schemaVersion', 1, 'kind', 'graph', 'entryNodeId', 'route.choose',
   'nodes', jsonb_build_array(
-    jsonb_build_object('id', 'route.choose', 'kind', 'route', 'agentPromptRevisionId', pg_temp.op648_id(91), 'grantId', approved.id),
-    jsonb_build_object('id', 'agent.child', 'kind', 'agent', 'agentPromptRevisionId', pg_temp.op648_id(91), 'grantId', approved.id)
+    jsonb_build_object('id', 'route.choose', 'kind', 'route', 'agentPromptRevisionId', pg_temp.op651_id(91), 'grantId', approved.id),
+    jsonb_build_object('id', 'agent.child', 'kind', 'agent', 'agentPromptRevisionId', pg_temp.op651_id(91), 'grantId', approved.id)
   ),
   'edges', jsonb_build_array(jsonb_build_object('id','route.child','kind','route','from','route.choose','to','agent.child')),
   'grants', jsonb_build_array(jsonb_build_object('id', approved.id, 'version', approved.version)),
@@ -244,10 +73,10 @@ select profile.scenario, jsonb_set(jsonb_build_object(
       'definitionRevisionId', definition.id, 'definitionDigest', definition.canonical_digest)))
 ), '{routePolicy,nodes,route.choose,foremanProfile}', jsonb_build_object(
   'definitionRevisionId', foreman.id, 'definitionDigest', foreman.canonical_digest))::text as body
-from op648_grant approved
+from op651_grant approved
 cross join scoped_child_revisions profile
 join public.factory_definition_revisions definition on definition.id = profile.revision_id
-join public.factory_definition_revisions foreman on foreman.id = pg_temp.op648_id(43);
+join public.factory_definition_revisions foreman on foreman.id = pg_temp.op651_id(43);
 insert into route_graph(scenario, body)
 select extra.scenario, graph.body from route_graph graph
 cross join (values ('unknown-usage'), ('over-budget'), ('revoked-authority'), ('reordered-usage'),
@@ -257,7 +86,7 @@ where graph.scenario = 'narrow';
 insert into route_graph(scenario, body)
 select 'openrouter-profile', jsonb_set(graph.body::jsonb, '{routePolicy,nodes,route.choose,foremanProfile}',
   jsonb_build_object('definitionRevisionId', foreman.id, 'definitionDigest', foreman.canonical_digest))::text
-from route_graph graph join public.factory_definition_revisions foreman on foreman.id = pg_temp.op648_id(47)
+from route_graph graph join public.factory_definition_revisions foreman on foreman.id = pg_temp.op651_id(48)
 where graph.scenario = 'narrow';
 insert into route_graph(scenario, body)
 select 'foreman-only', jsonb_set(jsonb_set(jsonb_set(jsonb_set(
@@ -283,7 +112,7 @@ select is((select count(*) from root_owner where created and ownership_token is 
 select is(internal.is_enrollable_factory_workflow_delegation(workspace_id, factory_id,
     jsonb_set(graph.body::jsonb, '{delegationPolicy,maxAttempts}', '1025')), false,
   'a foreman-only route applies the same native bounds to its root policy')
-from op648_scope cross join route_graph graph where graph.scenario = 'foreman-only';
+from op651_scope cross join route_graph graph where graph.scenario = 'foreman-only';
 update public.sessions session set archived_at = clock_timestamp(), phase_status = 'approved'
 from root_owner root where session.id = root."sessionId";
 
@@ -316,7 +145,7 @@ select ok((select invocation.deadline_at - invocation.issued_at = interval '15 s
 select ok((select ticket->>'status' = 'blocked' and ticket->>'code' = 'budget_exhausted'
   from foreman_tickets where scenario = 'outside-parent-grant'),
   'existing root attempt consumes the only configured attempt before any provider issue');
-select ok((select ticket->>'promptRevisionId' = pg_temp.op648_id(91)::text and ticket->>'model' = 'gpt-5.5'
+select ok((select ticket->>'promptRevisionId' = pg_temp.op651_id(91)::text and ticket->>'model' = 'gpt-5.5'
   and ticket->>'agentProvider' = 'codex'
   and ticket->>'encryptedCredential' = 'fixture-ciphertext'
   and ticket->>'sourceCheckpointRunId' = root.checkpoint_run_id::text and ticket ? 'issueId'
@@ -326,7 +155,7 @@ select ok((select ticket->>'status' = 'issued' and ticket->>'agentProvider' = 'o
   and ticket->>'model' = 'openrouter/anthropic/claude-opus-5.5'
   and ticket->>'encryptedCredential' = 'fixture-openrouter-ciphertext'
   and invocation.inference_model = 'openrouter/anthropic/claude-opus-5.5'
-  and invocation.profile_revision_id = pg_temp.op648_id(47)
+  and invocation.profile_revision_id = pg_temp.op651_id(48)
   from foreman_tickets join root_owner root using (scenario)
   join internal.factory_workflow_foreman_runs invocation on invocation.root_session_id = root."sessionId"
   where scenario = 'openrouter-profile'),
@@ -581,10 +410,11 @@ create temp table superseded_route as select pg_temp.dispatch_foreman(1, 'moved-
 update public.sessions session set archived_at = null, phase_status = 'in_progress'
 from root_owner root where root.scenario = 'moved-checkpoint' and session.id = root."sessionId";
 create temp table next_parent_source as
-select root."sessionId", pg_temp.adopt_source_checkpoint(root."sessionId", enqueued.job_id) as checkpoint_run_id
+select root."sessionId", pg_temp.adopt_source_checkpoint(root."sessionId", enqueued.job_id,
+  (select current_artifact_version from public.sessions where id = root."sessionId")) as checkpoint_run_id
 from root_owner root
 cross join lateral public.enqueue_session_job_with_run(root."sessionId", root.workspace_id,
-  pg_temp.op648_id(32), p_run_type => 'code') enqueued
+  pg_temp.op651_id(32), p_run_type => 'code') enqueued
 where root.scenario = 'moved-checkpoint';
 update public.sessions session set archived_at = clock_timestamp(), phase_status = 'approved'
 from next_parent_source next where session.id = next."sessionId";
@@ -704,8 +534,8 @@ select is(pg_temp.dispatch_foreman(2, 'late-cost'), (select receipt from late_co
 create temp table fenced_inflight_root as
 select 'fenced-inflight'::text as scenario, scope.*, admitted.*,
   pg_temp.adopt_source_checkpoint(admitted."sessionId", admitted."jobId") as checkpoint_run_id
-from op648_scope scope
-cross join lateral jsonb_to_record(pg_temp.op648_create_service_root(107, 'Grant fence during foreman inference'))
+from op651_scope scope
+cross join lateral jsonb_to_record(pg_temp.op651_create_service_root(107, 'Grant fence during foreman inference'))
   admitted("sessionId" uuid, "jobId" uuid, "runId" uuid);
 insert into root_owner
 select root.*, registered.graph_revision_id, started.*
@@ -725,8 +555,8 @@ select is(pg_temp.settle_foreman('revoked-authority', outcome)->>'status', 'acce
   'the scoped provider result can settle before a grant revocation')
 from planned;
 select ok(revoked.revoked_at is not null, 'the factory manager revokes the enrolled grant')
-from op648_grant approved cross join lateral public.revoke_factory_execution_grant(
-  approved.workspace_id, approved.factory_id, pg_temp.op648_id(1), approved.id, approved.version, 'Foreman fixture revocation') revoked;
+from op651_grant approved cross join lateral public.revoke_factory_execution_grant(
+  approved.workspace_id, approved.factory_id, pg_temp.op651_id(1), approved.id, approved.version, 'Foreman fixture revocation') revoked;
 select throws_ok($$select pg_temp.dispatch_foreman(1, 'revoked-authority')$$,
   '42501', 'Execution grant is unavailable or does not authorize these resources.',
   'fresh dispatch rechecks the live grant after recording the model plan');
@@ -787,7 +617,7 @@ cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) pri
 -- activated OpenRouter profile no longer backs a route.
 create temp table openrouter_route as
 select scope.workspace_id, scope.factory_id, graph.body::jsonb as plan
-from op648_scope scope cross join route_graph graph where graph.scenario = 'openrouter-profile';
+from op651_scope scope cross join route_graph graph where graph.scenario = 'openrouter-profile';
 select ok((select internal.is_enrollable_factory_workflow_foreman(workspace_id, factory_id, plan) from openrouter_route),
   'an OpenRouter foreman profile enrolls');
 insert into internal.factory_workflow_foreman_model_denylist (model, reason)
