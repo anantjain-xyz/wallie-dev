@@ -38,11 +38,8 @@ export function resolveAnalyticsFactory(
   factories: readonly FactorySelectionOption[],
   requested: string | string[] | null | undefined,
 ): FactorySelectionOption | null {
-  if (requested == null)
-    return factories.find((factory) => factory.isDefault) ?? factories[0] ?? null;
-  if (typeof requested !== "string") return null;
-  const id = requested.toLowerCase();
-  return factories.find((factory) => factory.id === id) ?? null;
+  const selection = resolveFactorySelection(factories, requested, { useFirstVisible: true });
+  return selection.kind === "factory" ? selection.factory : null;
 }
 
 export function resolveGovernanceFactorySelection(
@@ -50,12 +47,8 @@ export function resolveGovernanceFactorySelection(
   value: string | string[] | null | undefined,
 ): Exclude<FactorySelection, { kind: "all" }> {
   const managed = factories.filter(({ canManage }) => canManage);
-  const requestedId = typeof value === "string" ? value.toLowerCase() : null;
-  const factory =
-    value == null
-      ? (managed.find(({ isDefault }) => isDefault) ?? managed[0])
-      : managed.find(({ id }) => id === requestedId);
-  return factory ? { kind: "factory", factory } : { kind: "unavailable" };
+  const selection = resolveFactorySelection(managed, value, { useFirstVisible: true });
+  return selection.kind === "all" ? { kind: "unavailable" } : selection;
 }
 
 export const BASE_FACTORY_SWITCH_RESET_PARAMS = [
