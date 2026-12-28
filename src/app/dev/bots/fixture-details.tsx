@@ -10,7 +10,6 @@ import {
   type BotDetailsChange,
   type BotDetailsTab,
 } from "@/features/bots/bot-details-panel";
-import { useBotThreadPinnedOnResize } from "@/features/bots/bot-details-pin";
 import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
 import { botThreadReducer, initialBotThreadState } from "@/features/bots/bot-thread-state";
 
@@ -53,9 +52,7 @@ export function FixtureDetails({
   const ready = useFixtureApi([page.bot]);
   const [state, dispatch] = useReducer(botThreadReducer, page, initialBotThreadState);
   const [open, setOpen] = useState(initiallyOpen);
-  const chatRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<(() => void) | null>(null);
-  useBotThreadPinnedOnResize(chatRef);
   const bot = state.bot;
 
   function botChanged(change: BotDetailsChange) {
@@ -64,7 +61,7 @@ export function FixtureDetails({
 
   return (
     <FixtureModelCatalog>
-      <div className={className} data-fixture-details={ready ? "ready" : "starting"} ref={chatRef}>
+      <div className={className} data-fixture-details={ready ? "ready" : "starting"}>
         <BotChatView
           canManageWorkspace
           className="h-full"
