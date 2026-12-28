@@ -476,7 +476,6 @@ export async function produce(
     runtimeStep = "initialize-source-repository";
     await initializeCheckpointRepository({
       handle: sandbox,
-      repoAlreadyCloned: false,
       request: {
         sessionId: manifest.sessionId,
         workspaceId: manifest.workspaceId,

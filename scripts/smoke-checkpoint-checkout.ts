@@ -47,7 +47,6 @@ async function main() {
     );
     await initializeCheckpointRepository({
       handle,
-      repoAlreadyCloned: false,
       request: {
         sessionId: owner,
         workspaceId: owner,
