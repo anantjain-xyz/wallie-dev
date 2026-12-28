@@ -33,7 +33,6 @@ const admitted = {
   resultId,
   transitionId,
   targetOccurrenceId,
-  nextNodeId: "checkpoint",
 };
 const resultRef = "policy:" + policyRevisionId;
 const graph = serializeFactoryDefinition({
