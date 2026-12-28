@@ -15,6 +15,7 @@ function relayFixture(upstream: Response, permitModel = model) {
       model: permitModel,
       deadlineAt: new Date(Date.now() + 30_000).toISOString(),
       encryptedApiKey: "sealed-fixture",
+      providerId: "openai",
     })),
     finish: vi.fn(async () => true),
     isOpen: vi.fn(async () => true),
