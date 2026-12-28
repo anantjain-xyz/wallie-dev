@@ -229,6 +229,55 @@ describe("pipeline page realtime invariants", () => {
     );
   });
 
+  // A workflow's repository validation is a session too, but the board leaves it out, and its row
+  // looks like that of any other session an automation starts.
+  it.each([
+    { at: "an idle board", reading: false },
+    { at: "a board that is being read", reading: true },
+  ])(
+    "adds a session that an automation started only once the server's board has it, on $at",
+    async ({ reading }) => {
+      const stages = stagesOf(2);
+      const database = new Database(stages, 25, [1, 1]);
+      const byAutomation = (payload: ReturnType<Database["insert"]>) => ({
+        ...payload,
+        new: { ...payload.new, creator_service_principal_id: "automation-1" },
+      });
+      const board = await openBoard(database.snapshot(), database.respond);
+      try {
+        const before = shownCards();
+        if (reading) {
+          await board.status("SUBSCRIBED");
+          await board.wait(200);
+          expect(board.pending).toHaveLength(1);
+        }
+        const validation = byAutomation(database.insert(stages[0]!));
+        const running = byAutomation(database.update(validation.new.id, { title: "Validation" }));
+        database.sessions.delete(validation.new.id);
+        const requested = byAutomation(database.insert(stages[1]!));
+        for (const change of [validation, running, requested]) {
+          await board.emit("sessions", change);
+          expect(shownCards()).toEqual(before);
+        }
+        while (board.pending.length > 0) await board.answer();
+        expect(shownCards()).toEqual(before);
+
+        await board.settle();
+        const lane = stageKey(stages[1]!);
+        const { id, title } = requested.new;
+        expect(shownCards()).toHaveLength(before.length + 1);
+        expect(shownCards()).toContainEqual({ id, lane, title });
+        expect(shownCounts(stages)).toEqual(database.counts());
+
+        // Once shown, its changes are live like those of any other card.
+        await board.emit("sessions", byAutomation(database.update(id, { title: "Renamed" })));
+        expect(shownCards()).toContainEqual({ id, lane, title: "Renamed" });
+      } finally {
+        await board.close();
+      }
+    },
+  );
+
   it("keeps a card's pull request link and latest run through every move, also while its lane is too full to show it", async () => {
     const stages = stagesOf(3);
     const FULL = 1;
