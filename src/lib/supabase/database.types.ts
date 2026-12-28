@@ -256,6 +256,8 @@ export type Database = {
           model_name: string
           model_provider: string
           output_tokens: number | null
+          requester_kind: string | null
+          requester_service_principal_id: string | null
           run_type: string
           sandbox_connection_revision: string | null
           sandbox_id: string | null
@@ -295,6 +297,8 @@ export type Database = {
           model_name: string
           model_provider: string
           output_tokens?: number | null
+          requester_kind?: string | null
+          requester_service_principal_id?: string | null
           run_type: string
           sandbox_connection_revision?: string | null
           sandbox_id?: string | null
@@ -334,6 +338,8 @@ export type Database = {
           model_name?: string
           model_provider?: string
           output_tokens?: number | null
+          requester_kind?: string | null
+          requester_service_principal_id?: string | null
           run_type?: string
           sandbox_connection_revision?: string | null
           sandbox_id?: string | null

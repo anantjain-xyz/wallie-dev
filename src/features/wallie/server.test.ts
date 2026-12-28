@@ -72,6 +72,8 @@ function baseRow(index: number, status: Enums<"agent_run_status"> = "success") {
     id: uuid(index),
     model_name: "gpt-5",
     model_provider: "codex",
+    requester_kind: null as string | null,
+    requester_service_principal_id: null as string | null,
     run_type: "code" as const,
     stage_id: null as string | null,
     stage_name: "Build",
@@ -236,6 +238,32 @@ describe("computeAttemptOrdinalsFromRows", () => {
 describe("loadWallieRunPage", () => {
   const loadPage = (supabase: unknown, cursor?: { createdAt: string; id: string }) =>
     loadWallieRunPage({ cursor, sessionId: uuid(999), supabase: supabase as never });
+
+  it.each([
+    { readable: [{ id: uuid(7), name: "Release bot" }], shown: "Release bot" },
+    { readable: [], shown: null },
+  ])("names a run's service account as $shown when RLS returns $readable", async (scenario) => {
+    const { supabase: runClient } = client([
+      row(3, { requester_kind: "service", requester_service_principal_id: uuid(7) }),
+      row(2, { requester_kind: "human", requester_service_principal_id: null }),
+    ]);
+    const principals = {
+      in: vi.fn(async () => ({ data: scenario.readable, error: null })),
+      select: vi.fn(),
+    };
+    principals.select.mockReturnValue(principals);
+
+    const page = await loadPage({
+      from: (table: string) =>
+        table === "service_principals" ? principals : runClient.from(table),
+    });
+
+    expect(principals.in).toHaveBeenCalledWith("id", [uuid(7)]);
+    expect(page.runs.map((run) => [run.requesterKind, run.requesterServiceName])).toEqual([
+      ["service", scenario.shown],
+      ["human", null],
+    ]);
+  });
 
   it("loads terminal causes for failed page rows without loading activity", async () => {
     const { failureQuery, supabase } = client(

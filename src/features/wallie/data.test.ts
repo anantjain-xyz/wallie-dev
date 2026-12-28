@@ -201,6 +201,21 @@ describe("Wallie run history data", () => {
     expect(mergeWallieRuns([persisted], [incoming])[0]?.branchName).toBe(persisted.branchName);
   });
 
+  it("keeps the name of a service account when a live row or response carries only its id", () => {
+    const service = { requesterKind: "service", requesterServicePrincipalId: "principal" };
+    const named = run("run-1", undefined, { ...service, requesterServiceName: "Release bot" });
+    const live = [run("run-1", undefined, service), run("run-2", undefined, service)];
+    const other = run("run-3", undefined, { ...service, requesterServicePrincipalId: "other" });
+
+    const merged = mergeWallieRuns([named], [...live, other]);
+
+    expect(Object.fromEntries(merged.map((row) => [row.id, row.requesterServiceName]))).toEqual({
+      "run-1": "Release bot",
+      "run-2": "Release bot",
+      "run-3": undefined,
+    });
+  });
+
   it("uses id as the deterministic descending tie-breaker", () => {
     expect(
       normalizeWallieRuns([run("run-a"), run("run-c"), run("run-b")]).map((row) => row.id),

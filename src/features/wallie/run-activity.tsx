@@ -95,7 +95,18 @@ function formatRequestedBy(run: WallieRun) {
     if (member.role === "admin") return "workspace admin";
     return "workspace member";
   }
-  return run.requestedByMemberId ? "workspace member" : "Wallie";
+  if (run.requestedByMemberId) return "workspace member";
+  switch (run.requesterKind) {
+    case "service":
+      return run.requesterServiceName ?? "Service account";
+    case "human":
+      // Deleting an account clears the member from the runs it requested.
+      return "Former member";
+    case "system":
+      return "Wallie";
+    default:
+      return "Not recorded";
+  }
 }
 
 export type WallieRunCardProps = {

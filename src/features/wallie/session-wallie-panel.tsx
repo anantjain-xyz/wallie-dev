@@ -917,7 +917,7 @@ function SessionWalliePanelContent({
         const { data: row, error } = await supabase
           .from("agent_runs")
           .select(
-            "id, branch_name, created_at, cost_provenance, finished_at, input_tokens, output_tokens, total_cost_usd, token_provenance, usage_finalized_at, last_activity_at, model_name, model_provider, run_type, sandbox_id, sandbox_provider, started_at, stage_id, stage_name, stage_slug, status, triggered_by_member_id, updated_at, attempt_count",
+            "id, branch_name, created_at, cost_provenance, finished_at, input_tokens, output_tokens, total_cost_usd, token_provenance, usage_finalized_at, last_activity_at, model_name, model_provider, requester_kind, requester_service_principal_id, run_type, sandbox_id, sandbox_provider, started_at, stage_id, stage_name, stage_slug, status, triggered_by_member_id, updated_at, attempt_count",
           )
           .eq("id", id)
           .eq("workspace_id", session.workspaceId)
@@ -935,8 +935,22 @@ function SessionWalliePanelContent({
         if (sequence !== linkedRunSequence.current) return;
         const attemptCount = catalog.data?.[0]?.stage_ordinal;
         if (catalog.error || !attemptCount) throw new Error("The run's attempt is unavailable.");
+        // Without a readable name the card keeps its neutral label, so a failed read is no error.
+        const service = row.requester_service_principal_id
+          ? await supabase
+              .from("service_principals")
+              .select("name")
+              .eq("id", row.requester_service_principal_id)
+              .maybeSingle()
+          : null;
+        if (sequence !== linkedRunSequence.current) return;
         setRuns((current) =>
-          mergeWallieRuns(current, [mapAgentRunRow(row, memberIndex, [], { attemptCount })]),
+          mergeWallieRuns(current, [
+            {
+              ...mapAgentRunRow(row, memberIndex, [], { attemptCount }),
+              requesterServiceName: service?.data?.name ?? null,
+            },
+          ]),
         );
       }
       if (sequence !== linkedRunSequence.current) return;

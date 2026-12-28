@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceMember } from "@/features/workspace-members/types";
 
+import { mapAgentRunRow } from "./data";
 import { WallieRunCard } from "./run-activity";
+import type { WallieRun } from "./types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/supabase/public-config-provider", () => ({ useSupabasePublicConfig: () => null }));
@@ -14,7 +16,11 @@ afterEach(cleanup);
 
 const NOW = "2026-09-06T12:00:00.000Z";
 
-function requesterOf(member: WorkspaceMember | null, memberId: string | null) {
+function requesterOf(
+  member: WorkspaceMember | null,
+  memberId: string | null,
+  requester: Pick<WallieRun, "requesterKind" | "requesterServiceName"> = {},
+) {
   render(
     <WallieRunCard
       actionPending={false}
@@ -47,6 +53,7 @@ function requesterOf(member: WorkspaceMember | null, memberId: string | null) {
         modelProvider: "codex",
         requestedByMember: member,
         requestedByMemberId: memberId,
+        ...requester,
         runType: "code",
         sandboxId: null,
         sandboxProvider: null,
@@ -108,9 +115,55 @@ describe("the requester of a run", () => {
       { numRuns: 30, examples: [[blankMember("human")], [blankMember("system")]] },
     );
     expect(requesterOf(null, "a member who is no longer listed")).toBe("workspace member");
-    expect(requesterOf(null, null)).toBe("Wallie");
+  });
+
+  it("is the service account, a former member or Wallie when the run names no member", () => {
+    const shown = (kind: string | null, serviceName?: string) => {
+      const run = mapAgentRunRow(
+        {
+          ...memberlessRow,
+          requester_kind: kind,
+          requester_service_principal_id: kind === "service" ? "principal" : null,
+          requesterServiceName: serviceName,
+        },
+        new Map(),
+        [],
+      );
+      return requesterOf(run.requestedByMember, run.requestedByMemberId, run);
+    };
+    expect(shown("service", "Release bot")).toBe("Release bot");
+    expect(shown("service")).toBe("Service account");
+    expect(shown("human")).toBe("Former member");
+    expect(shown("system")).toBe("Wallie");
+    expect(shown(null)).toBe("Not recorded");
   });
 });
+
+const memberlessRow = {
+  branch_name: null,
+  cost_provenance: "unavailable",
+  created_at: NOW,
+  finished_at: null,
+  id: "run",
+  input_tokens: null,
+  last_activity_at: NOW,
+  model_name: "gpt-5.5",
+  model_provider: "codex",
+  output_tokens: null,
+  run_type: "code",
+  sandbox_id: null,
+  sandbox_provider: null,
+  stage_id: "build",
+  stage_name: "Build",
+  stage_slug: "build",
+  started_at: NOW,
+  status: "running" as const,
+  token_provenance: "unavailable",
+  total_cost_usd: null,
+  triggered_by_member_id: null,
+  updated_at: NOW,
+  usage_finalized_at: null,
+};
 
 function blankMember(kind: WorkspaceMember["kind"]) {
   return {

@@ -86,6 +86,11 @@ export type WallieRun = {
   modelProvider: string;
   requestedByMember: WorkspaceMember | null;
   requestedByMemberId: string | null;
+  /** What kind of requester the run had when it was queued; null when that was not recorded. */
+  requesterKind?: string | null;
+  /** Set for a service account whose name this viewer may read. */
+  requesterServiceName?: string | null;
+  requesterServicePrincipalId?: string | null;
   runType: WallieRunMode;
   sandboxId: string | null;
   sandboxProvider: string | null;

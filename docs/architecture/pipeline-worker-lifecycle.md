@@ -94,6 +94,25 @@ run IDs for cleanup outside the transaction. A stale expected run cannot cancel
 its successor attempt. Publication, failure, and completion never authorize a
 worker using artifact version alone.
 
+### Run requester
+
+`agent_runs.triggered_by_member_id` names the member who requested a run. It is
+null when nobody in the workspace did, and also after that member's account is
+deleted. `requester_kind` tells these apart. A trigger records it when the run is
+queued, and deleting the member leaves it in place:
+
+| `requester_kind` | Meaning                                                                      | Run card without a member      |
+| ---------------- | ---------------------------------------------------------------------------- | ------------------------------ |
+| `human`          | A member. A null member means the account was deleted.                       | Former member                  |
+| `service`        | The service account in `requester_service_principal_id`.                     | Its name, or "Service account" |
+| `system`         | Wallie: a Linear status, a workflow, or an automatic review repair.          | Wallie                         |
+| null             | An earlier run whose requester was not recorded and could not be backfilled. | Not recorded                   |
+
+A service account that creates a session requests its first job only. It also
+requests the runs that its own feedback or clarification answers queue. Later
+runs belong to whoever queued them. A new attempt of a job keeps the requester of
+the earlier attempt. Only factory managers can read a service account's name.
+
 ### Execution budget admission
 
 A policy-pinned session adds budget checks to the same ownership chain. New job
