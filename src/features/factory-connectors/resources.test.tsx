@@ -217,6 +217,79 @@ it("keeps disabled mappings inspectable, caches verified names and resets resour
   expect(updatedOptions.getByRole("option", { name: "Platform team" })).toBeVisible();
 });
 
+it("shows the saved name while a workspace admin's lookup checks for a new one", async () => {
+  query = "connector=slack";
+  const channel = {
+    id: "67600000-0000-4000-8000-000000000003",
+    installationId: "67600000-0000-4000-8000-000000000004",
+    provider: "slack",
+    kind: "channel",
+    externalId: "C12345",
+    label: "#triage",
+    mappingRevision: 1,
+    enabled: true,
+    connectionStatus: "connected",
+    githubRequests: [],
+  } satisfies ConnectorResource;
+  const lookups = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+  let lookup = 0;
+  request.mockImplementation(async (url) => {
+    if (url === endpoint)
+      return Response.json({ ...emptyInventory, canConfigure: true, resources: [channel] });
+    if (url === `${endpoint}/catalog?provider=slack&kind=resource&resourceId=${channel.id}`)
+      return lookups[lookup++].promise;
+    if (url === `${endpoint}/slack`)
+      return Response.json({ configured: true, canConfigure: true, installations: [] });
+    return Response.json(emptyDeliveries);
+  });
+  renderResources();
+
+  const picker = await screen.findByRole("combobox", { name: "Mapped channel" });
+  expect(picker).toHaveTextContent("#triage");
+  expect(screen.queryByText("Loading mapped resource name…")).not.toBeInTheDocument();
+  lookups[0].resolve(Response.json({}, { status: 502 }));
+  await userEvent.click(await screen.findByRole("button", { name: "Retry current name lookup" }));
+  expect(picker).toHaveTextContent("#triage");
+  lookups[1].resolve(
+    Response.json({
+      provider: "slack",
+      kind: "resource",
+      tenant: { id: "T12345", label: "Fixture North" },
+      resources: [{ id: channel.externalId, label: "#support-triage" }],
+      nextCursor: null,
+    }),
+  );
+  expect(await screen.findByText("#support-triage")).toBeVisible();
+});
+
+it("shows a factory manager the saved name without a provider lookup", async () => {
+  query = "connector=slack";
+  const channel = {
+    id: "67600000-0000-4000-8000-000000000003",
+    installationId: "67600000-0000-4000-8000-000000000004",
+    provider: "slack",
+    kind: "channel",
+    externalId: "C12345",
+    label: "#triage",
+    mappingRevision: 1,
+    enabled: true,
+    connectionStatus: "connected",
+    githubRequests: [],
+  } satisfies ConnectorResource;
+  request.mockImplementation(async (url) => {
+    if (url === endpoint) return Response.json({ ...emptyInventory, resources: [channel] });
+    if (url === `${endpoint}/slack`)
+      return Response.json({ configured: true, canConfigure: false, installations: [] });
+    return Response.json(emptyDeliveries);
+  });
+  renderResources();
+
+  expect(await screen.findByRole("combobox", { name: "Mapped channel" })).toHaveTextContent(
+    "#triage",
+  );
+  expect(request.mock.calls.some(([url]) => url.includes("/catalog"))).toBe(false);
+});
+
 it("only lists Slack mappings in the selected installation", async () => {
   query = "connector=slack";
   const [north, south, archive] = ["T12345", "T54321", "T67890"].map((teamId, index) => ({

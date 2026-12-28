@@ -1914,6 +1914,7 @@ Outcomes `pending`, `failed`, `unknown`, `succeeded`; any later revision can fol
 - `internal.linear_issue_discovery_receipts`, `internal.linear_issue_discovery_failures`: admission receipt and latest failure. `internal.linear_issue_discovery_permits`: transaction-scoped.
 - `internal.github_connector_pr_issue_ids`: identity map. `internal.github_connector_comment_deliveries`: receipts.
 - `internal.linear_connector_notice_targets`: immutable send conditions.
+- `internal.connector_resource_names`: last provider name per mapped resource, for display.
 - `internal.factory_event_live_credentials`: view of live credentials.
 - `internal.factory_current_deployment_observations`: view of the highest revision per deployment. `internal.current_factory_linked_deployment_deliveries`: view of current successful deployments joined to exactly one current canonical merge of the same commit. `internal.current_factory_revert_relationships`: view of the latest revision per relationship.
 - `internal.factory_request_attribution`: immutable source (`browser`, `api`, `mcp`, `automation`, `incident`, `linear`, `github`, `slack` or `bot`) of what created a session, written once per session from its first creation receipt (trigger function `internal.capture_factory_request_attribution`, on the receipt and on the Linear and GitHub admissions stored after it). `bot` is a session the bot worker started; a card the member confirms is `browser`.

@@ -62,6 +62,30 @@ from op680_linear_install scope
 cross join lateral public.publish_connector_resource_mapping(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1),
   scope.installation_id, 1, 'team', pg_temp.op651_id(73)::text, 0, true) mapped;
 
+create function pg_temp.op680_linear_label(p_user integer) returns text language sql as $$
+  select resource->>'label' from op680_linear mapped,
+    jsonb_array_elements(pg_temp.op680_inventory(p_user)->'resources') resource
+  where resource->>'id' = mapped.resource_id::text
+$$;
+create function pg_temp.op680_record_name(p_user integer, p_name text, p_resource_id uuid default null)
+returns void language sql as $$
+  select public.record_connector_resource_name(scope.workspace_id,scope.factory_id,pg_temp.op651_id(p_user),
+    coalesce(p_resource_id,scope.resource_id),p_name) from op680_linear scope
+$$;
+select ok(has_function_privilege('service_role','public.record_connector_resource_name(uuid,uuid,uuid,uuid,text)','execute')
+  and not has_function_privilege('authenticated','public.record_connector_resource_name(uuid,uuid,uuid,uuid,text)','execute')
+  and not has_table_privilege('authenticated','internal.connector_resource_names','select'),
+  'saved provider names are written by the service and read only through the manager inventory');
+select is(pg_temp.op680_linear_label(2),null,'a mapping saved before names were kept has no name yet');
+select pg_temp.op680_record_name(1,'Platform');
+select is(pg_temp.op680_linear_label(2),'Platform','a factory manager sees the name an admin lookup returned');
+select pg_temp.op680_record_name(1,'Platform engineering');
+select is(pg_temp.op680_linear_label(2),'Platform engineering','a later lookup replaces the saved name');
+select throws_ok($$select pg_temp.op680_record_name(2,'Manager name')$$,'42501',null,
+  'a factory manager cannot change a saved name');
+select throws_ok($$select pg_temp.op680_record_name(1,'Other',pg_temp.op651_id(999))$$,'P0002',null,
+  'a name is saved only for a resource mapped to this factory');
+
 create temp table op680_github_actor as
 select public.link_connector_actor(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1),
   scope.installation_id, 1, 'github','68010001','68010002','human') as id from op680_github scope;
