@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { deliveryBlockerSource, formatDeliveryBlocker } from "./review-evidence-presentation";
+import {
+  deliveryBlockerSource,
+  formatDeliveryBlocker,
+  reviewHoldReleaseNote,
+} from "./review-evidence-presentation";
 
 const context = {
   canRefresh: false,
@@ -49,5 +53,23 @@ describe("automated-review blockers", () => {
     expect(formatDeliveryBlocker({ code: "automatic_repair_already_attempted" })).toBe(
       "Wallie already ran an automatic repair for this commit.",
     );
+  });
+});
+
+describe("automatic repair notes", () => {
+  it.each([
+    [["ci_failure" as const], true, false],
+    [["review_comments" as const], false, true],
+    [["ci_failure" as const, "review_comments" as const], true, true],
+    [undefined, false, false],
+  ])("name only what the repair is for: %j", (repairReasons, ci, comments) => {
+    const note = reviewHoldReleaseNote({ outcome: "repair_started", repairReasons })!;
+    expect(note).toContain("Wallie started an automatic repair run");
+    expect(note.includes("CI failed")).toBe(ci);
+    expect(/automated reviewers left comments/i.test(note)).toBe(comments);
+  });
+
+  it("does not blame CI when no repair started: comments alone can ask for one", () => {
+    expect(reviewHoldReleaseNote({ outcome: "repair_skipped" })).not.toMatch(/CI|check/);
   });
 });

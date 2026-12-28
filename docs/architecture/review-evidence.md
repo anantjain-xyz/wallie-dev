@@ -16,6 +16,13 @@ but labels the readiness and diff as the current canonical PR rather than the
 older artifact. Approval-only completion text never says a PR merged or the code
 deployed; merge state comes only from GitHub observations.
 
+Each required check shows its own result. The collector assesses every required
+check it lists and records a problem for each one that has not passed, so a
+listed check without a problem reads **Passed** even while another one fails or
+runs. A check reads **Unknown** when its source or provenance could not be
+verified, when the observation describes an earlier PR, or when an observation
+that does not list its required checks did not pass.
+
 Every blocker has a deterministic label and a source link:
 
 - check, review, thread, draft, and mergeability blockers open the canonical PR
@@ -64,10 +71,16 @@ an earlier artifact's released hold. Older responses without it parse as
   [release route](delivery-policy.md#opening-a-held-review-early) and the hold
   closes as `released_by_member`.
 - While an automatic repair runs (`repair_started` on the held artifact,
-  session `in_progress`), the banner names what it is fixing from the hold's
-  blockers: **Fixing failing CI**, **Addressing reviewer comments**
+  session `in_progress`), the banner names what it is fixing from
+  `reviewHold.repairReasons`: **Fixing failing CI**, **Addressing reviewer comments**
   ([automated-review repair](delivery-policy.md#automated-review-comment-repair)),
   or **Fixing failing CI and reviewer comments** when one repair covers both.
+  The reasons come from the started repair's own `session_review_repairs` row
+  (`reason`, plus `review_comments` when it received threads). The hold's
+  blockers cannot say: they also list failed evidence, which no repair handles,
+  and failed CI the pipeline did not opt into repairing. The delivery panel's
+  note uses the same reasons. A response without them only says that an
+  automatic repair is running.
   An **Automatic repairs** panel
   (`GET /api/sessions/{sessionId}/review-repairs`, readable through RLS only
   with access to the session's factory; the member column grant excludes

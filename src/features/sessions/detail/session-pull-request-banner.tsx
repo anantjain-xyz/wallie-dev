@@ -11,7 +11,7 @@ import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import { cn } from "@/lib/utils";
 
 import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
-import { readinessStateLabel } from "./review-evidence-presentation";
+import { readinessStateLabel, reviewRepairScope } from "./review-evidence-presentation";
 
 type LinkedPullRequest = SessionPullRequestLink & { pullRequestUrl: string };
 
@@ -23,8 +23,8 @@ type BannerState = {
   heldUntil: string | null;
   /** The hold ended because Wallie started an automatic repair run. */
   repairing: boolean;
-  /** The repair addresses automated-reviewer comments, with or without failed CI. */
-  repairingComments: "only" | "with_ci" | null;
+  /** What that repair is for; null when the server did not say. */
+  repairScope: ReturnType<typeof reviewRepairScope>;
   readiness: ReviewEvidenceDelivery["evaluation"]["state"] | null;
 };
 
@@ -90,7 +90,7 @@ export function SessionPullRequestBanner({
       !session.archivedAt &&
       hold?.status === "released" &&
       hold.outcome === "repair_started",
-    repairingComments: repairCommentScope(hold?.blockers ?? []),
+    repairScope: reviewRepairScope(hold),
     readiness: codeDelivery?.evaluation.state ?? null,
   };
   const heldArtifactId = state.heldUntil ? (session.currentArtifactId ?? null) : null;
@@ -194,19 +194,28 @@ export function SessionPullRequestBanner({
   );
 }
 
-/** Whether a started repair's recorded blockers include automated-reviewer threads. */
-function repairCommentScope(blockers: { code: string }[]): BannerState["repairingComments"] {
-  if (!blockers.some((blocker) => blocker.code === "github_automated_review_thread_unaddressed"))
-    return null;
-  return blockers.some((blocker) => /_failed$/.test(blocker.code)) ? "with_ci" : "only";
-}
+const REPAIR_COPY = {
+  ci: {
+    heading: "Fixing failing CI",
+    note: "CI failed, so Wallie is rerunning this stage to fix it. Review opens when the new version’s checks finish.",
+  },
+  comments: {
+    heading: "Addressing reviewer comments",
+    note: "Automated reviewers left comments, so Wallie is rerunning this stage to address them. Review opens when the new version’s checks finish.",
+  },
+  both: {
+    heading: "Fixing failing CI and reviewer comments",
+    note: "CI failed and automated reviewers left comments, so Wallie is rerunning this stage to fix them. Review opens when the new version’s checks finish.",
+  },
+  unknown: {
+    heading: "Running an automatic repair",
+    note: "Wallie is rerunning this stage. Review opens when the new version’s checks finish.",
+  },
+};
 
 function bannerHeading(state: BannerState): string {
   if (state.heldUntil) return "Waiting on CI checks";
-  if (state.repairing && state.repairingComments === "only") return "Addressing reviewer comments";
-  if (state.repairing && state.repairingComments === "with_ci")
-    return "Fixing failing CI and reviewer comments";
-  if (state.repairing) return "Fixing failing CI";
+  if (state.repairing) return REPAIR_COPY[state.repairScope ?? "unknown"].heading;
   if (state.inFlight || state.archived) return "Pull request linked";
   if (state.draft) return "Draft pull request";
   if (state.readiness) return state.readiness === "ready" ? "Pull request ready" : "Pull request";
@@ -220,12 +229,7 @@ function bannerNote(state: BannerState, publishingPullRequest: boolean): string 
       ? `Review opens when the pull request’s checks finish, or by ${deadline}.`
       : "Review opens when the pull request’s checks finish.";
   }
-  if (state.repairing && state.repairingComments === "only")
-    return "Automated reviewers left comments, so Wallie is rerunning this stage to address them. Review opens when the new version’s checks finish.";
-  if (state.repairing && state.repairingComments === "with_ci")
-    return "CI failed and automated reviewers left comments, so Wallie is rerunning this stage to fix them. Review opens when the new version’s checks finish.";
-  if (state.repairing)
-    return "CI failed, so Wallie is rerunning this stage to fix it. Review opens when the new version’s checks finish.";
+  if (state.repairing) return REPAIR_COPY[state.repairScope ?? "unknown"].note;
   if (state.inFlight)
     return publishingPullRequest
       ? "Publishing updates…"

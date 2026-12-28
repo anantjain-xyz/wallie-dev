@@ -320,6 +320,7 @@ describe("SessionPullRequestBanner", () => {
               status: "released",
               releasedAt: "2026-11-06T00:10:00Z",
               outcome: "repair_started",
+              repairReasons: ["ci_failure"],
             },
           })}
           session={session({ phaseStatus: "in_progress" })}
@@ -331,18 +332,9 @@ describe("SessionPullRequestBanner", () => {
     });
 
     it.each([
-      [
-        [{ code: "github_automated_review_thread_unaddressed", class: "repairable" as const }],
-        "Addressing reviewer comments",
-      ],
-      [
-        [
-          { code: "github_check_failed", class: "repairable" as const },
-          { code: "github_automated_review_thread_unaddressed", class: "repairable" as const },
-        ],
-        "Fixing failing CI and reviewer comments",
-      ],
-    ])("names reviewer comments when the repair addresses them", (blockers, heading) => {
+      [["review_comments"], "Addressing reviewer comments"],
+      [["ci_failure", "review_comments"], "Fixing failing CI and reviewer comments"],
+    ])("names reviewer comments when the repair addresses them", (repairReasons, heading) => {
       render(
         <SessionPullRequestBanner
           canOpenReview
@@ -352,7 +344,7 @@ describe("SessionPullRequestBanner", () => {
               status: "released",
               releasedAt: "2026-11-06T00:10:00Z",
               outcome: "repair_started",
-              blockers,
+              repairReasons,
             },
           })}
           session={session({ phaseStatus: "in_progress" })}
@@ -360,6 +352,51 @@ describe("SessionPullRequestBanner", () => {
       );
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
       expect(screen.getByText(/automated reviewers left comments/i)).toBeTruthy();
+    });
+
+    it.each([
+      // Neither is part of a comments-only repair, though both stay recorded on the hold.
+      ["evidence_failed", "tests"],
+      ["github_check_failed", "e2e"],
+    ])("never claims failing CI for a comments-only repair beside %s", (code, requirement) => {
+      render(
+        <SessionPullRequestBanner
+          delivery={delivery({
+            reviewHold: {
+              ...hold,
+              status: "released",
+              releasedAt: "2026-11-06T00:10:00Z",
+              outcome: "repair_started",
+              repairReasons: ["review_comments"],
+              blockers: [
+                { code: "github_automated_review_thread_unaddressed", class: "repairable" },
+                { code, requirement, class: "repairable" },
+              ],
+            },
+          })}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "Addressing reviewer comments" })).toBeTruthy();
+      expect(screen.queryByText(/CI failed/)).toBeNull();
+    });
+
+    it("says only that a repair is running when the response does not name its reason", () => {
+      render(
+        <SessionPullRequestBanner
+          delivery={delivery({
+            reviewHold: {
+              ...hold,
+              status: "released",
+              releasedAt: "2026-11-06T00:10:00Z",
+              outcome: "repair_started",
+            },
+          })}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "Running an automatic repair" })).toBeTruthy();
+      expect(screen.queryByText(/CI|comments/)).toBeNull();
     });
   });
 });
