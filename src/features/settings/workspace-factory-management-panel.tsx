@@ -20,7 +20,7 @@ import type { FactorySelectionOption } from "@/features/factories/factory-select
 import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
-import { useApiAction } from "@/features/settings/use-api-action";
+import { confirmedResponse, useApiAction } from "@/features/settings/use-api-action";
 import { useConfirmedValue } from "@/features/settings/use-confirmed-value";
 import type { FactoryManagementMember } from "@/features/settings/workspace-factory-management";
 import {
@@ -45,24 +45,15 @@ const ArchivedReporting = lazy(() =>
   })),
 );
 
-async function patchFactory(endpoint: string, command: FactoryManagementCommand) {
-  const response = await fetch(endpoint, {
-    body: JSON.stringify(command),
-    headers: { "Content-Type": "application/json" },
-    method: "PATCH",
-  }).catch(() => null);
-  if (
-    !response ||
-    response.status >= 500 ||
-    (response.ok &&
-      !(await response
-        .clone()
-        .json()
-        .catch(() => null)))
-  ) {
-    throw new Error(unconfirmed);
-  }
-  return response;
+function patchFactory(endpoint: string, command: FactoryManagementCommand) {
+  return confirmedResponse(
+    fetch(endpoint, {
+      body: JSON.stringify(command),
+      headers: { "Content-Type": "application/json" },
+      method: "PATCH",
+    }),
+    unconfirmed,
+  );
 }
 
 type FactoryPanelProps = {
@@ -527,25 +518,15 @@ function FactoryMembers({
     },
     [string, "manager" | "member" | null]
   >({
-    call: async (memberId, role) => {
-      const response = await fetch(`${endpoint}/members`, {
-        body: JSON.stringify(role ? { memberId, role } : { memberId }),
-        headers: { "Content-Type": "application/json" },
-        method: role ? "POST" : "DELETE",
-      }).catch(() => null);
-      if (
-        !response ||
-        response.status >= 500 ||
-        (response.ok &&
-          !(await response
-            .clone()
-            .json()
-            .catch(() => null)))
-      ) {
-        throw new Error(unconfirmedAccess);
-      }
-      return response;
-    },
+    call: (memberId, role) =>
+      confirmedResponse(
+        fetch(`${endpoint}/members`, {
+          body: JSON.stringify(role ? { memberId, role } : { memberId }),
+          headers: { "Content-Type": "application/json" },
+          method: role ? "POST" : "DELETE",
+        }),
+        unconfirmedAccess,
+      ),
     errorText: unconfirmedAccess,
     onError: () => {
       if (rollback.current) restoreMembers(rollback.current);

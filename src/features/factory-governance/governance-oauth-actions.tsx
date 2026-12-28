@@ -11,7 +11,7 @@ import { GlassFill } from "@/components/ui/glass";
 import type { GovernanceOAuthData } from "@/features/factory-governance/governance-oauth-data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
-import { useApiAction } from "@/features/settings/use-api-action";
+import { confirmedResponse, useApiAction } from "@/features/settings/use-api-action";
 import {
   factoryCommandLabels,
   factoryCommandScopeSchema,
@@ -22,28 +22,15 @@ import {
 } from "@/lib/factory-oauth/management-contracts";
 import { cn } from "@/lib/utils";
 
-async function post(
-  workspaceId: string,
-  command: FactoryOAuthManagementCommand,
-  unconfirmed: string,
-) {
-  const response = await fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(command),
-  }).catch(() => null);
-  if (
-    !response ||
-    response.status >= 500 ||
-    (response.ok &&
-      !(await response
-        .clone()
-        .json()
-        .catch(() => null)))
-  ) {
-    throw new Error(unconfirmed);
-  }
-  return response;
+function post(workspaceId: string, command: FactoryOAuthManagementCommand, unconfirmed: string) {
+  return confirmedResponse(
+    fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(command),
+    }),
+    unconfirmed,
+  );
 }
 
 const registrationErrors = {
