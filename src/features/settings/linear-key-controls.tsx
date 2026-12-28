@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -108,6 +108,42 @@ export function LinearKeyControls({
     );
   }
 
+  const keyFields = (label: string, saveText: string, feedback?: ReactNode) => (
+    <>
+      <label className="block space-y-1.5">
+        <span className="text-[13px] font-medium text-foreground">{label}</span>
+        <input
+          autoComplete="off"
+          className="ui-input font-mono"
+          disabled={busy}
+          name="linearApiKey"
+          onChange={(event) => handleDraftChange(event.target.value)}
+          placeholder="lin_api_…"
+          spellCheck={false}
+          type="password"
+          value={linearApiKeyDraft}
+        />
+      </label>
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <Button
+            className="ui-button-primary"
+            disabled={busy || !linearApiKeyDraft.trim()}
+            onClick={handleSaveLinearKey}
+            type="button"
+          >
+            <ActionButtonLabel
+              idle={saveText}
+              pending={isSavingLinearKey}
+              pendingLabel={saveLinearKeyLabel}
+            />
+          </Button>
+        </div>
+        {feedback}
+      </div>
+    </>
+  );
+
   if (linearSecret) {
     const keyEvidence = (
       <>
@@ -181,36 +217,7 @@ export function LinearKeyControls({
         )}
 
         <div className="space-y-3 border-t border-border pt-3">
-          <label className="block space-y-1.5">
-            <span className="text-[13px] font-medium text-foreground">Replace Linear API key</span>
-            <input
-              autoComplete="off"
-              className="ui-input font-mono"
-              disabled={busy}
-              name="linearApiKey"
-              onChange={(event) => handleDraftChange(event.target.value)}
-              placeholder="lin_api_…"
-              spellCheck={false}
-              type="password"
-              value={linearApiKeyDraft}
-            />
-          </label>
-          <div className="space-y-2">
-            <div className="flex justify-end">
-              <Button
-                className="ui-button-primary"
-                disabled={busy || !linearApiKeyDraft.trim()}
-                onClick={handleSaveLinearKey}
-                type="button"
-              >
-                <ActionButtonLabel
-                  idle="Replace and test key"
-                  pending={isSavingLinearKey}
-                  pendingLabel={saveLinearKeyLabel}
-                />
-              </Button>
-            </div>
-          </div>
+          {keyFields("Replace Linear API key", "Replace and test key")}
         </div>
       </div>
     );
@@ -219,37 +226,11 @@ export function LinearKeyControls({
   return (
     <div className="space-y-3">
       <ConnectionEvidence label="No key saved" state="neutral" />
-      <label className="block space-y-1.5">
-        <span className="text-[13px] font-medium text-foreground">Linear API key</span>
-        <input
-          autoComplete="off"
-          className="ui-input font-mono"
-          disabled={busy}
-          name="linearApiKey"
-          onChange={(event) => handleDraftChange(event.target.value)}
-          placeholder="lin_api_…"
-          spellCheck={false}
-          type="password"
-          value={linearApiKeyDraft}
-        />
-      </label>
-      <div className="space-y-2">
-        <div className="flex justify-end">
-          <Button
-            className="ui-button-primary"
-            disabled={busy || !linearApiKeyDraft.trim()}
-            onClick={handleSaveLinearKey}
-            type="button"
-          >
-            <ActionButtonLabel
-              idle="Save and test key"
-              pending={isSavingLinearKey}
-              pendingLabel={saveLinearKeyLabel}
-            />
-          </Button>
-        </div>
-        <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
-      </div>
+      {keyFields(
+        "Linear API key",
+        "Save and test key",
+        <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />,
+      )}
     </div>
   );
 }

@@ -284,15 +284,7 @@ it("shows a new signing secret once with Copy and Done, then returns to the form
       />
     </OverlayProvider>,
   );
-  fireEvent.click(screen.getByRole("combobox", { name: "Delivery credential" }));
-  fireEvent.click(await screen.findByRole("option", { name: /^Release job ·/ }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
-    target: { value: "Receiver" },
-  });
-  fireEvent.change(screen.getByRole("textbox", { name: "Public HTTPS endpoint" }), {
-    target: { value: "https://receiver.example.test" },
-  });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Review approved" }));
+  await fillSubscriptionForm();
   fireEvent.submit(container.querySelector("form")!);
   const region = await screen.findByRole("region", { name: "Signing secret" });
   expect(within(region).getByRole("button", { name: "Copy secret" })).toHaveFocus();
@@ -429,15 +421,7 @@ it("shows a signing secret that arrives after Cancel and keeps it when nothing c
     </OverlayProvider>
   );
   const { container, rerender } = render(subscriptions([authorization]));
-  fireEvent.click(screen.getByRole("combobox", { name: "Delivery credential" }));
-  fireEvent.click(await screen.findByRole("option", { name: /^Release job ·/ }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
-    target: { value: "Receiver" },
-  });
-  fireEvent.change(screen.getByRole("textbox", { name: "Public HTTPS endpoint" }), {
-    target: { value: "https://receiver.example.test" },
-  });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Review approved" }));
+  await fillSubscriptionForm();
   fireEvent.submit(container.querySelector("form")!);
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await act(async () => respond(Response.json({ signingSecret: value })));
@@ -451,3 +435,15 @@ it("shows a signing secret that arrives after Cancel and keeps it when nothing c
   expect(screen.queryByText(value)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Go to Machine tokens" })).toBeVisible();
 });
+
+async function fillSubscriptionForm() {
+  fireEvent.click(screen.getByRole("combobox", { name: "Delivery credential" }));
+  fireEvent.click(await screen.findByRole("option", { name: /^Release job ·/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Receiver" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Public HTTPS endpoint" }), {
+    target: { value: "https://receiver.example.test" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Review approved" }));
+}
