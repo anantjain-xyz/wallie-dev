@@ -121,7 +121,7 @@ export function AgentBindings({
                       className="underline underline-offset-4 hover:text-accent"
                       href={grantHref}
                     >
-                      View grant in Governance
+                      View grant in Access
                     </Link>
                   )}
                 </div>

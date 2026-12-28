@@ -277,9 +277,10 @@ describe("CursorRunner", () => {
     expect(runnerCalls(sandbox)[0]?.opts.env).toMatchObject({ CURSOR_API_KEY: "fresh-cursor-key" });
     expect(runnerCalls(sandbox)[0]?.opts.env?.CURSOR_API_KEY).not.toBe(credential.secret);
     expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining("401 invalid api key [REDACTED]"),
+      "Cursor rejected the saved credential. Reconnect Cursor in Settings.",
       currentCredential,
     );
+    expect(JSON.stringify(events)).toContain("401 invalid api key [REDACTED]");
     expect(JSON.stringify(events)).not.toContain(currentCredential.secret);
   });
 

@@ -44,20 +44,14 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await expect(newAgent).toBeFocused();
     await newAgent.click();
     await agentName.fill("Delivery reviewer");
-    await Promise.all([
-      page.waitForEvent("dialog").then(async (dialog) => {
-        const message = dialog.message();
-        await dialog.dismiss();
-        expect(message).toBe("Leave without creating this agent?");
-      }),
-      page.getByRole("link", { name: "Back to agents" }).click(),
-    ]);
+    await page.getByRole("link", { name: "Back to agents" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Leave without creating this agent?" })
+      .getByRole("button", { name: "Keep editing", ...name })
+      .click();
     await expect(agentName).toHaveValue("Delivery reviewer");
-    const advanced = page.getByText("Advanced", name);
-    await advanced.click();
     const identifier = page.getByRole("textbox", { name: "Identifier", ...name });
     await identifier.fill("Invalid identifier");
-    await advanced.click();
     const createAgent = page.getByRole("button", { name: "Create agent", ...name });
     await createAgent.click();
     await expect(identifier).toBeFocused();

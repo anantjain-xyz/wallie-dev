@@ -1,6 +1,6 @@
 # Proposal: connector installations shared across workspaces
 
-Status: **decided: Option A** (2026-12-13). The open questions were settled with these defaults:
+Status: **shipped: Option A** (decided 2026-12-13), in migrations `20261220203000` (GitHub), `20261220203100` (releasing a resource), `20261220203200` (Linear) and `20261220203300` (Slack). See [Connector installations](../architecture/connector-installations.md) for how it works now; the rest of this page describes the state before the change. The open questions were settled with these defaults:
 
 - Resources stay exclusive, and an admin of the owning workspace releases one explicitly (`released_at`).
 - Linear linking requires `viewer.admin` on the workspace's own key.
@@ -11,7 +11,7 @@ Status: **decided: Option A** (2026-12-13). The open questions were settled with
 
 Line numbers marked `init:` refer to `supabase/migrations/20260422000000_init.sql`.
 
-## Current state
+## State before this change
 
 ### What forces one workspace per external tenant (three layers)
 
@@ -26,7 +26,7 @@ Line numbers marked `init:` refer to `supabase/migrations/20260422000000_init.sq
      - `enqueue_slack_connector_event`
      - Linear discovery's per-resource polling
 
-### How shared GitHub installations work today (the model to follow)
+### How shared GitHub installations worked (the model to follow)
 
 These came in #1253, #1260 and #1273.
 

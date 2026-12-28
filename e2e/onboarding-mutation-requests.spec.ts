@@ -59,7 +59,7 @@ test("onboarding navigation saves once without a follow-up route refresh", async
     const { pipeline } = await before.json();
     expect(pipeline.stages.map((stage: { slug: string }) => stage.slug)).toEqual(["plan", "build"]);
     await page.getByRole("button", { name: "Customize stages" }).click();
-    await expect(page.getByRole("textbox", { name: "Pipeline name" })).toBeFocused();
+    await expect(page.locator("#pipeline-stage-0-name")).toBeFocused();
     await expect(page.getByRole("button", { name: "Save pipeline" })).toBeVisible();
     await page.reload();
     const pipelineWrites: Request[] = [];
@@ -68,10 +68,8 @@ test("onboarding navigation saves once without a follow-up route refresh", async
         pipelineWrites.push(request);
       }
     });
-    const plan = page.locator("summary").filter({ hasText: "1. Plan" });
-    await plan.press("Enter");
     await expect(page.getByText("Approvers:", { exact: false }).first()).toBeVisible();
-    await page.getByRole("button", { name: "Keep Plan → Build" }).click();
+    await page.getByRole("button", { name: "Continue with Plan → Build" }).click();
     await expect(page.getByRole("heading", { name: "Connect Linear (optional)" })).toBeFocused();
     await expect(page.getByRole("button", { name: "Skip Linear" })).toBeInViewport();
     await expect.poll(() => mutationRequests.length).toBe(2);

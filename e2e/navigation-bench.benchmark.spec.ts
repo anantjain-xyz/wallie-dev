@@ -199,7 +199,7 @@ async function waitForPipeline(page: Page) {
 }
 
 async function waitForSessions(page: Page) {
-  await expect(page).toHaveURL(`${workspacePath}/sessions`);
+  await expect(page).toHaveURL((url) => url.pathname === `${workspacePath}/sessions`);
   await expect(
     page.getByRole("heading", { level: 1, name: "Sessions", exact: true }),
   ).toBeVisible();
@@ -221,14 +221,9 @@ async function waitForSession(page: Page) {
 async function waitForSettings(page: Page) {
   await expect(page).toHaveURL(`${workspacePath}/settings`);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Integrations", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Settings", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toBeVisible();
-  await expect(page.getByRole("status", { name: "Loading integration details" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Pipeline", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Couldn’t load integration details." }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Provider access", exact: true })).toBeVisible();
   await waitForShellHydration(page);
 }
 

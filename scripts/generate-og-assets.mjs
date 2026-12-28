@@ -1,6 +1,6 @@
 // Generates the static social/icon assets committed to public/.
 //
-// Run with: node scripts/generate-og-assets.mjs
+// Run with: node --import tsx scripts/generate-og-assets.mjs
 //
 // We render once at author time (rather than via a runtime route) so the
 // social card and icons are plain static files — the most reliable shape for

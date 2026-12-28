@@ -28,9 +28,12 @@ describe("isolated hosted-web secret grant", () => {
     expect(JSON.stringify(policy)).not.toMatch(/worker|CreateSecret|TagResource|GetSecretValue/);
   });
 
-  it("rejects non-UTC, expired, and excessive grants", () => {
+  it("rejects non-UTC, expired, excessive, and nonexistent expiries", () => {
     expect(() => hostedWebSecretGrant("2026-09-26T20:05:00Z", now)).toThrow();
     expect(() => hostedWebSecretGrant("2026-09-28T20:00:00Z", now)).toThrow();
     expect(() => hostedWebSecretGrant("2026-09-26T22:00:00-00:00", now)).toThrow();
+    expect(() =>
+      hostedWebSecretGrant("2027-02-30T00:00:00Z", Date.parse("2027-03-01T12:00:00Z")),
+    ).toThrow();
   });
 });

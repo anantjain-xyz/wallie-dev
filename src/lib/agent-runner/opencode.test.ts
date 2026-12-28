@@ -1681,8 +1681,7 @@ describe("parseOpenCodeLine", () => {
     { tokens: { input: 1, output: -1 } },
     { tokens: { input: 1.5, output: 1 } },
     { tokens: { input: Number.MAX_SAFE_INTEGER + 1, output: 1 } },
-    { tokens: { input: Number.NaN, output: 1 } },
-    { tokens: { input: 1, output: Number.POSITIVE_INFINITY } },
+    { tokens: { input: null, output: 1 } },
     { tokens: { input: "1", output: 1 } },
     { tokens: { input: 1, output: 1, cache: { read: -1, write: 0 } } },
     { tokens: { input: 1, output: 1, cache: { read: 0, write: 1.5 } } },
@@ -1697,7 +1696,7 @@ describe("parseOpenCodeLine", () => {
     });
   });
 
-  it.each([-0.01, Number.NaN, Number.POSITIVE_INFINITY, "0.1", null])(
+  it.each([-0.01, "0.1", null])(
     "omits invalid per-step cost %j without manufacturing zero",
     (cost) => {
       expect(
@@ -1716,6 +1715,15 @@ describe("parseOpenCodeLine", () => {
       });
     },
   );
+
+  it.each([
+    ['{"cost":1e400,"tokens":{"input":2,"output":3}}', { inputTokens: 2, outputTokens: 3 }],
+    ['{"tokens":{"input":1e400,"output":3}}', undefined],
+  ])("does not record numbers that overflow to Infinity: %s", (part, usage) => {
+    const parsed = parseOpenCodeLine(`{"type":"step_finish","part":${part}}`);
+    expect(parsed?.usage).toEqual(usage && { ...usage, provenance: "measured" });
+    expect(parsed?.usageInvalid).toBe(usage ? undefined : true);
+  });
 
   it("captures session ids from event parts and top-level error messages", () => {
     expect(

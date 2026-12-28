@@ -7,6 +7,7 @@ import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-set
 import type { BotThreadSummaryPayload } from "@/features/bots/bot-summary-contracts";
 import type { BotListEntry } from "@/features/bots/bot-management-contracts";
 import { normalizeBotJob } from "@/lib/bots/appearance";
+import { BOT_BRIEF_LIMITS } from "@/lib/bots/brief-contracts";
 import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 
 /**
@@ -163,7 +164,7 @@ export function installBotFixtureApi({ bots }: { bots: Profile[] }) {
       const briefs: BotBriefsPayload = {
         enabled: method === "PUT" ? Boolean(body.enabled) : true,
         revision: 1,
-        lastDay: { queued: 3, cap: 30 },
+        lastDay: { queued: 3, cap: BOT_BRIEF_LIMITS.perBotRollingDay },
       };
       return json(briefs);
     }

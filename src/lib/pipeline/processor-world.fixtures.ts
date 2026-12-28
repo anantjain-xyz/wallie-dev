@@ -88,29 +88,37 @@ class TableQuery extends FunctionCall {
   private sort: { ascending: boolean; column: string } | undefined;
   private first = 0;
   private max = Infinity;
-  private single_ = false;
+  private oneRow: "required" | "optional" | undefined;
 
   constructor(database: InMemoryDatabase, table: string) {
-    super(() =>
-      database.run({ name: `${this.action.kind} ${table}`, payload: this.action.values }, () => {
-        const { kind, values } = this.action;
-        if (kind === "insert") {
-          database.rows(table).push({ ...values });
-          return null;
-        }
-        let rows = database.rows(table).filter((row) => this.filters.every((test) => test(row)));
-        if (kind === "update") for (const row of rows) Object.assign(row, values);
-        const { sort } = this;
-        if (sort) {
-          rows = rows.toSorted((left, right) => {
-            const [a, b] = [left[sort.column] as string, right[sort.column] as string];
-            return (a < b ? -1 : a > b ? 1 : 0) * (sort.ascending ? 1 : -1);
-          });
-        }
-        rows = rows.slice(this.first, this.first + this.max).map((row) => ({ ...row }));
-        return this.single_ ? (rows[0] ?? null) : rows;
-      }),
-    );
+    super(async () => {
+      const result = await database.run(
+        { name: `${this.action.kind} ${table}`, payload: this.action.values },
+        () => {
+          const { kind, values } = this.action;
+          if (kind === "insert") {
+            database.rows(table).push({ ...values });
+            return null;
+          }
+          let rows = database.rows(table).filter((row) => this.filters.every((test) => test(row)));
+          if (kind === "update") for (const row of rows) Object.assign(row, values);
+          const { sort } = this;
+          if (sort) {
+            rows = rows.toSorted((left, right) => {
+              const [a, b] = [left[sort.column] as string, right[sort.column] as string];
+              return (a < b ? -1 : a > b ? 1 : 0) * (sort.ascending ? 1 : -1);
+            });
+          }
+          rows = rows.slice(this.first, this.first + this.max).map((row) => ({ ...row }));
+          return rows;
+        },
+      );
+      if (!this.oneRow || !Array.isArray(result.data)) return result;
+      const [row = null, ...others] = result.data;
+      if (others.length > 0 || (!row && this.oneRow === "required"))
+        return { data: null, error: { code: "PGRST116", message: "Expected one row" } };
+      return { data: row, error: null };
+    });
   }
 
   private where(test: (row: Row) => boolean): this {
@@ -157,11 +165,12 @@ class TableQuery extends FunctionCall {
     return this.limit(to - from + 1);
   }
   maybeSingle(): this {
-    this.single_ = true;
+    this.oneRow = "optional";
     return this;
   }
   single(): this {
-    return this.maybeSingle();
+    this.oneRow = "required";
+    return this;
   }
 }
 

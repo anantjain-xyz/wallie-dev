@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
+import { isWallieCheckpointRef } from "../src/lib/checkpoint-ref";
 import {
   replayCommitSchema,
   replaySha256,
@@ -17,7 +18,7 @@ import type { SandboxConnection } from "../src/lib/sandbox/types";
 async function main() {
   const [ref, commit] = process.argv.slice(2);
   const sha = replayCommitSchema.parse(commit);
-  if (!ref?.startsWith("refs/heads/wallie/checkpoints/"))
+  if (!ref || !isWallieCheckpointRef(ref, sha))
     throw new Error("Provide a retained fixture checkpoint ref and expected commit.");
   const { VERCEL_TOKEN: token, VERCEL_TEAM_ID: teamId, VERCEL_PROJECT_ID: projectId } = process.env;
   if (!token || !teamId || !projectId)

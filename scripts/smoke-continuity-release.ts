@@ -171,7 +171,7 @@ async function main() {
   const options = args();
   if (options["--help"]) {
     console.log(
-      "Usage: node --import ./scripts/register-server-only.mjs --import tsx scripts/smoke-continuity-release.ts --workspace-id UUID --member-id UUID --repository-id UUID [--repository anantjain-xyz/wallie-dev] [--database-workdir /tmp/wallie499-db] [--vercel-env-file /path/to/operator.env] [--execute]",
+      "Usage: node --import ./scripts/register-server-only.mjs --import tsx scripts/smoke-continuity-release.ts --workspace-id UUID --member-id UUID --repository-id UUID [--repository anantjain-xyz/wallie-dev] --database-workdir /path/to/project --vercel-env-file /path/to/operator.env [--execute]",
     );
     return;
   }
@@ -186,10 +186,13 @@ async function main() {
     repositoryId: String(options["--repository-id"] ?? ""),
   };
   for (const id of Object.values(identity)) assert.match(id, UUID);
-  const databaseWorkdir = String(options["--database-workdir"] ?? "/tmp/wallie499-db");
-  const vercelEnvFile = String(
-    options["--vercel-env-file"] ?? "/Users/anant/src/wallie-dev/.env.local",
-  );
+  const databaseWorkdir = options["--database-workdir"];
+  const vercelEnvFile = options["--vercel-env-file"];
+  if (typeof databaseWorkdir !== "string" || typeof vercelEnvFile !== "string") {
+    console.error(`${databaseWorkdir ? "--vercel-env-file" : "--database-workdir"} is required.`);
+    process.exitCode = 1;
+    return;
+  }
   if (!options["--execute"]) {
     console.log(
       JSON.stringify({
@@ -199,6 +202,7 @@ async function main() {
         newNamespace: "refs/heads/wallie/continuity-fixture/<new-run-UUID>/{base,default-drift}",
         ...identity,
         databaseWorkdir,
+        vercelEnvFile,
         requirements: [
           `Exact user-approved repository ${APPROVED_SMOKE_REPOSITORY.fullName} (numeric ID ${APPROVED_SMOKE_REPOSITORY.numericId}); public visibility permitted for this repository only`,
           "Dedicated loopback Supabase API50321/DB50322 with root-prepared fixture binding",

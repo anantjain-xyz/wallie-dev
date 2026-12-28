@@ -549,7 +549,7 @@ describe("stopRunSandbox", () => {
       connection: {
         credentials: { projectId: "other", teamId: "other", token: "tok" },
         provider: "vercel",
-        revision: "revision-1",
+        revision: "revision-2",
       },
     } as unknown);
 
@@ -559,7 +559,7 @@ describe("stopRunSandbox", () => {
       connection: {
         credentials: { projectId: "other", teamId: "other", token: "tok" },
         provider: "vercel",
-        revision: "revision-1",
+        revision: "revision-2",
       },
     });
   });

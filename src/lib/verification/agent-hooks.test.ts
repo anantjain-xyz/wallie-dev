@@ -43,6 +43,16 @@ describe("deniedBashReason", () => {
     'echo "$(git push --force)"',
     "cat <<'EOF' | bash\ngit push --force\nEOF",
     "cat > notes.md <<'EOF'\nhello\nEOF\ngit push --force",
+    'git push origin "main"',
+    "git push origin 'HEAD:main'",
+    "git push origin '+HEAD'",
+    'git push origin "+"HEAD',
+    'git push "--force"',
+    'git reset "--hard"',
+    'git commit "--no-verify" -m "two words"',
+    `bash -c 'git push origin "main"'`,
+    'bash <<EOF\ngit reset "--hard"\nEOF',
+    'git push origin main "stash"',
   ])("denies %s", (command) => {
     expect(deniedBashReason(command)).not.toBeNull();
   });
@@ -67,6 +77,8 @@ describe("deniedBashReason", () => {
     "cat > notes.md <<'EOF'\npkill -f next-server\ngit reset --hard\nEOF\ngit status",
     "cat <<-EOF > notes.md\n\tgit push --force\n\tEOF",
     'echo "it\'s fine" && git push -u origin feature',
+    'git push -u "origin" "feature"',
+    'git commit -m "main" && git push',
   ])("allows %s", (command) => {
     expect(deniedBashReason(command)).toBeNull();
   });

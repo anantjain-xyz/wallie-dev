@@ -42,8 +42,9 @@ select
   workspace_row.member_id,
   workspace_row.pipeline_id,
   stage.id,
+  -- The rows that await review get that status below, once their artifact exists.
   (
-    array['awaiting_review', 'in_progress', 'approved', 'rejected']::public.pipeline_phase_status[]
+    array['in_progress', 'in_progress', 'approved', 'rejected']::public.pipeline_phase_status[]
   )[1 + ((series.n - 1) % 4)],
   1,
   workspace_row.repository_id,
@@ -125,7 +126,11 @@ join public.pipeline_stages as stage on stage.id = session.current_stage_id
 where session.title like '[bench] %';
 
 update public.sessions as session
-set current_artifact_id = artifact.id
+set current_artifact_id = artifact.id,
+  phase_status = case
+    when (session.number - 1001) % 4 = 0 then 'awaiting_review'
+    else session.phase_status
+  end
 from public.session_artifacts as artifact
 where artifact.session_id = session.id
   and artifact.version = 1

@@ -13,6 +13,7 @@ select is(internal.terminal_run_failure(failure)->>'code',code,'classifies '||la
 from (values
   ('Codex is not connected for user fixture. Ask the session owner to connect a Codex credential in their profile.','credentials','missing agent credentials'),
   ('The Cursor connection expired. Reconnect Cursor in Settings.','credentials','expired credentials'),
+  ('Cursor rejected the saved credential. Reconnect Cursor in Settings.','credentials','rejected Cursor sign-in'),
   ('Session has no active human owner in this workspace connected to Cursor.','credentials','missing credential owner'),
   ('OpenCode provider "opencode-go" is not connected for user fixture.','credentials','provider credentials'),
   ('The saved ChatGPT Codex sign-in is no longer valid. Reconnect Codex in Settings.','credentials','rejected ChatGPT sign-in'),
@@ -28,6 +29,9 @@ from (values
   ('opencode CLI exited with code 7: api_key=private-value','agent_exit','OpenCode exit'),
   ('pi CLI exited with code 7: api_key=private-value','agent_exit','Pi exit'),
   ('Agent ended without a successful completion event.','agent_incomplete','incomplete result'),
+  ('Cursor ended without a result.','agent_incomplete','Cursor without a result'),
+  ('Build supplied no final deliverable, so no artifact was created.','agent_incomplete','missing deliverable'),
+  ('Build supplied no final deliverable, so no artifact was created. Progress and any partial output remain available in Run history.','agent_incomplete','missing deliverable with run history'),
   ('Pi ended without a response.','agent_incomplete','Pi without a response'),
   ('Pi aborted the run.','agent_incomplete','aborted Pi run'),
   ('Pi stopped at the model''s output token limit.','agent_incomplete','Pi output limit'),
