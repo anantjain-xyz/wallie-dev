@@ -2578,7 +2578,7 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 
 ### Workspace onboarding
 
-**State lives in** `public.workspace_onboarding`: `status`, `dismissed_at`, `completed_at`, completed steps, `updated_at`. **Owners**: `src/features/onboarding/**`, `src/lib/onboarding/contracts.ts`, onboarding routes.
+**State lives in** `public.workspace_onboarding`: `status`, `dismissed_at`, `completed_at`, `completed_steps`, `skipped_steps`, `updated_at`. **Owners**: `src/features/onboarding/**`, `src/lib/onboarding/contracts.ts`, onboarding routes.
 **States**: `not_started`; `in_progress`; `dismissed`; `completed`.
 
 | From                         | Event                     | To                                                                             | Guard                                      |
@@ -2589,7 +2589,13 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 | any but `completed`          | choose another repository | `in_progress`; repository, runtime and verify steps reset                      | `updated_at` CAS                           |
 | `completed`                  | choose another repository | `completed`; the wizard opens on the repository step, and Verify needs a check | `updated_at` CAS                           |
 
-**Invariants**: 1. verification before completion is checked in the complete route only (code only); 2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only); 3. a repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
+**Invariants**:
+
+1. Verification before completion is checked in the complete route only (code only).
+2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only).
+3. A repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
+4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there. (`completeWorkspaceOnboarding`)
+
 **Retry, race and double-submit behaviour**: a stale save gets 409 with the current state. The client allows one save at a time with `saveInFlightRef`. Workspace creation has no idempotency key; the form guards with `inFlightRef` and shows an unconfirmed state after a network failure.
 
 ### Factory
