@@ -1510,7 +1510,7 @@ Absent → `active` → `revoked`; a new link after revocation is a new row. **I
 | enabled, disabled                                 | Publish                          | enabled or disabled, revision + 1 | Generation and revision CAS                                        |
 | disabled, or any with a disconnected installation | Release                          | released                          | Installation generation and revision CAS                           |
 
-**Invariants**: 1. mapping revisions are append-only; 2. one unreleased claim per external resource (unique partial index); 3. `released` is terminal, and a later claim creates a new row. The loser of a race gets `PT409`.
+**Invariants**: 1. mapping revisions are append-only; 2. one unreleased claim per external resource (unique partial index); 3. `released` is terminal, and a later claim creates a new row; 4. enabling a resource moves its GitHub request rules and Linear outbound policy to the new revision, so disabling only suspends them. The loser of a race gets `PT409`.
 
 ### Subscription cursor
 
@@ -1629,7 +1629,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### GitHub request rule
 
-**State lives in** `internal.github_connector_request_rules.(revision, enabled, mapping_revision, definition_digest, configured_at)`. Absent → `enabled` ⇄ `disabled`, revision + 1 on each save (CAS, `PT409`). **Invariants**: 1. a rule applies only under the mapping revision, grant version and definition digest it was saved with, and `list_factory_connector_resources` reports it as enabled only while all of them are current; 2. events in or before the second of `configured_at` do not start work. Enabling a rule sets `configured_at`; disabling keeps it.
+**State lives in** `internal.github_connector_request_rules.(revision, enabled, mapping_revision, definition_digest, configured_at)`. Absent → `enabled` ⇄ `disabled`, revision + 1 on each save (CAS, `PT409`). **Invariants**: 1. a rule applies only under its `mapping_revision` and the grant version and definition digest it was saved with, and `list_factory_connector_resources` reports it as enabled only while all of them are current; 2. events in or before the second of `configured_at` do not start work. Enabling a rule sets `configured_at`; disabling keeps it. Disabling the resource mapping suspends the rule. Enabling the mapping moves the rule to the new mapping revision and sets `configured_at`; a disabled rule stays disabled.
 
 ### GitHub work intake
 
@@ -1681,7 +1681,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### Linear outbound policy
 
-**State lives in** `internal.linear_connector_outbound_policies.(revision, mapping_revision, comments_enabled, status_*)`. **Owner**: `configure_linear_connector_outbound`. Absent → configured, revision + 1 (policy and mapping CAS, `PT409`). The three status columns are set together. A new mapping revision suspends the policy until it is saved again, because each notice joins on `mapping_revision`.
+**State lives in** `internal.linear_connector_outbound_policies.(revision, mapping_revision, comments_enabled, status_*)`. **Owner**: `configure_linear_connector_outbound`. Absent → configured, revision + 1 (policy and mapping CAS, `PT409`). The three status columns are set together. Each notice joins on `mapping_revision`, so disabling the resource mapping suspends the policy. Enabling the mapping moves the policy to the new mapping revision in the same transaction. `read_linear_connector_outbound_config` reports a suspended policy as off.
 
 ### Linear status mapping and stage routing
 
