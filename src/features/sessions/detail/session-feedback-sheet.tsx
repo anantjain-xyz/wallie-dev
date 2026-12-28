@@ -14,17 +14,8 @@ import {
   SESSION_SUBMIT_KEY_SHORTCUTS,
 } from "@/features/sessions/session-submit-shortcut";
 
+import { threadQuote } from "@/features/sessions/review/thread-rows";
 import type { FeedbackReviewSnapshot } from "./session-review-bar";
-
-function threadQuote(thread: ArtifactReviewThread) {
-  const anchor = thread.anchor;
-  return anchor &&
-    typeof anchor === "object" &&
-    !Array.isArray(anchor) &&
-    typeof anchor.quote === "string"
-    ? anchor.quote
-    : "Artifact text";
-}
 
 export type SessionFeedbackSheetProps = {
   artifactChanged: boolean;

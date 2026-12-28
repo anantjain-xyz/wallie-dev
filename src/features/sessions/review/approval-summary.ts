@@ -19,27 +19,24 @@ export type ApprovalSummarySession = {
 export async function loadApprovalSummary(
   supabase: SupabaseClient<Database>,
   session: ApprovalSummarySession,
-  { includeBlockingTarget }: { includeBlockingTarget: boolean },
 ): Promise<ApprovalReview> {
   const reviewRevision = session.artifact_review_revision;
   if (!Number.isSafeInteger(reviewRevision) || reviewRevision < 0)
     throw new Error("Review revision cannot be represented safely.");
   const blockers = supabase
     .from("artifact_review_threads")
-    .select("id, artifact_id, artifact_version, stage_slug", {
-      count: "exact",
-      head: !includeBlockingTarget,
-    })
+    .select("id, artifact_id, artifact_version, stage_slug", { count: "exact" })
     .eq("workspace_id", session.workspace_id)
     .eq("session_id", session.id)
     .eq("kind", "blocking")
-    .eq("status", "open");
+    .eq("status", "open")
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(1);
   // Readiness is server-owned and derived only from stored observations; the
   // reviewer sees it, and approval still re-validates it under the lock.
   const [countResult, delivery] = await Promise.all([
-    includeBlockingTarget
-      ? blockers.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(1)
-      : blockers,
+    blockers,
     evaluateSessionPrReadiness(supabase, session.id, { record: false }).catch(() => null),
   ]);
   const { count, data, error } = countResult;
@@ -48,18 +45,14 @@ export async function loadApprovalSummary(
   return {
     reviewRevision,
     blockingCount: count,
-    ...(includeBlockingTarget
+    blockingTarget: first
       ? {
-          blockingTarget: first
-            ? {
-                threadId: first.id,
-                artifactId: first.artifact_id,
-                artifactVersion: first.artifact_version,
-                stageSlug: first.stage_slug,
-              }
-            : null,
+          threadId: first.id,
+          artifactId: first.artifact_id,
+          artifactVersion: first.artifact_version,
+          stageSlug: first.stage_slug,
         }
-      : {}),
+      : null,
     ...(delivery
       ? {
           delivery: {
