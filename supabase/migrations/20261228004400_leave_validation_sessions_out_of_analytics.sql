@@ -25,10 +25,12 @@ language sql stable security definer set search_path = '' as $$
   join internal.factory_workflow_repository_validation_jobs marker
     on marker.root_session_id = workflow.root_session_id
   where workflow.workspace_id = p_workspace_id
+    -- This function bypasses RLS, so it names only sessions the caller can read.
+    and workflow.factory_id = any ((select internal.current_user_factory_ids())::uuid[])
 $$;
 
 comment on function internal.repository_validation_session_ids(uuid) is
-  'The sessions of a workspace that only run a workflow''s repository validation. Session lists leave them out. Read it once per call, not once per row.';
+  'The sessions of a workspace, in factories the caller can access, that only run a workflow''s repository validation. Session lists leave them out. Read it once per call, not once per row.';
 
 revoke all on function internal.repository_validation_session_ids(uuid) from public;
 grant execute on function internal.repository_validation_session_ids(uuid) to authenticated, service_role;

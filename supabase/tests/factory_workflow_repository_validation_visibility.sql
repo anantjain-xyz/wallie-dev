@@ -132,5 +132,21 @@ select is(internal.repository_validation_session_ids(gen_random_uuid()), '{}'::u
 select is((select internal.repository_validation_session_ids(workspace_id) from validation),
   (select array[session_id] from validation), 'a workspace names exactly its validation sessions');
 
+insert into auth.users(id, email) values ('65350000-0000-4000-8000-00000000fffe', 'validation-stranger@example.test');
+create function pg_temp.validations_seen_by(p_user uuid) returns uuid[] language plpgsql as $$
+declare seen uuid[];
+begin
+  perform set_config('request.jwt.claim.role', 'authenticated', true), set_config('request.jwt.claim.sub', p_user::text, true);
+  set local role authenticated;
+  select internal.repository_validation_session_ids(workspace_id) into seen from validation;
+  reset role;
+  return seen;
+end;
+$$;
+select is(pg_temp.validations_seen_by(pg_temp.op651_id(1)), (select array[session_id] from validation),
+  'a member can name the validation sessions of the workspace');
+select is(pg_temp.validations_seen_by('65350000-0000-4000-8000-00000000fffe'), '{}'::uuid[],
+  'someone outside the workspace cannot');
+
 select * from finish();
 rollback;
