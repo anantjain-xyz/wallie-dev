@@ -19,7 +19,7 @@ import {
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 import type { BrowserScreenshotRuntime, BrowserVideoRuntime } from "./browser-contract";
-import { recordBrowserVerification } from "./browser-service";
+import { recordBrowserVerification, runCaptureScope } from "./browser-service";
 import type { captureValidationEvidence } from "./capture";
 import { VALIDATION_EVIDENCE_BUCKET, type ValidationPlan } from "./contracts";
 import { pinValidationPlan } from "./plan";
@@ -394,12 +394,11 @@ export async function validateCheckpoint(input: {
       !pinned.plan.commands.length &&
       !browser &&
       !handoff.requireEvidenceOnUnchanged;
-    const mediaAvailable = (kind: "screenshot" | "video") => {
-      const runtime = kind === "screenshot" ? input.browserRuntime : input.browserVideoRuntime;
-      return (
-        runtime !== undefined && (input.approvedToolIds?.includes(runtime.approvalScopeId) ?? false)
-      );
-    };
+    const mediaAvailable = (kind: "screenshot" | "video") =>
+      runCaptureScope(
+        kind === "screenshot" ? input.browserRuntime : input.browserVideoRuntime,
+        input.approvedToolIds,
+      ) !== undefined;
     validationStage = "admit";
     const required = admitValidationPlan({
       plan: pinned.plan,
