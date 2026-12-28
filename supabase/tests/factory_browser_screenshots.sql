@@ -3,73 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
-create function pg_temp.browser_id(category integer, slot integer default 1) returns uuid
-language sql immutable as $$
-  select ('58400000-' || lpad(category::text, 4, '0') || '-4000-8000-' || lpad(slot::text, 12, '0'))::uuid;
-$$;
-
-select public.set_git_continuity_release(true, revision, 'Private screenshot database fixture')
-from public.get_git_continuity_release_state() where not enabled;
-insert into auth.users(id,email) values
-  (pg_temp.browser_id(0), 'browser-screenshot-owner@example.test'),
-  (pg_temp.browser_id(0,2), 'browser-screenshot-outsider@example.test');
-insert into public.workspaces(id,slug,name) values
-  (pg_temp.browser_id(1), 'private-screenshot-fixture', 'Private screenshot fixture'),
-  (pg_temp.browser_id(1,2), 'private-screenshot-foreign', 'Unrelated screenshot workspace');
-insert into public.workspace_members(id,workspace_id,user_id,kind,role) values
-  (pg_temp.browser_id(2), pg_temp.browser_id(1), pg_temp.browser_id(0), 'human','owner'),
-  (pg_temp.browser_id(2,2), pg_temp.browser_id(1,2), pg_temp.browser_id(0,2), 'human','owner');
-create temp table browser_factory as
-select workspace_id,id from public.factories where workspace_id=pg_temp.browser_id(1) and is_default;
-insert into public.pipelines(id,workspace_id,factory_id,name,is_default)
-select pg_temp.browser_id(3),workspace_id,id,'Visual checks',true from browser_factory;
-insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name)
-values (pg_temp.browser_id(4),pg_temp.browser_id(3),pg_temp.browser_id(1),1,'visual-build','Build');
-insert into public.github_installations(id,workspace_id,installation_id,installation_url,app_id,target_type,target_name,permissions)
-values (pg_temp.browser_id(5),pg_temp.browser_id(1),58400001,'https://github.test/installations/58400001',
-  58400,'Organization','fixture','{"contents":"write"}');
-insert into public.github_repositories(id,workspace_id,factory_id,github_installation_id,repo_id,name,full_name,private,html_url,default_branch)
-select pg_temp.browser_id(6),workspace_id,id,pg_temp.browser_id(5),58400001,'writer','fixture/writer',true,
-  'https://github.test/fixture/writer','main' from browser_factory;
-select public.save_execution_policy(pg_temp.browser_id(1),pg_temp.browser_id(0),0,
-  '{"version":1,"maxRepairAttempts":2,"maxExecutionMs":30000,"maxTotalTokens":1000,"maxCostUsd":1}');
-create temp table browser_prompt as
-select prompt.* from browser_factory factory cross join lateral public.create_factory_agent(factory.workspace_id,factory.id,
-  pg_temp.browser_id(0),'Browser builder','browser-builder','Synthetic build prompt') prompt;
-create temp table browser_tool as
-select tool.* from browser_factory factory cross join lateral public.create_factory_mcp_server(factory.workspace_id,factory.id,
-  pg_temp.browser_id(0),'Trusted browser fixture','browser-fixture','https://browser.example.test/mcp',
-  array['capture'],'none') tool;
-create temp table browser_grant as
-select approved.* from browser_factory factory join public.execution_policies policy using(workspace_id)
-cross join browser_tool tool
-cross join lateral public.create_service_principal(factory.workspace_id,factory.id,pg_temp.browser_id(0),
-  'Browser fixture service','browser-fixture-service') principal
-cross join lateral public.approve_factory_execution_grant(factory.workspace_id,factory.id,pg_temp.browser_id(0),principal.id,
-  pg_temp.browser_id(6),'{}'::uuid[],array[tool.id::text || '/capture'],policy.current_revision_id,
-  pg_temp.browser_id(2),clock_timestamp()+interval '1 hour',0) approved;
-create temp table browser_definition as
-select jsonb_build_object(
-  'schemaVersion',1,'kind','serial','pipelineId',pg_temp.browser_id(3),'repositoryId',approved.github_repository_id,
-  'executionPolicyRevisionId',approved.execution_policy_revision_id,
-  'executionGrant',jsonb_build_object('id',approved.id,'version',approved.version),
-  'agent',jsonb_build_object('provider','codex','model','gpt-5.5'),'sandboxProvider','e2b',
-  'implementationAgent',jsonb_build_object('agentId',prompt.agent_id,'promptRevisionId',prompt.id,
-    'promptMd',prompt.prompt_md,'promptSha256',prompt.prompt_sha256),
-  'toolIds',to_jsonb(approved.tool_ids),
-  'mcpManifest',jsonb_build_object('agentId',prompt.agent_id,'servers',jsonb_build_array(jsonb_build_object(
-    'toolRevisionId',tool.id,'serverId',tool.server_id,'serverSlug','browser-fixture','revisionNumber',tool.revision_number,
-    'endpoint',tool.endpoint,'operations',tool.operation_names,'auth',jsonb_build_object('kind','none')))),
-  'stages',jsonb_build_array(jsonb_build_object('id',pg_temp.browser_id(4),'slug','visual-build','name','Build'))
-) as value from browser_grant approved cross join browser_tool tool cross join browser_prompt prompt;
-with revision as (
-  insert into public.factory_definition_revisions(workspace_id,factory_id,schema_version,definition_json,canonical_digest,created_by)
-  select factory.workspace_id,factory.id,1,definition.value::text,encode(sha256(convert_to(definition.value::text,'UTF8')),'hex'),
-    pg_temp.browser_id(0) from browser_factory factory cross join browser_definition definition
-  returning id,workspace_id,factory_id,created_by
-)
-insert into public.factory_definition_activations(workspace_id,factory_id,revision_id,activation_number,created_by)
-select workspace_id,factory_id,id,1,created_by from revision;
+\ir fixtures/factory_browser_evidence.psql
 
 create function pg_temp.capture_plan() returns jsonb language sql immutable as $$
   select '{"version":2,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":60,"reports":[]}],"browser":[
@@ -77,22 +11,6 @@ create function pg_temp.capture_plan() returns jsonb language sql immutable as $
       "excludedTestIds":["private"],"evidence":[{"kind":"screenshot","required":true}]},
     {"key":"review","path":"/fixtures/review","timeoutSeconds":5,"interactions":[],"regionTestId":"main",
       "excludedTestIds":[],"evidence":[{"kind":"screenshot","required":true}]}]}'::jsonb;
-$$;
-create function pg_temp.browser_run(p_label text)
-returns table(session_id uuid,job_id uuid,run_id uuid) language plpgsql as $$
-declare queued record; owner public.sessions; active_run uuid;
-begin
-  select * into strict queued from public.create_session_with_first_job(pg_temp.browser_id(1),pg_temp.browser_id(2),
-    p_label,'Private capture fixture','codex','gpt-5.5',session_github_repository_id => pg_temp.browser_id(6));
-  select * into strict owner from public.sessions current_session where current_session.id=queued.session_id;
-  update public.agent_jobs job set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-    status='running',attempt_count=1 where job.id=queued.job_id;
-  active_run:=public.start_session_job_attempt(queued.job_id,1,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','project','wallie/screenshot-' || queued.job_id::text);
-  perform public.pin_session_job_git_input(queued.job_id,1,active_run,pg_temp.browser_id(6),'main',repeat('a',40));
-  perform public.pin_session_validation_plan(active_run,repeat('b',40),repeat('c',40),pg_temp.capture_plan());
-  return query select queued.session_id,queued.job_id,active_run;
-end;
 $$;
 create temp table screenshot_runs as
 select label,run.* from (values ('complete'),('partial'),('revoked')) fixture(label)
@@ -117,12 +35,6 @@ create function pg_temp.receipt(p_key text,p_asset_slot integer,p_size integer d
   select jsonb_build_object('key',p_key,'kind','screenshot','path','/fixtures/' || p_key,'policy','isolated-fixture-v1',
     'status','captured','browserSessionId',pg_temp.browser_id(7,p_asset_slot),'manifest',jsonb_build_object(
       'assetId',pg_temp.browser_id(8,p_asset_slot),'sizeBytes',p_size,'contentType','image/png','sha256',repeat('d',64)));
-$$;
-create function pg_temp.transfers(p_run_id uuid) returns jsonb language sql stable as $$
-  select coalesce(jsonb_agg(jsonb_build_object('assetId',split_part(split_part(operation.resource_id,'/',4),'.',1),
-    'operationId',operation.id) order by operation.resource_id),'[]'::jsonb)
-  from public.workspace_resource_operations operation
-  where split_part(operation.resource_id,'/',2)=p_run_id::text and split_part(operation.resource_id,'/',3)='browser';
 $$;
 create function pg_temp.submit_browser(
   p_run_id uuid,p_records jsonb,p_transfers jsonb,p_scope text default pg_temp.scope_id()
