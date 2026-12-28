@@ -430,6 +430,17 @@ function parseNewSessionCard(raw: Record<string, unknown>, sentence: string | nu
   };
 }
 
+/** The session a card, notice or brief links to; null when any part of the link is missing. */
+function sessionReference(value: unknown) {
+  const session = looseObject.parse(value);
+  const id = uuidSchema.parse(session.id);
+  const number = integerSchema.parse(session.number);
+  const path =
+    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
+  if (!id || number === undefined || !path) return null;
+  return { id, number, title: text.parse(session.title) ?? `Session #${number}`, path };
+}
+
 export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard {
   const raw = looseObject.parse(payload);
   const sentence = text.parse(bodyMd) ?? null;
@@ -439,24 +450,18 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
   if (raw.card !== "session_action") return unknown;
   const action =
     typeof raw.action === "string" && SESSION_ACTIONS.has(raw.action) ? raw.action : null;
-  const session = looseObject.parse(raw.session);
+  const session = sessionReference(raw.session);
   const requestId = uuidSchema.parse(raw.request_id);
   const expiresAt = timestampSchema.parse(raw.expires_at);
-  const sessionId = uuidSchema.parse(session.id);
-  const workspaceId = uuidSchema.parse(session.workspace_id);
-  const number = integerSchema.parse(session.number);
-  const path =
-    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
+  const workspaceId = uuidSchema.parse(looseObject.parse(raw.session).workspace_id);
   if (
     !action ||
     !sentence ||
     !requestId ||
     !uuidSchema.parse(raw.resolution_request_id) ||
     !expiresAt ||
-    !sessionId ||
-    !workspaceId ||
-    number === undefined ||
-    !path
+    !session ||
+    !workspaceId
   ) {
     return unknown;
   }
@@ -471,13 +476,7 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
     sentence,
     requestId,
     expiresAt,
-    session: {
-      id: sessionId,
-      number,
-      title: text.parse(session.title) ?? `Session #${number}`,
-      path,
-      workspaceId,
-    },
+    session: { ...session, workspaceId },
     expected,
     text: draftedText,
   };
@@ -552,12 +551,8 @@ export function parseBotSessionEventNotice(
       ? (raw.event as BotSessionEvent)
       : null;
   const sentence = text.parse(bodyMd);
-  const session = looseObject.parse(raw.session);
-  const id = uuidSchema.parse(session.id);
-  const number = integerSchema.parse(session.number);
-  const path =
-    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
-  if (!event || !sentence || !id || number === undefined || !path) return null;
+  const session = sessionReference(raw.session);
+  if (!event || !sentence || !session) return null;
   const stage = looseObject.parse(raw.stage);
   const reason =
     event === "run_failed" && typeof raw.reason === "string" && RUN_FAILURE_REASONS.has(raw.reason)
@@ -566,7 +561,7 @@ export function parseBotSessionEventNotice(
   return {
     event,
     sentence,
-    session: { id, number, title: text.parse(session.title) ?? `Session #${number}`, path },
+    session,
     stageName: text.parse(stage.name) ?? text.parse(stage.slug) ?? null,
     reason,
     artifactId: uuidSchema.parse(looseObject.parse(raw.artifact).id) ?? null,
@@ -628,14 +623,10 @@ export function parseBotBrief(payload: unknown): BotBrief | null {
     typeof raw.event === "string" && SESSION_EVENTS.has(raw.event)
       ? (raw.event as BotSessionEvent)
       : null;
-  const session = looseObject.parse(raw.session);
-  const id = uuidSchema.parse(session.id);
-  const number = integerSchema.parse(session.number);
-  const path =
-    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
-  if (!event || !id || number === undefined || !path) return null;
+  const session = sessionReference(raw.session);
+  if (!event || !session) return null;
   return {
     event,
-    session: { id, number, title: text.parse(session.title) ?? `Session #${number}`, path },
+    session,
   };
 }
