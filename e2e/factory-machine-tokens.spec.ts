@@ -8,20 +8,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-function localOrigin(value: string | undefined) {
-  const url = new URL(value ?? "");
-  if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname)) {
-    throw new Error("Machine token browser qualification requires a disposable loopback stack.");
-  }
-  return url.origin;
-}
-
-async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  return data as NonNullable<T>;
-}
+import { checked, loopbackUrl } from "./helpers/local-stack";
 
 // The one-time credential should never appear in a retained trace or failure screenshot.
 test.use({ screenshot: "off", trace: "off" });
@@ -34,8 +21,8 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
     process.env.WALLIE_FACTORY_QUALIFICATION !== "1",
     "Requires a disposable local Supabase stack.",
   );
-  const api = localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const app = localOrigin(baseURL);
+  const api = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
+  const app = loopbackUrl(baseURL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the local Supabase service credential.");
   const admin = createClient<Database>(api, key, {
@@ -179,7 +166,6 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
     );
     const governance = `/w/${workspace.slug}/governance?factory=${factory.id}&grant=${grant.id}`;
     await signInViaMagicLink(page, governance, { baseURL: app, email });
-    await page.goto(governance);
     const tokens = page.locator("#machine-tokens");
     const audit = page.locator("#governance-audit");
     await expect(audit.getByRole("link", { name: "Grant approved", exact: true })).toHaveCount(1);

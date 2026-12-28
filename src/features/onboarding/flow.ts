@@ -197,13 +197,18 @@ export function buildOnboardingRepositorySelectionPatch(
     return null;
   }
 
+  // Setup stays finished, or no session could start until it was finished again. The Verify
+  // checks read the new repository's own state, and session creation checks it too.
+  // Finished setup is stored on "verify" and moving between its steps is not saved,
+  // so the change has to say which step stays open.
+  if (onboarding.status === "completed") {
+    return { currentStep: "repository", selectedGithubRepositoryId: repositoryId };
+  }
+
   const dependentSteps = new Set<WorkspaceOnboardingStep>(REPOSITORY_SELECTION_DEPENDENT_STEPS);
 
   return {
     completedSteps: onboarding.completedSteps.filter((step) => !dependentSteps.has(step)),
-    // Finished setup is stored on "verify" and moving between its steps is not saved,
-    // so reopening it has to say which step it resumes on.
-    ...(onboarding.status === "completed" ? { currentStep: "repository" as const } : {}),
     selectedGithubRepositoryId: repositoryId,
     skippedSteps: onboarding.skippedSteps.filter((step) => !dependentSteps.has(step)),
     status: "in_progress",

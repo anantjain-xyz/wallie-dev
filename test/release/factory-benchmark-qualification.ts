@@ -22,8 +22,6 @@ const witnessSchema = z.object({
   factoryId: z.uuid(),
   actorUserId: z.uuid(),
   experimentId: z.uuid(),
-  taskId: z.uuid(),
-  taskRevisionId: z.uuid(),
   suiteId: z.uuid(),
   suiteRevisionId: z.uuid(),
   archivedCommit: z.string().regex(/^[a-f0-9]{40}$/),
@@ -33,7 +31,6 @@ const witnessSchema = z.object({
   nativeTrialId: z.uuid(),
   ownerEmail: z.email(),
   workspaceSlug: z.string().min(1),
-  sourceRunId: z.uuid(),
   siblingFactoryId: z.uuid(),
 });
 
@@ -56,7 +53,6 @@ export function createQualificationClients(raw: string | undefined) {
   return {
     config,
     admin: createClient<Database, "public">(config.url, config.serviceKey, options),
-    viewer: createClient<Database, "public">(config.url, config.publishableKey, options),
   };
 }
 

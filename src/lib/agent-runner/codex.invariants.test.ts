@@ -6,13 +6,13 @@ import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AGENT_EFFORT_LEVELS } from "@/lib/agent-config/contracts";
+import { CODEX_CREDENTIAL_TYPES, type CodexCredentialType } from "@/lib/codex/contracts";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { SandboxExecHandle, SandboxExecOptions } from "@/lib/sandbox/types";
 
 import { CodexRunner } from "./codex";
 import {
   approvedMcp,
-  CODEX_CREDENTIAL_TYPES,
   codexCredential,
   codexCredentialOptions,
   collectEvents,
@@ -35,7 +35,7 @@ async function runCodex(input: {
   finalOutput: string | undefined;
   lines: readonly string[];
   split: Transport;
-  type: (typeof CODEX_CREDENTIAL_TYPES)[number];
+  type: CodexCredentialType;
 }) {
   const sandbox = sandboxAt("/workspace");
   const { finalOutput } = input;
@@ -167,7 +167,7 @@ type Configuration = {
   late: boolean;
   model: string;
   servers: number;
-  type: (typeof CODEX_CREDENTIAL_TYPES)[number];
+  type: CodexCredentialType;
 };
 const configuration: fc.Arbitrary<Configuration> = fc
   .record({

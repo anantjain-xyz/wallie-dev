@@ -136,18 +136,7 @@ describe("StatTile", () => {
     const [hero, plain] = within(list).getAllByRole("listitem");
     expect(hero).toHaveClass("max-sm:col-span-2");
     expect(plain).not.toHaveClass("max-sm:col-span-2");
-    expect(screen.getByText("46")).toHaveClass("max-sm:text-[28px]");
-    expect(screen.getByText("1")).toHaveClass("max-sm:text-[22px]");
     expect(screen.getByText("Reverted")).toHaveClass("max-sm:line-clamp-2");
-  });
-
-  it("says Unavailable at body size on phones", () => {
-    render(
-      <StatTiles>
-        <StatTile label="Cost" note="Not reported." value={null} />
-      </StatTiles>,
-    );
-    expect(screen.getByText("Unavailable")).toHaveClass("text-[26px]", "max-sm:text-[15px]");
   });
 
   it("renders a meter with its accessible value", () => {

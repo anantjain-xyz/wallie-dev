@@ -99,3 +99,32 @@ it("keeps the original repository's draft accessible after a conflict and resume
     buildCommand: saved.buildCommand,
   });
 });
+
+it.each([
+  ["completed", /Sessions can still start\./],
+  ["in_progress", /clears progress for repository setup, agent settings, and verification/],
+] as const)("says what changing the repository does when setup is %s", (status, consequence) => {
+  const setup = verificationData();
+  const nextRepository = repository("repo-b", { profile: profile("repo-b", { isPrimary: false }) });
+  nextRepository.onboarding.status = "ready";
+  const data: SettingsPageData = {
+    ...setup,
+    github: { ...setup.github, repositories: [...setup.github.repositories, nextRepository] },
+    onboarding: { ...setup.onboarding, status },
+    workspace: { ...setup.workspace, avatarUrl: null },
+  };
+  render(
+    <OverlayProvider>
+      <RepositoryAnalysisSection data={data} setData={vi.fn()} setFlashMessage={vi.fn()} />
+    </OverlayProvider>,
+  );
+
+  const row = within(screen.getByRole("link", { name: "acme/repo-b" }).closest("li")!);
+  fireEvent.click(row.getByRole("button", { name: "Edit repository profile" }));
+
+  expect(
+    within(screen.getByRole("alertdialog", { name: "Change the setup repository?" })).getByText(
+      consequence,
+    ),
+  ).toBeVisible();
+});

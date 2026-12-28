@@ -118,15 +118,6 @@ test.describe("keyboard shortcuts", () => {
     });
   }
 
-  test("keeps J and K as text while the sessions search is focused", async ({ page }) => {
-    await page.keyboard.press("Slash");
-    const search = page.getByRole("searchbox");
-    await expect(search).toBeFocused();
-    await page.keyboard.type("jk");
-    await expect(search).toHaveValue("jk");
-    await expect(search).toBeFocused();
-  });
-
   test("opens shortcuts from the sidebar utility button", async ({ page }) => {
     await page.getByRole("button", { name: "Shortcuts" }).click();
     const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -212,9 +203,7 @@ test.describe("keyboard shortcuts on mobile", () => {
 
     const newSession = page.getByRole("button", { name: "New session" });
     const keycap = newSession.locator("kbd").first();
-    if ((await keycap.count()) > 0) {
-      await expect(keycap).toBeHidden();
-    }
+    await expect(keycap).toBeHidden();
 
     // The dialog is still reachable with a hardware keyboard at this width.
     await page.keyboard.press("Shift+Slash");

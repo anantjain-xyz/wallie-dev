@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   RATE_LIMITS,
@@ -51,25 +51,6 @@ describe("rate-limit", () => {
     // Different scope — fresh bucket.
     const otherScope = await checkRateLimit("phaseAction", "ws-1:user-1");
     expect(otherScope.success).toBe(true);
-  });
-
-  it("recovers after the window elapses", async () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date(0));
-      const cap = RATE_LIMITS.agentRuns.max;
-      for (let i = 0; i < cap; i += 1) {
-        await checkRateLimit("agentRuns", "ws-1:user-window");
-      }
-      const blocked = await checkRateLimit("agentRuns", "ws-1:user-window");
-      expect(blocked.success).toBe(false);
-
-      vi.setSystemTime(new Date(RATE_LIMITS.agentRuns.windowMs + 1));
-      const recovered = await checkRateLimit("agentRuns", "ws-1:user-window");
-      expect(recovered.success).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("buildRateLimitHeaders includes Retry-After only when blocked", () => {

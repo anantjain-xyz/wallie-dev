@@ -6,7 +6,6 @@ import type {
   FailureCohortSummary,
 } from "@/lib/factory-failures/cohort-contracts";
 
-import { configurationBreakdown } from "./failure-group-insights";
 import {
   FailureGroupDetailView,
   type FailureGroupDetailViewProps,
@@ -102,7 +101,6 @@ function view(props: Partial<FailureGroupDetailViewProps> = {}) {
 }
 
 it("shows the configuration difference when runs differ only by execution revision", () => {
-  expect(configurationBreakdown(members).executionRevision).toHaveLength(2);
   const html = view();
   expect(html).toContain("Runs used 2 configurations");
   expect(html).toContain("Execution revision");
@@ -111,7 +109,6 @@ it("shows the configuration difference when runs differ only by execution revisi
 
 it("doesn't claim no diagnosis finished when diagnosis status isn't loaded", () => {
   const html = view();
-  expect(html).not.toContain("None finished yet");
   expect(html).toContain("Status unavailable");
   expect(
     view({ proposals: { count: 30, more: true, toReview: 24, moreToReview: true } }),

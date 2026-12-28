@@ -4,32 +4,16 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import fc from "fast-check";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
 import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
 import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
 import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
-beforeAll(() => {
-  for (const name of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"]) {
-    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, value: () => false });
-  }
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
-
-beforeEach(() => {
-  vi.stubGlobal("PointerEvent", MouseEvent);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+setUpOverlayDom();
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const provider = fc.constantFrom(...AGENT_PROVIDERS);
@@ -144,6 +128,7 @@ describe("agent settings model field", () => {
           const save = screen.getByRole("button", { name: "Save runtime settings" });
           await act(async () => fireEvent.click(save));
           expect(saves).toEqual(Object.keys(expected).length ? [expected] : []);
+          expect(save).toBeDisabled();
         },
       ),
       { examples: [["codex", "claude-code", undefined]], numRuns: 20 },

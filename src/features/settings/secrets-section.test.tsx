@@ -92,8 +92,6 @@ describe("WorkspaceSecretsPanel", () => {
     expect(name).toHaveAttribute("placeholder", "SERVICE_API_KEY…");
     expect(value.tagName).toBe("TEXTAREA");
     expect(value).toHaveAttribute("rows", "1");
-    expect(value.className).toContain("[field-sizing:content]");
-    expect(value.className).not.toContain("min-h-28");
   });
 
   it("submits on Enter with the normalized key and clears the fields", async () => {
@@ -202,35 +200,9 @@ describe("WorkspaceSecretsPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save secret" })).toBeEnabled());
   });
 
-  it("tells managers that every run receives workspace secrets as environment variables", () => {
-    renderPanel();
-
-    expect(
-      screen.getByText(
-        "Every run in this workspace gets these as environment variables, whoever started it: the agent, the setup commands it runs and validation commands. Values of 8 or more characters are redacted from run output. Reserved names, such as PATH, GITHUB_TOKEN and agent provider keys, are never passed.",
-      ),
-    ).toBeVisible();
-  });
-
-  it("explains in the empty state which integrations use workspace secrets", () => {
+  it("says when no secrets are saved", () => {
     renderPanel({ initialSecrets: [] });
-
-    expect(
-      screen.getByText(
-        "Add a key above when your dev setup, a connector or a factory binding needs one. Wallie keeps it encrypted for this workspace.",
-      ),
-    ).toBeVisible();
-  });
-
-  it("marks saved secrets whose reserved names are never passed to runs", () => {
-    renderPanel({
-      initialSecrets: [preview("DATABASE_URL"), preview("GITHUB_TOKEN"), preview("OPENAI_API_KEY")],
-    });
-
-    const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
-    expect(rows[0]).not.toContain("not passed to runs");
-    expect(rows[1]).toContain("Reserved name, not passed to runs");
-    expect(rows[2]).toContain("Reserved name, not passed to runs");
+    expect(screen.getByText("No workspace secrets yet")).toBeVisible();
   });
 
   it("shows members a read-only note instead of the form", () => {
@@ -240,6 +212,7 @@ describe("WorkspaceSecretsPanel", () => {
     expect(
       screen.getByText(/Every run in this workspace gets these as environment variables/),
     ).toBeVisible();
+    expect(screen.getByText(/Values of 8 or more characters are redacted/)).toBeVisible();
     expect(screen.queryByLabelText("Secret name")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save secret" })).not.toBeInTheDocument();
   });

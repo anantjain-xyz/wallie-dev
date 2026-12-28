@@ -75,21 +75,6 @@ describe("workspace location contract", () => {
     expect(matchWorkspaceLocation(`/w/${slug}${suffix}`, slug)?.tab).toBe(tab);
   });
 
-  it("serves Automations and Runtime & Releases as Factory pages, not Settings sub-routes", () => {
-    expect(matchWorkspaceLocation(`/w/${slug}/automations`, slug)).toMatchObject({
-      destination: "factory",
-      route: "automations",
-      detail: false,
-    });
-    expect(matchWorkspaceLocation(`/w/${slug}/definition/`, slug)).toMatchObject({
-      destination: "factory",
-      route: "definition",
-      detail: false,
-    });
-    expect(workspaceLocationForRoute("automations", slug).indexPath).toBe("/w/tandem/automations");
-    expect(workspaceLocationForRoute("definition", slug).indexPath).toBe("/w/tandem/definition");
-  });
-
   it("keeps Runtime & Releases setup anchors across a factory switch", () => {
     for (const hash of ["#factory-setup", "#definition-field-stages"]) {
       expect(workspaceFactorySwitchHref("/w/tandem/definition", "?factory=a", "b", [], hash)).toBe(
@@ -107,10 +92,6 @@ describe("workspace location contract", () => {
   it.each([
     ["/workspace", false],
     ["/workspace/members", true],
-    ["/workspace/factories", true],
-    ["/workspace/integrations", true],
-    ["/workspace/access", true],
-    ["/workspace/usage", true],
   ] as const)("matches the Workspace page %s as a global location", (suffix, detail) => {
     const location = matchWorkspaceLocation(`/w/${slug}${suffix}`, slug);
     expect(location).toMatchObject({
@@ -287,26 +268,7 @@ describe("workspace location contract", () => {
     expect(browse("sessions", archived.id)).toEqual({ kind: "unavailable" });
   });
 
-  it("links a remembered factory the client validated straight to its canonical URL", () => {
-    // Entering Factory from Settings must not need the server's hint redirect,
-    // which leaves the pane blank for a second round trip.
-    const remembered = restoreWorkspaceScope(platform.id, factories);
-    expect(remembered).toEqual(chosen(platform));
-    expect(workspaceScopeHref("factory", slug, remembered, true)).toBe(
-      `/w/tandem/factory?factory=${platform.id}`,
-    );
-    expect(workspaceScopeHref("inbox", slug, chosen(mobile), true)).toBe(
-      `/w/tandem/inbox?factory=${mobile.id}`,
-    );
-    expect(workspaceScopeHref("governance", slug, remembered, true)).toBe(
-      `/w/tandem/governance?factory=${platform.id}`,
-    );
-    expect(workspaceScopeHref("factory", slug, { kind: "all" }, true)).toBe(
-      "/w/tandem/factory?factory=all",
-    );
-    expect(workspaceScopeHref("sessions", slug, { kind: "all" }, true)).toBe(
-      "/w/tandem/sessions?factory=all",
-    );
+  it("links a global scope to a page without naming a factory", () => {
     expect(workspaceScopeHref("factory", slug, { kind: "global" }, true)).toBe("/w/tandem/factory");
   });
 

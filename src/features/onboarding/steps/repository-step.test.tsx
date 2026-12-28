@@ -8,9 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
-import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import { onboardingData, profile, repository } from "@/features/onboarding/fixtures";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import {
+  githubInstallationPreview,
+  onboardingData,
+  profile,
+  repository,
+  withRepositoryHealth as withHealth,
+} from "@/features/onboarding/fixtures";
 import RepositoryAnalysisStep from "@/features/onboarding/steps/repository-step";
 import { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
@@ -27,29 +31,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function withHealth(data: WorkspaceOnboardingData): WorkspaceOnboardingData {
-  return {
-    ...data,
-    setupHealth: {
-      ...data.setupHealth,
-      ...buildRepositorySetupHealth(data.github, data.onboarding.selectedGithubRepositoryId),
-    },
-  };
-}
-
 function initialData() {
   const data = onboardingData({
     onboarding: { completedSteps: ["github"], currentStep: "repository" },
   });
-  data.github.installation = {
-    id: "installation-1",
-    installationId: 1,
-    installationUrl: "https://github.com/settings/installations/1",
-    suspended: false,
-    targetName: "acme",
-    targetType: "Organization",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-  };
+  data.github.installation = githubInstallationPreview;
   data.github.repositories = [
     repository("repo-a"),
     repository("repo-b", { profile: profile("repo-b", { isPrimary: false }) }),
@@ -101,31 +87,6 @@ function Harness() {
 }
 
 describe("RepositoryAnalysisStep", () => {
-  it("lists the active repositories again when the selected one was archived", () => {
-    const data = initialData();
-    data.github.repositories = [
-      { ...data.github.repositories[0]!, isArchived: true },
-      data.github.repositories[1]!,
-    ];
-    render(
-      <RepositoryAnalysisStep
-        data={withHealth(data)}
-        isSaving={false}
-        onCompleteStep={async () => true}
-        onDataChange={() => undefined}
-        onRefresh={async () => true}
-        onRepositoryOnboardingChange={() => undefined}
-        onRepositorySetupMessage={() => undefined}
-        onSelectGithubRepository={async () => true}
-        onSelectStep={() => undefined}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Use acme/repo-b" })).toBeEnabled();
-    expect(screen.queryByText("acme/repo-a")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Choose a repository first.")).toHaveLength(2);
-  });
-
   it("doesn't carry a finished Mark ready confirmation over to the next repository", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useEffect, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
+  githubInstallationPreview,
   onboardingData,
   repository,
   sandboxStepData,
@@ -19,6 +20,7 @@ import type {
 } from "@/features/onboarding/footer-state";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import { StepFooter } from "@/features/onboarding/step-footer";
+import { stepFooter as footer } from "@/features/onboarding/step-footer.fixtures";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 
@@ -104,12 +106,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-function footer() {
-  const element = document.querySelector<HTMLElement>("[data-onboarding-step-footer]");
-  if (!element) throw new Error("The step footer was not rendered.");
-  return within(element);
-}
 
 function renderSetup(data: WorkspaceOnboardingData) {
   return render(
@@ -479,15 +475,7 @@ describe("Setup steps report their footer state", () => {
 
   it("GitHub: Continue opens once an active repository is synced", () => {
     const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
-    data.github.installation = {
-      id: "installation-1",
-      installationId: 456,
-      installationUrl: "https://github.com/settings/installations/456",
-      suspended: false,
-      targetName: "acme",
-      targetType: "Organization",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    };
+    data.github.installation = githubInstallationPreview;
     data.github.repositories = [repository("repo-a")];
     renderSetup(data);
 

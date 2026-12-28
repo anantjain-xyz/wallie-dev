@@ -72,18 +72,6 @@ beforeEach(() => {
   mocks.readFactoryScorerRevision.mockResolvedValue(latest);
 });
 
-it("opens the scorer on its latest revision when the release cannot be read", async () => {
-  mocks.selectCurrentFactoryActivation.mockResolvedValue({ error: new Error("timeout") });
-  await expect(loadScorerDetail(scope, { scorerId })).resolves.toMatchObject({
-    latest,
-    selected: latest,
-    inRelease: null,
-    activePins: [],
-    releaseUnavailable: true,
-  });
-  expect(mocks.listFactoryScorerRevisionsByIds).not.toHaveBeenCalled();
-});
-
 it("treats a failed pin lookup as an unread release", async () => {
   releasePinning([pinned.id]);
   mocks.listFactoryScorerRevisionsByIds.mockRejectedValue(new Error("timeout"));

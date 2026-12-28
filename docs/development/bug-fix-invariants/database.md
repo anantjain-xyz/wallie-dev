@@ -414,9 +414,9 @@ How to read this: [README](README.md).
 - Root cause: global-unique-key-on-tenant-scoped-resource
 - Test: `supabase/tests/shared_connector_installation_invariants.sql`, “a workspace configures a Linear organization unless another workspace has a row for it and its key is not an administrator's”
   - With the bug back: `(1,3,2,configure,f,t,PT403,P0002,"Connector installation is unavailable.") (1,6,2,configure,f,t,PT403,P0002,"Connector installation is unavailable.")`
-- Test: `src/lib/connectors/setup.invariants.test.ts`, “connects a Linear organization unless another workspace holds it and this workspace's key is not an administrator's”
-  - With the bug back: `Counterexample: [true,true,0]`
-- Note: The setup half is src/lib/connectors/setup.invariants.test.ts. The claims run one after another: the advisory lock for two simultaneous first claims was added by the fix, was never a bug on main, and is not covered.
+- Test: `src/lib/connectors/setup.test.ts`, “passes the Linear admin proof from the workspace's own key”
+  - With the bug back: `expected [ { …(10) } ] to deeply equal [ ObjectContaining{…} ]`
+- Note: The setup half is src/lib/connectors/setup.test.ts. The claims run one after another: the advisory lock for two simultaneous first claims was added by the fix, was never a bug on main, and is not covered.
 
 ### 575740cd-2: A saturated workspace hides ready work of all others
 
@@ -933,9 +933,8 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["recorded-fixture-v1",1] AssertionError: expected DOMException{ stack: 'TimeoutError: …' } to be an instance of WorkerAttemptDeadlineError`
 - Test: `src/worker/attempt-deadline.invariants.test.ts`, “benchmark attempt deadlines > recovers a dispatched attempt as past its deadline if and only if that deadline is what ended it”
   - With the bug back: `Counterexample: [null,0,null]`
-- Test: `cloudflare/tests/attempt-deadline.invariants.test.ts`, “Workflow attempt deadlines > retires a Workflow attempt as past its deadline if and only if the deadline passed before it could execute”
-  - With the bug back: `AssertionError: deadline passed during dispatch, problem: nothing: expected [ 'fail_stalled_session_job_attempt' ] to deeply equal [ 'fail_deadline_session_job_attempt' ]`
-- Note: Second test: src/worker/attempt-deadline.invariants.test.ts (worker loop, both benchmark runners, dispatcher). Third test: cloudflare/tests/attempt-deadline.invariants.test.ts (the Workflow; its 12 cases are enumerated). They cover the components that report the deadline.
+- Test: `cloudflare/tests/orchestration.test.ts`, “native Workflow ownership > retries deadline settlement for an expired captured attempt without executing it”
+- Note: Second test: src/worker/attempt-deadline.invariants.test.ts (worker loop, both benchmark runners, dispatcher). Third test: cloudflare/tests/orchestration.test.ts (the Workflow reports an expired deadline with that command); c0211e3f-2 lists the test of every moment at which the deadline can pass. They cover the components that report the deadline.
 
 ### c4d1ae16-1: Data health warned about merges that no deployment could ever link to
 

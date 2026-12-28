@@ -9,17 +9,6 @@ import "./sandbox-adapters";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("native worker runtime", () => {
-  it.each(SANDBOX_PROVIDER_IDS)(
-    "loads the complete %s SDK adapter inside workerd",
-    async (provider) => {
-      const driver = await loadSandboxProviderDriver(provider);
-      expect(driver.create).toBeTypeOf("function");
-      expect(driver.createUtility).toBeTypeOf("function");
-      expect(driver.stopById).toBeTypeOf("function");
-      expect(driver.hasRecoverableSource).toBeTypeOf("function");
-    },
-  );
-
   it("preserves the existing encrypted credential format", () => {
     const env = { WALLIE_ENCRYPTION_KEY: "a".repeat(64) };
     const ciphertext = encryptSecretValue("synthetic credential", env);

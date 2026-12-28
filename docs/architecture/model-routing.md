@@ -56,7 +56,7 @@ The database can store routing decisions per stage. Only a version 2 policy writ
   - Attempt start checks the claimed worker runtime, harness and model against the attempt stage's routing. An unrouted stage with its own runtime is checked against that runtime. Workflow join and repository validation attempts pass the stage they start.
   - Run pinning uses the run's stage. An attempt manifest under stage scope links the decision of its stage (`routing_decision_session_id` and `routing_decision_stage_id`), and links nothing when that stage has no decision.
   - Approval stamps the next stage's runtime. Rejection and enqueue stamp the runtime of the stage they queue.
-  - In stage scope, provider and MCP credential resolution check the run against its stage's effective runtime. In session scope, provider credential resolution uses the routed execution, but MCP credential resolution still compares the run with the definition's own runtime for that stage. A session-scoped routed run whose provider or model differs from that runtime is refused (`42501`).
+  - Provider and MCP credential resolution check the run against the effective runtime of its stage, in both scopes: the stored routed execution when there is one, otherwise the stage's or definition's runtime. A run on any other provider or model is refused (`42501`).
 
 - The inspection and analytics readers also use the run's stage in stage scope.
   - Run Inspector shows the decision of the attempt's stage, through the manifest's `routing_decision_stage_id`, and adds the stage's `id` and `slug`. It shows an override only when the override belongs to that stage. A run on a stage without a decision shows no routing receipt, like an unrouted run.

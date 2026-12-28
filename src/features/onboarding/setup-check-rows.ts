@@ -133,11 +133,10 @@ function rowDescription(
  * main button: `getVerificationRecovery` names the step to open, and `getVerificationRunLabel`
  * names the capability check run when no step needs to be opened.
  */
-export function getSetupCheckAction(
+function getSetupCheckAction(
   data: WorkspaceOnboardingData,
   item: VerifyChecklistItem,
 ): SetupCheckAction | null {
-  if (item.passed) return null;
   const recovery = getVerificationRecovery(data, item);
   if (recovery) return { kind: "open-step", label: recovery.action, step: recovery.step };
   if (item.id !== "sandbox") return null;

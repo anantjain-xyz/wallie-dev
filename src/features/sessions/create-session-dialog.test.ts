@@ -2,76 +2,31 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  getLinearUrlError,
-  isCreateSessionSubmitDisabled,
-  RepositoryField,
-} from "./create-session-dialog";
-
-describe("getLinearUrlError", () => {
-  it("accepts empty and Linear URLs", () => {
-    expect(getLinearUrlError("  ")).toBeNull();
-    expect(getLinearUrlError("https://linear.app/acme/issue/TEAM-42/title")).toBeNull();
-    expect(getLinearUrlError("https://custom.linear.app/acme/issue/TEAM-42/title")).toBeNull();
-  });
-
-  it("rejects non-Linear URLs", () => {
-    expect(getLinearUrlError("https://example.com/acme/issue/TEAM-42")).toBe(
-      "Paste a Linear issue link.",
-    );
-    expect(getLinearUrlError("https://linear.app/acme/settings")).toBe(
-      "Paste a Linear issue link.",
-    );
-  });
-});
+import { isCreateSessionSubmitDisabled, RepositoryField } from "./create-session-dialog";
 
 describe("isCreateSessionSubmitDisabled", () => {
+  const ready = {
+    hasRepositoryResult: true,
+    isRepositoryStale: false,
+    isSubmitting: false,
+    linearUrl: "",
+    prompt: "Build the dashboard",
+    selectedStageCount: 1,
+    stageCount: 1,
+  };
+
   it("waits for repository resolution, including the confirmed empty result", () => {
-    expect(
-      isCreateSessionSubmitDisabled({
-        hasRepositoryResult: false,
-        isRepositoryStale: false,
-        isSubmitting: false,
-        linearUrl: "",
-        prompt: "Build the dashboard",
-        selectedStageCount: 1,
-        stageCount: 1,
-      }),
-    ).toBe(true);
-    expect(
-      isCreateSessionSubmitDisabled({
-        hasRepositoryResult: true,
-        isRepositoryStale: false,
-        isSubmitting: false,
-        linearUrl: "",
-        prompt: "Build the dashboard",
-        selectedStageCount: 1,
-        stageCount: 1,
-      }),
-    ).toBe(false);
+    expect(isCreateSessionSubmitDisabled({ ...ready, hasRepositoryResult: false })).toBe(true);
+    expect(isCreateSessionSubmitDisabled(ready)).toBe(false);
   });
 
   it("accepts either a prompt or a Linear issue URL", () => {
+    expect(isCreateSessionSubmitDisabled({ ...ready, prompt: "" })).toBe(true);
     expect(
       isCreateSessionSubmitDisabled({
-        hasRepositoryResult: true,
-        isRepositoryStale: false,
-        isSubmitting: false,
-        linearUrl: "",
-        prompt: "",
-        selectedStageCount: 1,
-        stageCount: 1,
-      }),
-    ).toBe(true);
-    expect(
-      isCreateSessionSubmitDisabled({
-        hasRepositoryResult: true,
-        isRepositoryStale: false,
-        isSubmitting: false,
+        ...ready,
         linearUrl: "https://linear.app/acme/issue/TEAM-42/title",
         prompt: "",
-        selectedStageCount: 1,
-        stageCount: 1,
       }),
     ).toBe(false);
   });
@@ -79,43 +34,21 @@ describe("isCreateSessionSubmitDisabled", () => {
   it("blocks submission while the Linear issue URL is invalid", () => {
     expect(
       isCreateSessionSubmitDisabled({
-        hasRepositoryResult: true,
-        isRepositoryStale: false,
-        isSubmitting: false,
+        ...ready,
         linearUrl: "https://linear.app/acme/settings",
         prompt: "Additional context",
-        selectedStageCount: 1,
-        stageCount: 1,
       }),
     ).toBe(true);
   });
 
   it("blocks submission while cached repository options are stale", () => {
-    expect(
-      isCreateSessionSubmitDisabled({
-        hasRepositoryResult: true,
-        isRepositoryStale: true,
-        isSubmitting: false,
-        linearUrl: "",
-        prompt: "Build the dashboard",
-        selectedStageCount: 1,
-        stageCount: 1,
-      }),
-    ).toBe(true);
+    expect(isCreateSessionSubmitDisabled({ ...ready, isRepositoryStale: true })).toBe(true);
   });
 
   it("blocks submission when no pipeline stage is selected", () => {
-    expect(
-      isCreateSessionSubmitDisabled({
-        hasRepositoryResult: true,
-        isRepositoryStale: false,
-        isSubmitting: false,
-        linearUrl: "",
-        prompt: "Build the dashboard",
-        selectedStageCount: 0,
-        stageCount: 3,
-      }),
-    ).toBe(true);
+    expect(isCreateSessionSubmitDisabled({ ...ready, selectedStageCount: 0, stageCount: 3 })).toBe(
+      true,
+    );
   });
 });
 

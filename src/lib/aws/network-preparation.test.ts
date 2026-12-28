@@ -1,8 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(new URL("../../../scripts/prepare-aws-network.mjs", import.meta.url));
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const marker = "wallie-staging-network";
@@ -17,22 +16,9 @@ const resourceTypes = [
   "elastic-ip",
   "natgateway",
 ];
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
 
-type Statement = {
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
-
-function render(command: string, args = common) {
-  return spawnSync(process.execPath, [script, command, ...args], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (command: string, args = common) =>
+  runOffline("prepare-aws-network.mjs", [command, ...args]);
 
 function statements() {
   const result = render("policy");
@@ -135,22 +121,6 @@ describe("AWS network preparation", () => {
 
 // Structural regression guards for this policy, not an AWS authorization simulator.
 describe("network policy ownership", () => {
-  it("reads EIP address attributes for Terraform's NAT/EIP refresh only in the reviewed account and region", () => {
-    const inventory = statements().find((statement) =>
-      array(statement.Action).includes("ec2:DescribeAddressesAttribute"),
-    );
-    expect(inventory).toMatchObject({
-      Resource: "*",
-      Condition: {
-        StringEquals: {
-          "aws:PrincipalAccount": account,
-          "aws:RequestedRegion": region,
-        },
-      },
-    });
-    expect(array(inventory!.Action)).toContain("ec2:DescribeAddresses");
-  });
-
   it("separates tagged resource creation from authorization of the existing parent VPC", () => {
     const grants = statements();
     for (const [action, type] of creationActions.map((action, index) => [

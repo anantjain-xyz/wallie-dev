@@ -36,7 +36,7 @@ export interface WorkerStepFailure {
  * Run steps in order, isolating each: a throwing step is logged with its name
  * and the remaining steps still run.
  */
-export async function runIsolatedSteps(
+async function runIsolatedSteps(
   label: string,
   steps: readonly WorkerStep[],
 ): Promise<WorkerStepFailure[]> {

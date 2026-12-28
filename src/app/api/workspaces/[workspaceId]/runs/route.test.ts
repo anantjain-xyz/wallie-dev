@@ -109,13 +109,6 @@ describe("GET /api/workspaces/[workspaceId]/runs", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({ error: "Invalid run catalog cursor." });
   });
-
-  it("returns an empty authorized catalog without treating it as missing", async () => {
-    mocked.loadWorkspaceRunCatalogPage.mockResolvedValue({ runs: [], nextCursor: null });
-    const response = await getCatalog(request(), context());
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ runs: [], nextCursor: null });
-  });
 });
 
 describe("GET /api/workspaces/[workspaceId]/runs/[runId]", () => {

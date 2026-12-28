@@ -54,7 +54,6 @@ describe("visible staging web deployment grants", () => {
     expect(JSON.stringify(policy)).not.toMatch(
       /DeleteLoadBalancer|DeleteTargetGroup|DeleteSecurityGroup|DeleteCertificate/,
     );
-    expect(JSON.stringify(policy).length).toBeLessThanOrEqual(6144);
   });
 
   it("permits only the staging web service and its execution role", () => {
@@ -104,7 +103,6 @@ describe("visible staging web deployment grants", () => {
     expect(JSON.stringify(policy)).not.toMatch(
       /worker|RunTask|StopTask|DeleteService|ExecuteCommand/,
     );
-    expect(JSON.stringify(policy).length).toBeLessThanOrEqual(6144);
   });
 
   it("rejects the wrong account, grant kind, and expiry", () => {

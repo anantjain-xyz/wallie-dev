@@ -51,9 +51,8 @@ export const BOT_TURN_LIMITS = {
  * Bounds for the cards and notices of earlier turns that ride along in a
  * turn's context as thread records (docs/architecture/bots.md, "What the
  * model sees"). Records share `BOT_TURN_LIMITS.maxContextChars` with the
- * messages; the newest member message is always kept. contracts.test.ts pins
- * the numbers and that a full set of records can never crowd out the longest
- * member message.
+ * messages; the newest member message is always kept. contracts.test.ts checks
+ * that a full set of records can never crowd out the longest member message.
  */
 export const BOT_CONTEXT_RECORD_LIMITS = {
   /** Records in one turn's context, newest first. */

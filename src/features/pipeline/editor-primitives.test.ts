@@ -16,6 +16,5 @@ describe("pipeline editor primitives", () => {
       "{{artifact.previousStages.plan}}",
       "{{artifact.previousStages.build}}",
     ]);
-    expect(pipelineVariableHelpItems([])).not.toContain("{{artifact.previousStages.<slug>}}");
   });
 });

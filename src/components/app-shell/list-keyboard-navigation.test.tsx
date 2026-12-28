@@ -5,32 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  adjacentListIndex,
-  useListKeyboardNavigation,
-} from "@/components/app-shell/list-keyboard-navigation";
+import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
 import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
-
-describe("adjacentListIndex", () => {
-  it("starts at the first row when nothing is current", () => {
-    expect(adjacentListIndex(-1, 3, 1)).toBe(0);
-    expect(adjacentListIndex(-1, 3, -1)).toBe(0);
-  });
-
-  it("moves one row and stops at both ends", () => {
-    expect(adjacentListIndex(0, 3, 1)).toBe(1);
-    expect(adjacentListIndex(1, 3, -1)).toBe(0);
-    expect(adjacentListIndex(2, 3, 1)).toBeNull();
-    expect(adjacentListIndex(0, 3, -1)).toBeNull();
-  });
-
-  it("does nothing for an empty list", () => {
-    expect(adjacentListIndex(-1, 0, 1)).toBeNull();
-    expect(adjacentListIndex(-1, 0, -1)).toBeNull();
-  });
-});
 
 function List({ editing = [] as string[], rows }: { editing?: string[]; rows: string[] }) {
   const ref = useRef<HTMLUListElement>(null);

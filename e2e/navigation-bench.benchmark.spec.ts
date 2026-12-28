@@ -120,16 +120,6 @@ type FlowSample = {
   ttfbMs: number | null;
 };
 
-type ResourceTiming = {
-  duration: number;
-  initiatorType: string;
-  name: string;
-  renderBlockingStatus?: string;
-  responseStatus?: number;
-  startTime: number;
-  transferSize: number;
-};
-
 function assertRunCount(value: number) {
   if (!Number.isInteger(value) || value < 1) {
     throw new Error("SNAPPY_RUNS must be a positive integer.");
@@ -508,9 +498,6 @@ async function installSessionOpenProbe(page: Page) {
 }
 
 async function readSessionOpenTiming(page: Page, requests: Request[]): Promise<SessionOpenTiming> {
-  await page.waitForFunction(
-    () => performance.getEntriesByName("session-open:review-ready").length > 0,
-  );
   const timing = await page.evaluate((destination) => {
     const at = (name: string) => {
       const entry = performance.getEntriesByName(`session-open:${name}`)[0];
@@ -674,20 +661,8 @@ async function collectSample(
       .getEntriesByType("resource")
       .filter((entry) => entry.startTime >= startedAt)
       .map((entry) => {
-        const resource = entry as PerformanceResourceTiming;
-        const withStatus = resource as PerformanceResourceTiming & {
-          renderBlockingStatus?: string;
-          responseStatus?: number;
-        };
-        return {
-          duration: resource.duration,
-          initiatorType: resource.initiatorType,
-          name: resource.name,
-          renderBlockingStatus: withStatus.renderBlockingStatus,
-          responseStatus: withStatus.responseStatus,
-          startTime: resource.startTime,
-          transferSize: resource.transferSize,
-        };
+        const resource = entry as PerformanceResourceTiming & { renderBlockingStatus?: string };
+        return { name: resource.name, renderBlockingStatus: resource.renderBlockingStatus };
       });
   });
   const navigation = await page.evaluate(() => {
@@ -734,7 +709,7 @@ async function collectSample(
   }
 
   const blockingPaths = new Set(
-    (resourceTimings as ResourceTiming[])
+    resourceTimings
       .filter((entry) => entry.renderBlockingStatus === "blocking")
       .map((entry) => requestPath(entry.name)),
   );

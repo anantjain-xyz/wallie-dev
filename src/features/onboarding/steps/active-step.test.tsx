@@ -2,25 +2,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { onboardingData } from "@/features/onboarding/fixtures";
 import { getOnboardingStepRailItems } from "@/features/onboarding/flow";
 import type { WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
 import { nextPreloadableStep } from "./active-step";
 import { StepLoading } from "./step-loading";
 
-function onboarding(overrides: Partial<WorkspaceOnboardingState> = {}): WorkspaceOnboardingState {
-  return {
-    completedAt: null,
-    completedSteps: [],
-    currentStep: "github",
-    id: "onboarding-1",
-    selectedGithubRepositoryId: null,
-    skippedSteps: [],
-    status: "in_progress",
-    updatedAt: "2026-07-18T00:00:00.000Z",
-    workspaceId: "workspace-1",
-    ...overrides,
-  };
+function onboarding(overrides: Partial<WorkspaceOnboardingState>) {
+  return onboardingData({ onboarding: { completedSteps: [], ...overrides } }).onboarding;
 }
 
 describe("deferred onboarding steps", () => {
@@ -33,17 +23,19 @@ describe("deferred onboarding steps", () => {
   });
 
   it("does not preload after the final valid step", () => {
-    expect(nextPreloadableStep("verify", getOnboardingStepRailItems(onboarding()))).toBeNull();
+    expect(
+      nextPreloadableStep(
+        "verify",
+        getOnboardingStepRailItems(onboarding({ currentStep: "verify" })),
+      ),
+    ).toBeNull();
   });
 
-  it("uses a borderless loading surface sized for each step", () => {
+  it("announces loading on a borderless surface", () => {
     const github = renderToStaticMarkup(createElement(StepLoading, { step: "github" }));
-    const runtime = renderToStaticMarkup(createElement(StepLoading, { step: "runtime" }));
 
     expect(github).toContain('aria-label="Loading setup step…"');
     expect(github).toContain('role="status"');
     expect(github).not.toContain("border");
-    expect(github).toContain("min-h-52 sm:min-h-28");
-    expect(runtime).toContain("min-h-[440px]");
   });
 });

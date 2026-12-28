@@ -14,7 +14,6 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const stage = z.object({ id: uuid, slug: z.string(), name: z.string() });
 const authority = z.object({
   grantId: uuid,
-  grantVersion: z.number(),
   principalId: uuid,
   tokenId: uuid,
 });
@@ -169,7 +168,7 @@ export async function publishSharedWork(
 function authorityPhase<Schema extends ResponseSchema>(
   database: URL,
   fixture: SharedWorkFixture,
-  phase: "revoke" | "expire" | "audit",
+  phase: "expire" | "audit",
   schema: Schema,
   input?: { sessionId: string; requestId: string },
 ) {
@@ -314,12 +313,6 @@ export async function proveSharedWorkOutboxRestart(
   assert.equal(retry.payloadDigest, first.payloadDigest);
   assert.notEqual(retry.leaseId, first.leaseId);
   assert.notEqual(retry.attemptId, first.attemptId);
-  return {
-    eventId: retry.eventId,
-    deliveryId: retry.deliveryId,
-    unknown: recovered.unknown,
-    attempts: 2,
-  };
 }
 
 export function proveSharedWorkOutboxRevocation(

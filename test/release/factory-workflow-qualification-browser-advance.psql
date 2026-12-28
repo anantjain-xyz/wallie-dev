@@ -159,7 +159,7 @@ select ok((select phase_status = 'awaiting_review' and not exists (
   from final_human_gate gate join public.sessions owner on owner.id = gate.session_id),
   'the user must still approve the current exact artifact');
 
-select jsonb_build_object('serial',target.serial,'graph',jsonb_build_object('root',target.graph,
+select jsonb_build_object('serial',target.witness->'serial','graph',jsonb_build_object('root',target.witness->'graph',
   'child',jsonb_build_object('sessionId',child.child_session_id,'runId',child.checkpoint_run_id),
   'join',jsonb_build_object('id',manifest.join_id,'runId',gate.checkpoint_run_id),
   'review',jsonb_build_object('receiptId',report.receipt_id,'runId',gate.checkpoint_run_id,
@@ -176,10 +176,7 @@ join public.session_stage_approval_receipts child_approval on child_approval.ses
 cross join lateral (
   select jsonb_object_agg(kind,jsonb_build_object('sessionId',owner.id,'sessionNumber',owner.number,
     'stageId',owner.current_stage_id,'stageSlug',artifact.stage_slug,'artifactId',owner.current_artifact_id,
-    'artifactVersion',owner.current_artifact_version,'reviewRevision',owner.artifact_review_revision)) ->'serial' as serial,
-    jsonb_object_agg(kind,jsonb_build_object('sessionId',owner.id,'sessionNumber',owner.number,
-    'stageId',owner.current_stage_id,'stageSlug',artifact.stage_slug,'artifactId',owner.current_artifact_id,
-    'artifactVersion',owner.current_artifact_version,'reviewRevision',owner.artifact_review_revision)) ->'graph' as graph
+    'artifactVersion',owner.current_artifact_version,'reviewRevision',owner.artifact_review_revision)) as witness
   from browser_admitted browser join public.sessions owner on owner.id=browser.session_id
   join public.session_artifacts artifact on artifact.id=owner.current_artifact_id
 ) target;

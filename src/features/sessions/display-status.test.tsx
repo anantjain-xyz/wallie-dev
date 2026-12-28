@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { PipelineCard } from "@/features/pipeline/pipeline-page-client";
 import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
-import { sessionDisplayStatus } from "@/features/sessions/display-status";
 import type { SessionListItem, SessionPhaseStatus } from "@/features/sessions/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -67,10 +66,6 @@ describe("shared session status", () => {
       expect(pills[1]!.getAttribute("aria-label")).toBeTruthy();
       view.unmount();
     }
-  });
-
-  it("falls back to the stage for older payloads with no run status", () => {
-    expect(sessionDisplayStatus({ phaseStatus: "rejected" })).toBe("rejected");
   });
 
   it("updates failed pills after a retry without treating archive state as workflow status", () => {

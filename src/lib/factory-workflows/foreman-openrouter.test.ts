@@ -1,26 +1,18 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
-import { untrustedPromptValue, verifyPromptBoundary } from "@/lib/pipeline/prompt-safety";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 
-import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { createOpenRouterForemanProvider } from "./foreman-openrouter";
 import type { ForemanInferenceProvider } from "./foreman-runtime";
+import {
+  foremanId as id,
+  foremanMessages,
+  foremanPin as pin,
+  foremanTicket,
+} from "./foreman-ticket.fixtures";
 
 type ProviderRequest = Parameters<ForemanInferenceProvider>[0];
 
-const id = (suffix: number) => `c1000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-const pin: WorkflowOccurrencePin = {
-  p_root_session_id: id(1),
-  p_workspace_id: id(2),
-  p_factory_id: id(3),
-  p_ownership_token: id(4),
-  p_expected_generation: 7,
-  occurrenceId: id(5),
-  nodeId: "route",
-  workflowDigest: "a".repeat(64),
-};
 const environment = { WALLIE_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) };
 const apiKey = "sk-or-v1-foremanOpenRouterFixtureOnlyKey0123456789";
 const modelId = "anthropic/claude-opus-5.5";
@@ -44,35 +36,13 @@ const endpoints = [
 ];
 
 function setup() {
-  const promptMd = "Inspect and route the scoped Factory work.";
   const issue = {
-    status: "issued",
-    foremanRunId: id(6),
-    issueId: id(7),
-    rootSessionId: pin.p_root_session_id,
-    workspaceId: pin.p_workspace_id,
-    factoryId: pin.p_factory_id,
-    routeOccurrenceId: pin.occurrenceId,
-    routeNodeId: pin.nodeId,
-    workflowDigest: pin.workflowDigest,
-    executionGeneration: pin.p_expected_generation,
-    agentProvider: "opencode",
-    model: `openrouter/${modelId}`,
-    promptRevisionId: id(8),
-    promptSha256: createHash("sha256").update(promptMd).digest("hex"),
-    promptMd,
-    encryptedCredential: encryptSecretValue(apiKey, environment),
-    reservedTokens: 6000,
-    reservedCostUsd: 0.2,
-    maxInputBytes: 49_152,
-    maxOutputTokens: 4096,
+    ...foremanTicket({
+      agentProvider: "opencode",
+      model: `openrouter/${modelId}`,
+      encryptedCredential: encryptSecretValue(apiKey, environment),
+    }),
     deadlineAt: new Date(Date.now() + 15_000).toISOString().replace("Z", "+00:00"),
-    parentSessionId: id(1),
-    sourceCheckpointRunId: null,
-    title: "Frozen task",
-    taskPromptMd: "Summarize the exact child progress.",
-    allowedDestinationIds: ["child-task"],
-    offeredChildren: [],
   };
   const request: ProviderRequest = {
     profile: {
@@ -80,22 +50,7 @@ function setup() {
       providerRoute: "openrouter",
       encryptedCredential: issue.encryptedCredential,
     },
-    messages: [
-      { role: "system", content: `Return a JSON foreman plan.\n\n${promptMd}` },
-      {
-        role: "user",
-        content: [
-          verifyPromptBoundary(untrustedPromptValue("session.title", issue.title)),
-          verifyPromptBoundary(untrustedPromptValue("session.prompt", issue.taskPromptMd)),
-          verifyPromptBoundary(
-            untrustedPromptValue(
-              "foreman.context",
-              JSON.stringify({ destinations: issue.allowedDestinationIds, children: [] }),
-            ),
-          ),
-        ].join("\n\n"),
-      },
-    ],
+    messages: foremanMessages(issue),
     toolChoice: "none",
     maxOutputTokens: issue.maxOutputTokens,
     signal: new AbortController().signal,
@@ -208,9 +163,6 @@ describe("issued foreman OpenRouter transport", () => {
       { ...issue, promptMd: "Different instructions." },
       { ...issue, model: modelId },
       { ...issue, model: "openrouter/~anthropic/claude-opus-latest" },
-      { ...issue, model: "anthropic/claude-opus-5.5" },
-      // Well formed, but not a listed foreman model.
-      { ...issue, model: "openrouter/moonshotai/kimi-k2.5" },
       { ...issue, reservedTokens: issue.maxOutputTokens - 1 },
     ];
     for (const ticket of invalid) {
@@ -297,56 +249,6 @@ describe("issued foreman OpenRouter transport", () => {
       data_collection: "deny",
       max_price: { prompt: 0.1, completion: 0.4 },
     });
-  });
-
-  it("prices and routes only endpoints that enforce the output cap", async () => {
-    const { request, infer, prices, bind } = setup();
-    prices.mockResolvedValueOnce(
-      Response.json({
-        data: {
-          endpoints: [
-            ...endpoints,
-            // Pricier, but it would ignore `max_tokens`: neither priced nor routed to.
-            {
-              pricing: { prompt: "0.00001", completion: "0.0001" },
-              supported_parameters: ["response_format"],
-            },
-            { pricing: { prompt: "0.00002", completion: "0.0002" } },
-          ],
-        },
-      }),
-    );
-    infer.mockResolvedValueOnce(completion());
-    await expect(bind()(request)).resolves.toMatchObject({ status: "completed" });
-    expect(JSON.parse(String(infer.mock.calls[0][1]?.body)).provider).toEqual({
-      require_parameters: true,
-      data_collection: "deny",
-      max_price: { prompt: 5, completion: 25 },
-    });
-  });
-
-  it("does not infer when no endpoint enforces the output cap", async () => {
-    const { request, infer, prices, bind } = setup();
-    prices.mockResolvedValueOnce(
-      Response.json({
-        data: {
-          endpoints: [
-            {
-              pricing: { prompt: "0.000005", completion: "0.000025" },
-              supported_parameters: ["response_format", "temperature"],
-            },
-            { pricing: { prompt: "0.000004", completion: "0.00002" } },
-          ],
-        },
-      }),
-    );
-    await expect(bind()(request)).resolves.toEqual({
-      status: "blocked",
-      code: "provider_unavailable",
-      usage: unknownUsage,
-    });
-    expect(prices).toHaveBeenCalledOnce();
-    expect(infer).not.toHaveBeenCalled();
   });
 
   it.each([

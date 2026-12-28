@@ -128,7 +128,6 @@ it("opens on keyboard with focus intact and shows the exact run under its nested
   );
 
   const parent = screen.getByRole("heading", { name: "Child session #42" }).closest("li");
-  expect(parent).toBeTruthy();
   if (!parent) throw new Error("Parent child-session row is missing.");
   const child = within(parent).getByRole("heading", { name: "Child session #43" }).closest("li");
   if (!child) throw new Error("Nested child-session row is missing.");
@@ -176,7 +175,6 @@ it("keeps an archived workflow readable but omits controls for an active factory
   expect(screen.queryByRole("button", { name: /Pause workflow|Cancel workflow/ })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open workflow settings" })).toBeNull();
   expect(history).toBeVisible();
-  expect(screen.queryByText("Workflow revision")).toBeNull();
   expect(screen.queryByText(root.workflowDigest)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(1);
 });

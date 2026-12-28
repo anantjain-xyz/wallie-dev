@@ -14,6 +14,20 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }
 const factoryId = "58200000-0000-4000-8000-000000000001";
 const action = "/w/demo/analytics";
 
+type Props = Parameters<typeof AnalyticsReportingFilters>[0];
+function renderFilters(props: Pick<Props, "query"> & Partial<Props>) {
+  render(
+    <AnalyticsReportingFilters
+      action={action}
+      environments={["production"]}
+      errors={{}}
+      factoryId={factoryId}
+      scorerFields={{}}
+      {...props}
+    />,
+  );
+}
+
 afterEach(() => {
   cleanup();
   push.mockClear();
@@ -27,16 +41,7 @@ it("keeps the applied factory and every reporting field in the recovery form", (
     dimension: "model",
     environment: "production",
   });
-  render(
-    <AnalyticsReportingFilters
-      action={action}
-      environments={["production"]}
-      errors={{}}
-      factoryId={factoryId}
-      query={query}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters({ query });
   const from = screen.getByLabelText("First day (UTC)", { exact: true });
   const form = from.closest("form")!;
   expect(form).toHaveAttribute("action", action);
@@ -53,16 +58,7 @@ it("keeps the applied factory and every reporting field in the recovery form", (
 
 it("reports a failed environment read in the recovery form without calling it stale", () => {
   const { query } = recoverAnalyticsFilters({ environment: "production" });
-  render(
-    <AnalyticsReportingFilters
-      action={action}
-      environments={null}
-      errors={{}}
-      factoryId={factoryId}
-      query={query}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters({ environments: null, query });
   expect(screen.getByRole("combobox", { name: "Deploy environment" })).toHaveTextContent(
     "production",
   );
@@ -76,16 +72,7 @@ it.each([
   ["a failed environment read", null],
 ])("leaves out a deploy environment control with %s and none saved", (_, environments) => {
   const { query } = recoverAnalyticsFilters({ from: "2026-11-01", to: "2026-11-08" });
-  render(
-    <AnalyticsReportingFilters
-      action={action}
-      environments={environments}
-      errors={{}}
-      factoryId={factoryId}
-      query={query}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters({ environments, query });
   expect(screen.queryByRole("combobox", { name: "Deploy environment" })).toBeNull();
   expect(screen.queryByText(/Could not load deployment environments/)).toBeNull();
   const form = screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!;
@@ -100,15 +87,7 @@ it("marks rejected comparison, dimension and environment controls with their err
     dimension: "unsupported",
     environment: "Production",
   });
-  render(
-    <AnalyticsReportingFilters
-      {...recovered}
-      action={action}
-      environments={["production"]}
-      factoryId={factoryId}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters(recovered);
   for (const [control, message] of [
     [screen.getByRole("combobox", { name: "Compare" }), /The previous period is invalid/],
     [
@@ -134,15 +113,7 @@ it.each([
     factory: factoryId,
     environment: "retired",
   });
-  render(
-    <AnalyticsReportingFilters
-      {...recovered}
-      action={action}
-      environments={["production"]}
-      factoryId={factoryId}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters(recovered);
   const clear = screen.getByRole("link", { name: "Clear environment" });
   const query = new URL(clear.getAttribute("href") ?? "", "http://localhost").searchParams;
   expect(query.get("factory")).toBe(factoryId);
@@ -151,7 +122,7 @@ it.each([
   expect(query.has("environment")).toBe(false);
 });
 
-it("shows why a saved evidence link was rejected and keeps the reporting values", () => {
+it("shows why a saved evidence link was rejected", () => {
   const recovery = recoverAnalyticsFilters({
     from: "2026-11-01",
     to: "2026-11-08",
@@ -160,27 +131,10 @@ it("shows why a saved evidence link was rejected and keeps the reporting values"
     metric: "unknown-metric",
   });
   expect(recovery.errors.other).toBeDefined();
-  render(
-    <AnalyticsReportingFilters
-      action={action}
-      dates={recovery.dates}
-      environments={["production"]}
-      errors={recovery.errors}
-      factoryId={factoryId}
-      query={recovery.query}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters(recovery);
   expect(screen.getByRole("alert")).toHaveTextContent(
     "The saved evidence or factory filter is invalid.",
   );
-  const form = screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!;
-  expect(Object.fromEntries(new FormData(form))).toMatchObject({
-    from: "2026-11-01",
-    to: "2026-11-08",
-    compare: "previous",
-    dimension: "model",
-  });
 });
 
 function submitted() {
@@ -190,17 +144,7 @@ function submitted() {
 
 it("submits no comparison when the URL had none and only the dates are repaired", () => {
   const recovery = recoverAnalyticsFilters({ from: "2026-11-08", to: "2026-11-01" });
-  render(
-    <AnalyticsReportingFilters
-      action={action}
-      dates={recovery.dates}
-      environments={["production"]}
-      errors={recovery.errors}
-      factoryId={factoryId}
-      query={recovery.query}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters(recovery);
   fireEvent.change(screen.getByLabelText("First day (UTC)", { exact: true }), {
     target: { value: "0001-01-01" },
   });
@@ -214,17 +158,7 @@ it("submits no comparison when the URL had none and only the dates are repaired"
 
 it("submits the comparison the user chose in the recovery form", () => {
   const recovery = recoverAnalyticsFilters({ from: "2026-11-08", to: "2026-11-01" });
-  render(
-    <AnalyticsReportingFilters
-      action={action}
-      dates={recovery.dates}
-      environments={["production"]}
-      errors={recovery.errors}
-      factoryId={factoryId}
-      query={recovery.query}
-      scorerFields={{}}
-    />,
-  );
+  renderFilters(recovery);
   fireEvent.click(screen.getByRole("combobox", { name: /^Compare/ }));
   fireEvent.click(screen.getByRole("option", { name: "Previous period" }));
   fireEvent.change(screen.getByLabelText("First day (UTC)", { exact: true }), {

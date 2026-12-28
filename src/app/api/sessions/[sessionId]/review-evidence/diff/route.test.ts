@@ -85,6 +85,7 @@ const tables = {
   session_pr_sync: table({ current_epoch_id: epochId }),
   session_pr_epochs: table({
     repository_id: repositoryId,
+    github_repository_id: 123,
     repository_full_name: "acme/app",
     pr_number: 42,
     pr_url: "https://github.com/acme/app/pull/42",
@@ -126,6 +127,32 @@ it("loads the pinned canonical PR diff with a read-only installation token", asy
     expectedUrl: "https://github.com/acme/app/pull/42",
     signal: expect.any(AbortSignal),
   });
+});
+
+it("loads the diff of a renamed repository by its current name", async () => {
+  mocks.createSupabaseAdminClient.mockReturnValue(
+    admin({
+      ...tables,
+      github_repositories: table({ ...repositoryRow, full_name: "acme/renamed" }),
+    }),
+  );
+  const response = await GET(new Request("http://localhost"), params);
+  expect(response.status).toBe(200);
+  expect(mocks.loadPrDiff).toHaveBeenCalledWith(
+    expect.objectContaining({
+      repositoryFullName: "acme/renamed",
+      expectedUrl: "https://github.com/acme/renamed/pull/42",
+    }),
+  );
+});
+
+it("refuses a connected repository that is not the pull request's", async () => {
+  mocks.createSupabaseAdminClient.mockReturnValue(
+    admin({ ...tables, github_repositories: table({ ...repositoryRow, repo_id: 999 }) }),
+  );
+  const response = await GET(new Request("http://localhost"), params);
+  expect(response.status).toBe(409);
+  expect(mocks.mintPrVerificationToken).not.toHaveBeenCalled();
 });
 
 it("returns a deterministic conflict before minting when no canonical PR exists", async () => {

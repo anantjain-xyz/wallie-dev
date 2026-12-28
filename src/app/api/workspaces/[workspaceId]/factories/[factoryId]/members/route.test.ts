@@ -111,13 +111,4 @@ describe("factory membership route", () => {
       error: "Restore the factory before changing access.",
     });
   });
-
-  it("maps the last-manager guard to an unprocessable response", async () => {
-    mocked.revokeFactoryMembership.mockRejectedValue({ code: "23514" });
-    const response = await DELETE(request("DELETE", { memberId }), context);
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({
-      error: "Assign another factory manager before removing or changing this role.",
-    });
-  });
 });

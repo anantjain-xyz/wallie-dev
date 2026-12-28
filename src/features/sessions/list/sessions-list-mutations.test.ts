@@ -41,16 +41,6 @@ describe("sessions list helpers", () => {
     ).toBe("/w/acme/sessions");
 
     expect(
-      buildSessionsListHref("/w/acme/sessions", {
-        cursor: null,
-        query: "",
-        scope: "all",
-        sort: "updated",
-        stageSlug: null,
-      }),
-    ).toBe("/w/acme/sessions?scope=all");
-
-    expect(
       buildSessionsListHref(
         "/w/acme/sessions",
         {

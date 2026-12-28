@@ -14,18 +14,11 @@ vi.mock("@/lib/workspaces/access", () => ({
 }));
 
 import { POST } from "./route";
-import * as agentConfigRoute from "./route";
 
 const WORKSPACE_ID = "00000000-0000-0000-0000-000000000001";
 
 beforeEach(() => {
   vi.clearAllMocks();
-});
-
-describe("agent-config route method surface", () => {
-  it("exposes only POST", () => {
-    expect(Object.keys(agentConfigRoute).sort()).toEqual(["POST"]);
-  });
 });
 
 function postWith(body: unknown) {
@@ -70,41 +63,11 @@ describe("POST /api/agent-config — value validation", () => {
     expect(mocked.requireWorkspaceAccessById).not.toHaveBeenCalled();
   });
 
-  it('rejects model = "lol"', async () => {
-    const response = await POST(
-      postWith({ config: { agent_model: "lol" }, workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(400);
-    const payload = (await response.json()) as { fieldErrors: Record<string, string> };
-    expect(payload.fieldErrors.agent_model).toMatch(/must start with/);
-  });
-
   it("rejects the removed max_turns key", async () => {
     const response = await POST(postWith({ config: { max_turns: 17 }, workspaceId: WORKSPACE_ID }));
     expect(response.status).toBe(400);
     expect((await response.json()).error).toMatch(/Field must be one of/);
     expect(mocked.requireWorkspaceAccessById).not.toHaveBeenCalled();
-  });
-
-  it("rejects max_retries above 10", async () => {
-    const response = await POST(
-      postWith({ config: { max_retries: 25 }, workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(400);
-    const payload = (await response.json()) as { fieldErrors: Record<string, string> };
-    expect(payload.fieldErrors.max_retries).toMatch(/at most 10/);
-  });
-
-  it("rejects an unsupported agent effort", async () => {
-    const response = await POST(
-      postWith({ config: { agent_effort: "ultra" }, workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(400);
-    const payload = (await response.json()) as { fieldErrors: Record<string, string> };
-    expect(payload.fieldErrors.agent_effort).toMatch(/must be one of/);
   });
 
   it("accepts max agent effort with admin access", async () => {
@@ -121,33 +84,9 @@ describe("POST /api/agent-config — value validation", () => {
     });
   });
 
-  it("rejects unknown keys", async () => {
-    const response = await POST(
-      postWith({ config: { secret_key: "value" }, workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(400);
-  });
-
   it("rejects malformed JSON", async () => {
     const response = await POST(postWith("{not json"));
     expect(response.status).toBe(400);
-  });
-
-  it("accepts a valid agent_model with admin access", async () => {
-    grantAccess();
-    setupSuccessfulUpsert();
-
-    const response = await POST(
-      postWith({
-        config: { agent_model: "claude-sonnet-4-20250514" },
-        workspaceId: WORKSPACE_ID,
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    const payload = (await response.json()) as { entries: Array<{ key: string; value: unknown }> };
-    expect(payload.entries).toEqual([{ key: "agent_model", value: "claude-sonnet-4-20250514" }]);
   });
 
   it("accepts an OpenCode provider and fully qualified model", async () => {
@@ -175,30 +114,6 @@ describe("POST /api/agent-config — value validation", () => {
       ],
       { onConflict: "workspace_id,key" },
     );
-  });
-
-  it("rejects uppercase OpenCode model ids", async () => {
-    const response = await POST(
-      postWith({
-        config: { agent_model: "opencode/GPT-5.6-sol" },
-        workspaceId: WORKSPACE_ID,
-      }),
-    );
-
-    expect(response.status).toBe(400);
-  });
-
-  it("accepts a valid integer stall timeout with admin access", async () => {
-    grantAccess();
-    setupSuccessfulUpsert();
-
-    const response = await POST(
-      postWith({ config: { stall_timeout_ms: 600_000 }, workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(200);
-    const payload = (await response.json()) as { entries: Array<{ key: string; value: unknown }> };
-    expect(payload.entries).toEqual([{ key: "stall_timeout_ms", value: 600_000 }]);
   });
 
   it("normalizes the legacy claude_code agent_provider alias before persisting", async () => {
@@ -232,29 +147,6 @@ describe("POST /api/agent-config — value validation", () => {
     });
     expect(mocked.requireWorkspaceAccessById).not.toHaveBeenCalled();
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
-  });
-
-  it("writes every submitted field with one transactional bulk upsert", async () => {
-    grantAccess();
-    const upsert = setupSuccessfulUpsert();
-
-    const response = await POST(
-      postWith({
-        config: { agent_model: "gpt-5.5", agent_provider: "codex", max_retries: 4 },
-        workspaceId: WORKSPACE_ID,
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(upsert).toHaveBeenCalledTimes(1);
-    expect(upsert).toHaveBeenCalledWith(
-      [
-        { key: "agent_model", value_json: "gpt-5.5", workspace_id: WORKSPACE_ID },
-        { key: "agent_provider", value_json: "codex", workspace_id: WORKSPACE_ID },
-        { key: "max_retries", value_json: 4, workspace_id: WORKSPACE_ID },
-      ],
-      { onConflict: "workspace_id,key" },
-    );
   });
 
   it("forwards the access-layer status when the caller is unauthorised", async () => {

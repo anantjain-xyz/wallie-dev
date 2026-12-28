@@ -240,8 +240,6 @@ describe("WorkspaceAvatarSection identity editing", () => {
 
     const edit = screen.getByRole("button", { name: "Edit workspace name" });
     expect(edit).toHaveTextContent("Edit");
-    expect(edit.className).not.toMatch(/ui-icon-button/);
-    expect(edit.className).not.toMatch(/\bborder\b/);
 
     await user.click(edit);
     const nameInput = screen.getByRole("textbox", { name: "Workspace name" });

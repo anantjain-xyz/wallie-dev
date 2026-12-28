@@ -22,6 +22,7 @@ vi.mock("@/lib/repo-inference/server", async (importOriginal) => {
   };
 });
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { RepositoryProfileError } from "@/lib/repo-inference/server";
 
 import { POST } from "./route";
@@ -36,15 +37,7 @@ function routeContext(repositoryId = REPOSITORY_ID, workspaceId = WORKSPACE_ID) 
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 describe("repository inference route", () => {
@@ -71,24 +64,7 @@ describe("repository inference route", () => {
   it("returns an inferred profile draft", async () => {
     grantAccess();
     const admin = {};
-    const profile = {
-      buildCommand: "pnpm build",
-      createdAt: null,
-      envKeySuggestions: ["DATABASE_URL"],
-      frameworkHints: ["next"],
-      githubRepositoryId: REPOSITORY_ID,
-      id: null,
-      inferenceConfidence: "high",
-      inferenceSources: [{ path: "package.json", reason: "Read for static inference" }],
-      installCommand: "pnpm install",
-      isPrimary: true,
-      languageHints: ["javascript"],
-      packageManager: "pnpm",
-      setupNotes: "",
-      testCommand: "pnpm test",
-      updatedAt: null,
-      workspaceId: WORKSPACE_ID,
-    };
+    const profile = { id: "profile-1" };
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.inferRepositoryProfileForRepository.mockResolvedValue(profile);
 
@@ -106,11 +82,14 @@ describe("repository inference route", () => {
     });
   });
 
-  it("returns 404 for missing repositories", async () => {
+  it.each([
+    ["missing", "Repository not found.", 404],
+    ["archived", "Archived repositories cannot be selected.", 400],
+  ] as const)("refuses %s repositories", async (_, message, status) => {
     grantAccess();
     mocked.createSupabaseAdminClient.mockReturnValue({});
     mocked.inferRepositoryProfileForRepository.mockRejectedValue(
-      new RepositoryProfileError("Repository not found.", 404),
+      new RepositoryProfileError(message, status),
     );
 
     const response = await POST(
@@ -118,25 +97,7 @@ describe("repository inference route", () => {
       routeContext(),
     );
 
-    expect(response.status).toBe(404);
-    await expect(response.json()).resolves.toEqual({ error: "Repository not found." });
-  });
-
-  it("rejects archived repositories", async () => {
-    grantAccess();
-    mocked.createSupabaseAdminClient.mockReturnValue({});
-    mocked.inferRepositoryProfileForRepository.mockRejectedValue(
-      new RepositoryProfileError("Archived repositories cannot be selected.", 400),
-    );
-
-    const response = await POST(
-      new Request("http://localhost", { method: "POST" }),
-      routeContext(),
-    );
-
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      error: "Archived repositories cannot be selected.",
-    });
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toEqual({ error: message });
   });
 });

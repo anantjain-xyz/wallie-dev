@@ -66,33 +66,27 @@ beforeEach(() => {
   mocked.resolveAuthenticatedSettingsPath.mockResolvedValue("/settings/integrations");
 });
 
-describe("GET /auth/callback/codex", () => {
-  it("returns pending device-flow status for JSON polling", async () => {
-    mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
-      error: null,
-      expiresAt: "2026-05-19T00:10:00.000Z",
-      flowId: "flow-1",
-      instructions: null,
-      status: "prompted",
-      userCode: "ABCD-EFGH",
-      verificationUri: "https://chatgpt.com/activate",
-    });
-
-    const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1", {
-        headers: { accept: "application/json" },
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      flowId: "flow-1",
-      status: "prompted",
-      userCode: "ABCD-EFGH",
-    });
-    expect(mocked.consumeAuthenticatedCodexDeviceAuthFlow).not.toHaveBeenCalled();
+function stubAuthenticatedFlow() {
+  mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
+    error: null,
+    expiresAt: "2026-05-19T00:10:00.000Z",
+    flowId: "flow-1",
+    instructions: null,
+    status: "authenticated",
+    userCode: "ABCD-EFGH",
+    verificationUri: "https://chatgpt.com/activate",
   });
+  mocked.consumeAuthenticatedCodexDeviceAuthFlow.mockResolvedValue({
+    authJson: '{"auth_mode":"chatgpt"}',
+    metadata: {
+      accountEmail: "person@example.com",
+      accountId: "acct-1",
+      lastRefresh: "2026-05-19T00:00:00.000Z",
+    },
+  });
+}
 
+describe("GET /auth/callback/codex", () => {
   it("polls device auth after checking workspace access, without loading a sandbox connection", async () => {
     mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
       error: null,
@@ -114,6 +108,11 @@ describe("GET /auth/callback/codex", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      flowId: "flow-1",
+      status: "prompted",
+      userCode: "ABCD-EFGH",
+    });
     expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
     // The flow records its own provider and revision; device-auth reattaches with those.
     expect(mocked.getCodexDeviceAuthFlowSnapshot).toHaveBeenCalledWith({
@@ -123,23 +122,7 @@ describe("GET /auth/callback/codex", () => {
   });
 
   it("persists authenticated ChatGPT auth JSON and does not return the secret", async () => {
-    mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
-      error: null,
-      expiresAt: "2026-05-19T00:10:00.000Z",
-      flowId: "flow-1",
-      instructions: null,
-      status: "authenticated",
-      userCode: "ABCD-EFGH",
-      verificationUri: "https://chatgpt.com/activate",
-    });
-    mocked.consumeAuthenticatedCodexDeviceAuthFlow.mockResolvedValue({
-      authJson: '{"auth_mode":"chatgpt"}',
-      metadata: {
-        accountEmail: "person@example.com",
-        accountId: "acct-1",
-        lastRefresh: "2026-05-19T00:00:00.000Z",
-      },
-    });
+    stubAuthenticatedFlow();
     const single = vi.fn().mockResolvedValue({
       data: {
         account_email: "person@example.com",
@@ -183,23 +166,7 @@ describe("GET /auth/callback/codex", () => {
   });
 
   it("keeps the completed auth flow when credential persistence fails", async () => {
-    mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
-      error: null,
-      expiresAt: "2026-05-19T00:10:00.000Z",
-      flowId: "flow-1",
-      instructions: null,
-      status: "authenticated",
-      userCode: "ABCD-EFGH",
-      verificationUri: "https://chatgpt.com/activate",
-    });
-    mocked.consumeAuthenticatedCodexDeviceAuthFlow.mockResolvedValue({
-      authJson: '{"auth_mode":"chatgpt"}',
-      metadata: {
-        accountEmail: "person@example.com",
-        accountId: "acct-1",
-        lastRefresh: "2026-05-19T00:00:00.000Z",
-      },
-    });
+    stubAuthenticatedFlow();
     const single = vi.fn().mockResolvedValue({
       data: null,
       error: new Error("permission denied"),
@@ -242,24 +209,6 @@ describe("DELETE /auth/callback/codex", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ canceled: true });
-    expect(mocked.cancelCodexDeviceAuthFlow).toHaveBeenCalledWith({
-      flowId: "flow-1",
-      userId: "user-123",
-    });
-  });
-
-  it("cancels device auth for a workspace without requiring a ready sandbox", async () => {
-    mocked.cancelCodexDeviceAuthFlow.mockResolvedValue(true);
-
-    const response = await DELETE(
-      new NextRequest(
-        "http://localhost/auth/callback/codex?flowId=flow-1&workspaceId=workspace-123",
-      ),
-    );
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ canceled: true });
-    expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
     expect(mocked.cancelCodexDeviceAuthFlow).toHaveBeenCalledWith({
       flowId: "flow-1",
       userId: "user-123",

@@ -2,13 +2,13 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  CODEX_CREDENTIAL_TYPES,
   codexCredential,
   findLaunch,
   stdout,
   transport,
 } from "@/lib/agent-runner/runner-launch.fixtures";
 import type { AgentEvent } from "@/lib/agent-runner/types";
+import { CODEX_CREDENTIAL_TYPES, type CodexCredentialType } from "@/lib/codex/contracts";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { SandboxExecOptions } from "@/lib/sandbox/types";
 
@@ -19,7 +19,7 @@ const SECRET = "CREATORS2PERSONAL3CREDENTIAL";
 /** The world of the current run, its sandbox and whether its creator may still lend a credential. */
 const current = vi.hoisted(() => ({
   authorized: true,
-  codexType: "platform_api_key" as (typeof CODEX_CREDENTIAL_TYPES)[number],
+  codexType: "platform_api_key" as CodexCredentialType,
   sandbox: undefined as unknown,
   scriptedAgent: false,
   world: undefined as unknown,
@@ -170,7 +170,7 @@ describe("a creator's credential", () => {
     ["cursor", "platform_api_key"],
     ["opencode", "platform_api_key"],
     ["pi", "platform_api_key"],
-  ] as Array<[string, (typeof CODEX_CREDENTIAL_TYPES)[number]]>)(
+  ] as Array<[string, CodexCredentialType]>)(
     "withdrawn at any step before its delivery never reaches the sandbox of a %s run (%s)",
     async (provider, codexType) => {
       current.codexType = codexType;

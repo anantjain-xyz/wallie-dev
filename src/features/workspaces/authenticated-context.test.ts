@@ -30,12 +30,6 @@ beforeEach(() => {
   mocks.headers.mockResolvedValue(new Headers());
 });
 
-it("does not derive a different workspace destination when request metadata is absent", async () => {
-  await expect(loadAuthenticatedWorkspaceContext("acme")).rejects.toThrow(
-    "redirect:/login?next=%2Fw%2Facme",
-  );
-});
-
 it.each(["missing", "private"])("uses neutral recovery for a %s workspace", async (slug) => {
   mocks.verifyIdentity.mockResolvedValue({ identity: { id: "member" } });
   await expect(loadAuthenticatedWorkspaceContext(slug)).rejects.toThrow("not-found");

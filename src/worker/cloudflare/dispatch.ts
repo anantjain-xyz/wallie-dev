@@ -28,6 +28,8 @@ export interface WorkflowBinding<Params> {
   }): Promise<unknown>;
   get(id: string): Promise<{ status(): Promise<{ status: string }> }>;
 }
+/** Saved as a run's error, so internal.terminal_run_failure must recognize it. */
+export const EXECUTION_INTERRUPTED = "Cloudflare execution interrupted or reached its deadline.";
 export type AttemptParams = { jobId: string; attemptCount: number; workflowId: string };
 export type AuthParams = { flowId: string; claimToken: string; workflowId: string };
 

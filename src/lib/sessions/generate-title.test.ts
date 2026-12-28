@@ -191,24 +191,13 @@ describe("generateSessionTitle", () => {
     });
   });
 
-  it("falls back for invalid JSON without logging the body", async () => {
-    fetchMock.mockResolvedValue(new Response("private provider body (not JSON)"));
-    await expect(generateSessionTitle(prompt)).resolves.toBeNull();
-    expect(console.info).toHaveBeenCalledExactlyOnceWith("[session-title]", {
-      outcome: "fallback",
-      durationMs: expect.any(Number),
-      failureCategory: "response",
-      responseReason: "json",
-    });
-  });
-
-  it.each([3_000, 4_999])("accepts a valid response after %d ms", async (delay) => {
+  it("accepts a response just before the deadline and clears its timeout", async () => {
     vi.useFakeTimers();
     fetchMock.mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve(Response.json(completion())), delay)),
+      () => new Promise((resolve) => setTimeout(() => resolve(Response.json(completion())), 4_999)),
     );
     const result = generateSessionTitle(prompt);
-    await vi.advanceTimersByTimeAsync(delay);
+    await vi.advanceTimersByTimeAsync(4_999);
     await expect(result).resolves.toBe(title);
     expect(vi.getTimerCount()).toBe(0);
   });

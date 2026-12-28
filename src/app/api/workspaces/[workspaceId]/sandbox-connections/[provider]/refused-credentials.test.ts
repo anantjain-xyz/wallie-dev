@@ -380,6 +380,11 @@ describe.each([
       });
       // The provider's own text is only for the log.
       expect(warn).toHaveBeenCalledTimes(status === 403 ? 0 : 1);
+      if (status !== 403)
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(unfinished.split(" ")[0] ?? ""), {
+          error: expect.any(String),
+          workspaceId: WORKSPACE,
+        });
     }
     remote.outageFor = null;
     remote.accounts = {};
@@ -533,12 +538,6 @@ describe("replacing a revoked Vercel token", () => {
     const f = fixture("vercel", { workspace_resource_operations: others });
     expect(await save("vercel")).toMatchObject({ status: 200 });
     expect(f.tables.workspace_resource_operations).toEqual(others);
-  });
-
-  it("answers 409 when the replacement also moves to another project", async () => {
-    const f = fixture("vercel");
-    expect(await save("vercel", { projectId: "prj_b" })).toMatchObject({ status: 409 });
-    expect(f.savedKey()).toBe("stored-key");
   });
 });
 

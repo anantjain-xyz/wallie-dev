@@ -86,9 +86,6 @@ for (const width of [1440, 1024, 768, 390]) {
     await expect(note).toBeHidden();
     const reclosed = await box(button);
 
-    console.log(
-      `${width}px button closed=${JSON.stringify(closed)} open=${JSON.stringify(opened)}`,
-    );
     // The button never changes row, side, or size.
     for (const next of [opened, reclosed]) {
       expect(Math.abs(next.x - closed.x)).toBeLessThanOrEqual(1);

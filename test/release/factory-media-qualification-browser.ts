@@ -440,7 +440,6 @@ export async function runAuthenticatedBrowserQualification(
       200,
       "Archive accepted synthetic session",
     );
-    await page.setViewportSize({ width: 1280, height: 950 });
     await page.goto(`${session}?${artifactQuery}`);
     await page
       .getByRole("button", { name: "Erase retained content", exact: true })

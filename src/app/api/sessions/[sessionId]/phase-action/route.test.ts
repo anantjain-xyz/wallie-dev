@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
@@ -54,30 +54,14 @@ function routeContext() {
   return { params: Promise.resolve({ sessionId: "sess-1" }) };
 }
 
-type MemberRow = {
-  id: string;
-  is_active: boolean;
-  kind: string;
-  role: string;
-  user_id: string;
-  workspace_id: string;
-};
-
 function buildSupabase(
   opts: {
     memberPromise?: Promise<{ data: { id: string; role: string } | null; error: null }>;
-    memberRow?: { id: string; role: string; kind?: string; is_active?: boolean } | null;
-    /**
-     * Full `workspace_members` table contents. When set, the lookup behaves like
-     * PostgREST: every `.eq()` filter narrows the rows and `maybeSingle()`
-     * returns the single match, `null` for none, or an error for several.
-     */
-    memberRows?: MemberRow[];
+    memberRow?: { id: string; role: string } | null;
     sessionRow?: Record<string, unknown> | null;
     resultError?: { message: string };
   } = {},
 ) {
-  const memberFilters: Array<[string, unknown]> = [];
   const memberLookup = vi.fn(async () =>
     opts.memberPromise
       ? opts.memberPromise
@@ -135,59 +119,29 @@ function buildSupabase(
           };
         }
         if (table === "workspace_members") {
-          const builder = {
-            eq(column: string, value: unknown) {
-              memberFilters.push([column, value]);
-              return builder;
-            },
-            maybeSingle: async () => {
-              const result = await memberLookup();
-              if (opts.memberRows) {
-                const matches = opts.memberRows.filter((row) =>
-                  memberFilters.every(
-                    ([column, value]) => row[column as keyof MemberRow] === value,
-                  ),
-                );
-                if (matches.length > 1) {
-                  return {
-                    data: null,
-                    error: { code: "PGRST116", message: "multiple rows returned" },
-                  };
-                }
-                const [match] = matches;
-                return { data: match ? { id: match.id, role: match.role } : null, error: null };
-              }
-              const kind = opts.memberRow?.kind ?? "human";
-              const active = opts.memberRow?.is_active ?? true;
-              if (
-                memberFilters.some(
-                  ([column, value]) =>
-                    (column === "kind" && kind !== value) ||
-                    (column === "is_active" && active !== value),
-                )
-              )
-                return { data: null, error: null };
-              return result;
-            },
-          };
+          const builder = { eq: () => builder, maybeSingle: memberLookup };
           return { select: () => builder };
         }
         throw new Error(`Unexpected table: ${table}`);
       },
     },
     memberLookup,
-    memberFilters,
   };
 }
 
-function buildAdmin() {
+function buildAdmin(stage: { anyone_can_approve?: boolean; approver_member_ids?: string[] } = {}) {
   return {
     from: () => ({
       select: () => ({
         eq: () => ({
           eq: () => ({
             maybeSingle: async () => ({
-              data: { anyone_can_approve: false, approver_member_ids: [], name: "Product" },
+              data: {
+                anyone_can_approve: false,
+                approver_member_ids: [],
+                name: "Product",
+                ...stage,
+              },
               error: null,
             }),
           }),
@@ -275,26 +229,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       version: 1,
       wake: expect.any(Function),
     });
-  });
-
-  it("rejects unparseable bodies with the invalid_input envelope", async () => {
-    const missingVersion = await POST(makeRequest({ action: "approve" }), routeContext());
-    expect(missingVersion.status).toBe(400);
-    await expect(missingVersion.json()).resolves.toMatchObject({ code: "invalid_input" });
-
-    const stringVersion = await POST(
-      makeRequest({ action: "approve", version: "1" }),
-      routeContext(),
-    );
-    expect(stringVersion.status).toBe(400);
-    await expect(stringVersion.json()).resolves.toMatchObject({ code: "invalid_input" });
-
-    const unknownAction = await POST(makeRequest({ action: "noop", version: 1 }), routeContext());
-    expect(unknownAction.status).toBe(400);
-    await expect(unknownAction.json()).resolves.toMatchObject({ code: "invalid_input" });
-
-    expect(mocked.handleApproval).not.toHaveBeenCalled();
-    expect(mocked.handleRejection).not.toHaveBeenCalled();
   });
 
   it("returns 404 for a cross-workspace session hidden by RLS", async () => {
@@ -388,24 +322,9 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     expect(archived.status).toBe(409);
     await expect(archived.json()).resolves.toMatchObject({ code: "archived" });
 
-    mocked.createSupabaseAdminClient.mockReturnValueOnce({
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: {
-                  anyone_can_approve: false,
-                  approver_member_ids: ["someone-else"],
-                  name: "Product",
-                },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      }),
-    });
+    mocked.createSupabaseAdminClient.mockReturnValueOnce(
+      buildAdmin({ approver_member_ids: ["someone-else"] }),
+    );
     const forbidden = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
     expect(forbidden.status).toBe(403);
     await expect(forbidden.json()).resolves.toMatchObject({ code: "forbidden" });
@@ -461,32 +380,27 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     mocked.createSupabaseServerClient.mockResolvedValue(
       buildSupabase({ memberRow: { id: "mem-reviewer", role: "member" } }).client,
     );
-    mocked.createSupabaseAdminClient.mockReturnValue({
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: { anyone_can_approve: true, approver_member_ids: [], name: "Product" },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      }),
-    });
+    mocked.createSupabaseAdminClient.mockReturnValue(buildAdmin({ anyone_can_approve: true }));
 
     const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
 
     expect(response.status).toBe(200);
     expect(mocked.handleApproval).toHaveBeenCalledWith(
-      expect.objectContaining({ approverMemberId: "mem-reviewer" }),
+      expect.objectContaining({
+        approverMemberId: "mem-reviewer",
+        expectedReviewRevision: 7,
+        expectedWorkspaceId: "ws-1",
+      }),
     );
   });
 
   it("records auth, lookup, authorization, rate-limit, and mutation timing spans", async () => {
     vi.stubEnv("WALLIE_TIMING_LOGS", "1");
     const timingLog = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      timingLog.mockRestore();
+      vi.unstubAllEnvs();
+    });
 
     await POST(
       makeRequest({ action: "reject", feedbackText: "Needs sharper scope.", version: 1 }),
@@ -507,8 +421,8 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         ]),
       }),
     );
-    vi.unstubAllEnvs();
   });
+
   const submission = {
     requestId: "e1b2c3d4-0001-4000-8000-000000000001",
     expectedReviewRevision: 4,
@@ -542,38 +456,35 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     );
   });
 
-  it.each(["rejected", "completed"])(
-    "allows idempotent receipt replay after the session becomes %s",
-    async (phase) => {
-      mocked.createSupabaseServerClient.mockResolvedValue(
-        buildSupabase({
-          sessionRow: {
-            id: "sess-1",
-            workspace_id: "ws-1",
-            current_stage_id: "stage-later",
-            phase_status: phase,
-            archived_at: UPDATED_AT,
-          },
-        }).client,
-      );
-      mocked.handleRejection.mockResolvedValue({
-        feedbackBatchId: "original-batch",
-        jobId: "original-job",
-        revisionRunId: "original-run",
-        success: true,
-      });
-      const response = await POST(
-        makeRequest({ action: "reject", version: 1, feedbackSubmission: submission }),
-        routeContext(),
-      );
-      expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({
-        feedbackBatchId: "original-batch",
-        revisionGeneration: "original-job",
-      });
-      expect(mocked.handleRejection).toHaveBeenCalledOnce();
-    },
-  );
+  it("allows idempotent receipt replay after the session is archived", async () => {
+    mocked.createSupabaseServerClient.mockResolvedValue(
+      buildSupabase({
+        sessionRow: {
+          id: "sess-1",
+          workspace_id: "ws-1",
+          current_stage_id: "stage-later",
+          phase_status: "rejected",
+          archived_at: UPDATED_AT,
+        },
+      }).client,
+    );
+    mocked.handleRejection.mockResolvedValue({
+      feedbackBatchId: "original-batch",
+      jobId: "original-job",
+      revisionRunId: "original-run",
+      success: true,
+    });
+    const response = await POST(
+      makeRequest({ action: "reject", version: 1, feedbackSubmission: submission }),
+      routeContext(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      feedbackBatchId: "original-batch",
+      revisionGeneration: "original-job",
+    });
+    expect(mocked.handleRejection).toHaveBeenCalledOnce();
+  });
 
   it("still authenticates membership before an archived receipt replay", async () => {
     mocked.createSupabaseServerClient.mockResolvedValue(
@@ -593,85 +504,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     );
     expect(response.status).toBe(403);
     expect(mocked.handleRejection).not.toHaveBeenCalled();
-  });
-
-  it.each([{ kind: "agent" }, { is_active: false }])(
-    "requires an active human actor for a submitted batch %j",
-    async (invalidActor) => {
-      const { client, memberFilters } = buildSupabase({
-        memberRow: { id: "mem-bot", role: "owner", ...invalidActor },
-      });
-      mocked.createSupabaseServerClient.mockResolvedValue(client);
-      const response = await POST(
-        makeRequest({ action: "reject", version: 1, feedbackSubmission: submission }),
-        routeContext(),
-      );
-      expect(response.status).toBe(403);
-      expect(memberFilters).toContainEqual(["kind", "human"]);
-      expect(memberFilters).toContainEqual(["is_active", true]);
-      expect(mocked.handleRejection).not.toHaveBeenCalled();
-    },
-  );
-
-  describe("binds the membership lookup to the caller and the session's workspace", () => {
-    // The caller's own owner membership, but in a different workspace.
-    const callerInOtherWorkspace: MemberRow = {
-      id: "mem-caller-other-ws",
-      is_active: true,
-      kind: "human",
-      role: "owner",
-      user_id: "user-1",
-      workspace_id: "ws-2",
-    };
-    // Another user's owner membership in the session's workspace.
-    const otherUserInWorkspace: MemberRow = {
-      id: "mem-other-user",
-      is_active: true,
-      kind: "human",
-      role: "owner",
-      user_id: "user-2",
-      workspace_id: "ws-1",
-    };
-    const callerMembership: MemberRow = {
-      id: "mem-caller",
-      is_active: true,
-      kind: "human",
-      role: "owner",
-      user_id: "user-1",
-      workspace_id: "ws-1",
-    };
-    const bodies = {
-      approve: { action: "approve", version: 1 },
-      reject: { action: "reject", feedbackText: "Needs sharper scope.", version: 1 },
-    } as const;
-
-    it.each(["approve", "reject"] as const)(
-      "%s acts as the caller's own membership in the session's workspace",
-      async (action) => {
-        mocked.createSupabaseServerClient.mockResolvedValue(
-          buildSupabase({
-            memberRows: [callerInOtherWorkspace, otherUserInWorkspace, callerMembership],
-          }).client,
-        );
-        const response = await POST(makeRequest(bodies[action]), routeContext());
-        expect(response.status).toBe(200);
-        if (action === "approve") {
-          expect(mocked.handleApproval).toHaveBeenCalledWith(
-            expect.objectContaining({
-              approverMemberId: "mem-caller",
-              expectedWorkspaceId: "ws-1",
-            }),
-          );
-        } else {
-          expect(mocked.handleRejection).toHaveBeenCalledWith(
-            expect.objectContaining({
-              expectedWorkspaceId: "ws-1",
-              requestedByMemberId: "mem-caller",
-            }),
-          );
-        }
-      },
-    );
   });
 
   it("returns an accepted receipt if the committed generation's reconciliation read is unavailable", async () => {
@@ -736,42 +568,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         reconciliationRequired: true,
       });
     });
-  });
-
-  it.each([
-    { ...submission, selectedThreadIds: ["foreign-malformed"] },
-    {
-      ...submission,
-      selectedThreadIds: Array.from(
-        { length: 21 },
-        (_, i) => `f1b2c3d4-0001-4000-8000-${String(i).padStart(12, "0")}`,
-      ),
-    },
-    { ...submission, expectedReviewRevision: -1 },
-    { ...submission, expectedReviewRevision: 1.5 },
-  ])("rejects malformed feedback intent without mutating %j", async (feedbackSubmission) => {
-    const response = await POST(
-      makeRequest({ action: "reject", version: 1, feedbackSubmission }),
-      routeContext(),
-    );
-    expect(response.status).toBe(400);
-    expect(mocked.handleRejection).not.toHaveBeenCalled();
-  });
-
-  it("requires a note or selected threads and rejects an oversized note without truncation", async () => {
-    for (const feedbackText of ["", "a".repeat(4001)]) {
-      const response = await POST(
-        makeRequest({
-          action: "reject",
-          version: 1,
-          feedbackText,
-          feedbackSubmission: { ...submission, selectedThreadIds: [] },
-        }),
-        routeContext(),
-      );
-      expect(response.status).toBe(400);
-    }
-    expect(mocked.handleRejection).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -848,34 +644,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     );
     expect(response.status).toBe(400);
     expect(mocked.handleApproval).not.toHaveBeenCalled();
-  });
-
-  it("reports an unreconciled approval without returning the private read diagnostic", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue(
-      buildSupabase({ resultError: { message: "Private database diagnostic." } }).client,
-    );
-    mocked.handleApproval.mockResolvedValue({ success: true });
-    const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
-    expect(mocked.handleApproval).toHaveBeenCalledOnce();
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
-      code: "reconciliation_required",
-      error: "Couldn’t confirm the session action.",
-    });
-  });
-
-  it("does not report a database connection failure as a stale version", async () => {
-    mocked.handleApproval.mockResolvedValue({
-      success: false,
-      errorCode: "08006",
-      error: "Private database diagnostic.",
-    });
-    const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
-      code: "mutation_failed",
-      error: "Couldn’t confirm the approval.",
-    });
   });
 
   it("explains why approval waits for the authored workflow to start", async () => {

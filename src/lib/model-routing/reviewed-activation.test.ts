@@ -87,7 +87,6 @@ describe("routing override options", () => {
           modelKey: "anthropic/claude-opus-4-1",
           harness: "claude-code",
           workerRuntime: "node",
-          // Additive: the definition revision tells apart two targets on one model.
           definitionRevisionId: configuration.definitionRevisionId,
         },
       ],
