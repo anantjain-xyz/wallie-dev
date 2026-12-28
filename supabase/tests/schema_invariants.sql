@@ -161,6 +161,7 @@ select set_eq(
   ('public.get_run_context_inputs(uuid,uuid,integer)'),
   ('public.get_run_execution_profile(uuid,uuid,integer)'),
   ('public.get_run_mcp_manifest(uuid,uuid,integer)'),
+  ('public.get_run_routed_configuration(uuid,uuid,integer)'),
   ('public.get_run_routing_decision(uuid,uuid,integer)'),
   ('public.get_run_skill_revisions(uuid,uuid,integer)'),
   ('public.get_session_detail_page(text,integer)'),

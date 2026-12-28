@@ -6,6 +6,7 @@ import { Status } from "@/components/ui/status";
 import type { RunInspectorRoutingDecision } from "@/features/wallie/run-inspector-data";
 import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
 import { RUN_PROVIDER_LABELS } from "@/features/wallie/runs-list-state";
+import type { ModelRoutingConfiguration } from "@/lib/model-routing/contracts";
 import { routingDecisionReasonLabels } from "@/lib/model-routing/decision-contracts";
 import {
   routingEvidenceCost,
@@ -22,6 +23,29 @@ const selectedSourceLabels = {
   rule_fallback: "Rule fallback",
   unmatched_fallback: "Unmatched-task fallback",
 };
+
+function ConfigurationDetails({
+  configuration,
+  names,
+}: {
+  configuration: ModelRoutingConfiguration;
+  names?: RunInspectorNames;
+}) {
+  return (
+    <MetadataList>
+      <MetadataItem label="Model" value={configuration.modelKey} />
+      <MetadataItem label="Harness" value={RUN_PROVIDER_LABELS[configuration.harness]} />
+      <MetadataItem
+        label="Worker runtime"
+        value={configuration.workerRuntime === "node" ? "Node.js" : "Workerd"}
+      />
+      <MetadataItem
+        label="Implementation agent"
+        value={names?.agents[configuration.agentId] ?? "Recorded agent unavailable"}
+      />
+    </MetadataList>
+  );
+}
 
 export function RunRoutingDecisionInspection({
   canOpenPolicy,
@@ -46,7 +70,9 @@ export function RunRoutingDecisionInspection({
     stage,
   } = result.receipt;
   const selected = decision.disposition === "selected";
-  const shadow = decision.mode === "shadow";
+  const baseline = override ? undefined : result.canaryBaselineConfiguration;
+  // An override and a canary's baseline group keep a shadow decision too, but their runs were routed.
+  const shadow = decision.mode === "shadow" && !override && !baseline;
   // Per-stage routing keeps an escalated stage's decision unapplied: the stage ran unrouted.
   const unrouted = stage !== undefined && shadow && !selected;
   const evidence = canManageFactory ? benchmarkEvidence : null;
@@ -73,6 +99,8 @@ export function RunRoutingDecisionInspection({
           <Status label="Shadow only — not applied" value="not_started" />
         ) : override ? (
           <Status label="Override recorded" value="healthy" />
+        ) : baseline ? (
+          <Status label="Canary baseline" value="healthy" />
         ) : selected ? (
           <Status label={selectedSourceLabels[decision.source]} value="healthy" />
         ) : (
@@ -97,10 +125,18 @@ export function RunRoutingDecisionInspection({
                 label="Result"
                 value="This stage ran unrouted, on its own stage runtime or the definition agent."
               />
+            ) : baseline ? (
+              <MetadataItem
+                label="Result"
+                value="This run used the routing that was active before the canary."
+              />
             ) : shadow && !selected ? (
               <MetadataItem label="Shadow result" value="Would escalate" />
             ) : null}
-            {shadow && selected ? (
+            {baseline && !selected ? (
+              <MetadataItem label="New policy result" value="Would escalate" />
+            ) : null}
+            {(shadow || baseline) && selected ? (
               <MetadataItem label="Suggested route" value={selectedSourceLabels[decision.source]} />
             ) : null}
             <MetadataItem label="Task class" value={taskClassName ?? "Unmatched"} />
@@ -129,32 +165,24 @@ export function RunRoutingDecisionInspection({
             />
           </MetadataList>
         </div>
+        {baseline ? (
+          <div className="space-y-3 p-4 sm:p-5">
+            <h3 className="type-label">Configuration used</h3>
+            <ConfigurationDetails configuration={baseline} names={names} />
+          </div>
+        ) : null}
         {selected ? (
           <div className="space-y-3 p-4 sm:p-5">
             <h3 className="type-label">
-              {shadow
-                ? "Would select"
-                : override
-                  ? "Policy recommendation"
-                  : "Qualified configuration"}
+              {baseline
+                ? "New policy would select"
+                : shadow
+                  ? "Would select"
+                  : override
+                    ? "Policy recommendation"
+                    : "Qualified configuration"}
             </h3>
-            <MetadataList>
-              <MetadataItem label="Model" value={decision.configuration.modelKey} />
-              <MetadataItem
-                label="Harness"
-                value={RUN_PROVIDER_LABELS[decision.configuration.harness]}
-              />
-              <MetadataItem
-                label="Worker runtime"
-                value={decision.configuration.workerRuntime === "node" ? "Node.js" : "Workerd"}
-              />
-              <MetadataItem
-                label="Implementation agent"
-                value={
-                  names?.agents[decision.configuration.agentId] ?? "Recorded agent unavailable"
-                }
-              />
-            </MetadataList>
+            <ConfigurationDetails configuration={decision.configuration} names={names} />
           </div>
         ) : null}
         {override ? (

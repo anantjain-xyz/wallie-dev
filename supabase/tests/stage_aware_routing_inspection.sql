@@ -874,6 +874,45 @@ select is(public.get_run_routing_decision(pg_temp.rid(10), pg_temp.run('stage', 
   'a stage decision stays hidden from a reader without session access');
 set local request.jwt.claim.sub = '59100000-0000-4000-8000-000000000001';
 
+-- What the run was routed to --------------------------------------------------------------------
+--
+-- A shadow decision alone does not say whether routing was applied: a canary
+-- baseline keeps one while it runs the earlier routing.
+create function pg_temp.routed_configuration(p_label text, p_attempt integer) returns jsonb language sql stable as $$
+  select public.get_run_routed_configuration(pg_temp.rid(10), pg_temp.run(p_label, p_attempt), p_attempt)
+$$;
+create temp table expected_routed(label text, attempt integer, mode text, configuration jsonb, description text);
+insert into expected_routed values
+  ('routed-baseline', 11, 'shadow', pg_temp.execution('gpt-5.5-base', 'base-key')->'configuration',
+    'a canary baseline session was routed to the earlier configuration'),
+  ('stage2', 11, 'shadow', pg_temp.execution('gpt-5.5-base', 'base-key')->'configuration',
+    'a canary baseline stage was routed to the earlier configuration'),
+  ('routed-plain', 12, 'active', pg_temp.execution('gpt-5.5-routed', 'routed-key')->'configuration',
+    'an applied decision was routed to its own configuration'),
+  ('stage', 11, 'active', pg_temp.execution('gpt-5.5-override', 'override-key')->'configuration',
+    'an overridden stage was routed to the override'),
+  ('stage', 13, 'active', pg_temp.execution('gpt-5.5-build', 'build-key')->'configuration',
+    'a stage was routed by its own decision, not by the session''s current stage'),
+  ('stage-outside', 11, 'shadow', null, 'a shadow decision without a baseline execution was not routed'),
+  ('stage', 14, null, null, 'a stage without a decision was not routed'),
+  ('plain', 11, null, null, 'a session without routing was not routed');
+select is(pg_temp.inspect(label, attempt)#>>'{decision,mode}', mode, format('%s attempt %s has the expected mode', label, attempt))
+from expected_routed order by label, attempt;
+select is(pg_temp.routed_configuration(label, attempt), configuration, description)
+from expected_routed order by label, attempt;
+select is(pg_temp.routed_configuration(label, attempt),
+  internal.effective_factory_routing_execution(pg_temp.rid(10), pg_temp.factory(), pg_temp.sid(label), run.stage_id)->'configuration',
+  format('%s attempt %s reports what the worker is given', label, attempt))
+from expected_routed join public.agent_runs run on run.id = pg_temp.run(label, attempt) order by label, attempt;
+select is(public.get_run_routed_configuration(pg_temp.rid(10), pg_temp.run('stage2', 11), 12), null::jsonb,
+  'another attempt number returns nothing');
+select is(public.get_run_routed_configuration(gen_random_uuid(), pg_temp.run('stage2', 11), 11), null::jsonb,
+  'another workspace returns nothing');
+set local request.jwt.claim.sub = '59100000-0000-4000-8000-000000000002';
+select is(pg_temp.routed_configuration('stage2', 11), null::jsonb,
+  'the routed configuration stays hidden from a reader without session access');
+set local request.jwt.claim.sub = '59100000-0000-4000-8000-000000000001';
+
 -- Canary report ---------------------------------------------------------------------------------
 
 select is(pg_temp.report_body(pg_temp.report((select at from fixture_boundary))),

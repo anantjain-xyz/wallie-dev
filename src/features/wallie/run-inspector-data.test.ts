@@ -85,6 +85,7 @@ function fixture({
   mcp = null,
   executionProfile = null,
   routingDecision = null,
+  routedConfiguration = null,
   failure,
 }: {
   checkpoint?: boolean;
@@ -94,6 +95,7 @@ function fixture({
   mcp?: unknown;
   executionProfile?: unknown;
   routingDecision?: unknown;
+  routedConfiguration?: unknown;
   failure?: string;
 } = {}) {
   const requests: URL[] = [];
@@ -101,6 +103,7 @@ function fixture({
   const mcpRequests: unknown[] = [];
   const profileRequests: unknown[] = [];
   const routingRequests: unknown[] = [];
+  const routedRequests: unknown[] = [];
   const supabase = supabaseAnswering((url, init) => {
     requests.push(url);
     const table = url.pathname.split("/").at(-1);
@@ -126,6 +129,12 @@ function fixture({
         ? Response.json({ message: "private database error" }, { status: 403 })
         : Response.json(routingDecision);
     }
+    if (table === "get_run_routed_configuration") {
+      routedRequests.push(JSON.parse(String(init?.body)));
+      return table === failure
+        ? Response.json({ message: "private database error" }, { status: 403 })
+        : Response.json(routedConfiguration);
+    }
     const data =
       table === "factory_run_credential_receipts"
         ? credential
@@ -148,6 +157,7 @@ function fixture({
     mcpRequests,
     profileRequests,
     routingRequests,
+    routedRequests,
     input: { supabase, workspaceId, workspaceSlug: "wallie", run },
   };
 }
@@ -185,6 +195,76 @@ it("loads the original routing receipt for this workspace, run, and attempt", as
   expect(routingRequests).toEqual([
     { target_workspace_id: workspaceId, target_run_id: run.id, target_attempt_count: 4 },
   ]);
+});
+
+const routedConfiguration = {
+  modelKey: "openai/gpt-4.1",
+  harness: "codex",
+  workerRuntime: "node",
+  agentId: artifactId,
+  definitionRevisionId: workspaceId,
+  qualificationId: run.sessionId,
+  experimentId: skillRevision.revisionId,
+};
+
+it("adds the configuration a canary baseline attempt ran on to its shadow decision", async () => {
+  const { input, routedRequests } = fixture({
+    routingDecision: historicalRoutingReceipt,
+    routedConfiguration,
+  });
+  await expect(loadRunInspectorRoutingDecision(input)).resolves.toEqual({
+    kind: "recorded",
+    receipt: historicalRoutingReceipt,
+    canaryBaselineConfiguration: routedConfiguration,
+  });
+  expect(routedRequests).toEqual([
+    { target_workspace_id: workspaceId, target_run_id: run.id, target_attempt_count: 4 },
+  ]);
+});
+
+it("does not call a shadow decision unapplied when the routed configuration cannot be read", async () => {
+  for (const unreadable of [
+    { failure: "get_run_routed_configuration" },
+    { routedConfiguration: { ...routedConfiguration, privateInput: "secret" } },
+  ]) {
+    const { input } = fixture({ routingDecision: historicalRoutingReceipt, ...unreadable });
+    await expect(loadRunInspectorRoutingDecision(input)).resolves.toEqual({ kind: "unavailable" });
+  }
+});
+
+it("reads the routed configuration only when the receipt leaves it open", async () => {
+  const active = {
+    ...historicalRoutingReceipt,
+    decision: {
+      ...historicalRoutingReceipt.decision,
+      mode: "active",
+      disposition: "selected",
+      source: "primary",
+      reason: "qualified",
+      initialReason: null,
+      configuration: routedConfiguration,
+      benchmarkCandidateKey: "b".repeat(64),
+    },
+  };
+  const overridden = {
+    ...historicalRoutingReceipt,
+    override: {
+      actorMemberId: run.sessionId,
+      reason: "Use the approved backup.",
+      target: "primary",
+      configuration: routedConfiguration,
+      benchmarkCandidateKey: "b".repeat(64),
+      createdAt: "2026-11-14T20:00:00+00:00",
+    },
+  };
+  for (const routingDecision of [active, overridden]) {
+    const { input, routedRequests } = fixture({ routingDecision, routedConfiguration });
+    await expect(loadRunInspectorRoutingDecision(input)).resolves.toEqual({
+      kind: "recorded",
+      receipt: routingDecision,
+    });
+    expect(routedRequests).toHaveLength(0);
+  }
 });
 
 it("keeps the stage of a stage-scoped routing receipt and rejects a malformed stage", async () => {
@@ -432,10 +512,12 @@ describe("run inspector composition", () => {
   function prepare(
     role: "member" | "owner" | "admin" = "member",
     factoryStatus: "active" | "archived" = "active",
+    routed: unknown = null,
   ) {
     const { input, requests, routingRequests } = fixture({
       revisions: [skillRevision],
       routingDecision: historicalRoutingReceipt,
+      routedConfiguration: routed,
     });
     mocks.context.mockResolvedValue({
       currentMember: { id: run.sessionId, kind: "human", is_active: true, role },
@@ -511,6 +593,13 @@ describe("run inspector composition", () => {
       { target_workspace_id: workspaceId, target_run_id: run.id, target_attempt_count: 4 },
     ]);
     expect(mocks.catalog).toHaveBeenCalledTimes(2);
+  });
+
+  it("looks up the name of the agent a canary baseline attempt ran", async () => {
+    const { requests } = prepare("member", "active", routedConfiguration);
+    await loadRunInspectorData("wallie", run.id);
+    const agents = requests.find(({ pathname }) => pathname.endsWith("/factory_agents"));
+    expect(agents?.searchParams.get("id")).toBe(`in.(${routedConfiguration.agentId})`);
   });
 
   it("rejects an invalid run id before data reads", async () => {
