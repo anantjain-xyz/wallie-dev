@@ -2718,7 +2718,7 @@ A secret is `absent`, `unbound` or `bound`. A value change increments `material_
 
 ### MCP server and skill revisions
 
-**State lives in** `public.factory_mcp_server_revisions.revoked_at`, `public.factory_skill_revisions.revoked_at`. Revisions append with an expected-revision CAS under the factory lock. Each moves `live` → `revoked`, idempotently and finally.
+**State lives in** `public.factory_mcp_server_revisions.revoked_at`, `public.factory_skill_revisions.revoked_at`. Revisions append with an expected-revision CAS under the factory lock. `internal.provision_factory_builtin_skills` takes the same lock and appends only to a built-in skill whose newest revision is still Wallie's. Each moves `live` → `revoked`, idempotently and finally.
 
 ### Tables and symbols without a state machine
 

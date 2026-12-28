@@ -29,6 +29,7 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
           return Response.json([
             {
               id: exact ? id(3) : id(4),
+              skill_id: id(7),
               revision_number: exact ? 1 : 3,
               revoked_at: exact ? "2026-11-25" : null,
               factory_skills: { name: "Search" },
@@ -65,7 +66,7 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
     }),
   );
   expect(skills.groups.skills?.options).toMatchObject([
-    { id: id(4), label: "Search · Revision 3", unavailable: false },
+    { id: id(4), skillId: id(7), version: 3, label: "Search · Revision 3", unavailable: false },
   ]);
   const pins = namedReferencesResponseSchema.parse(
     await loadNamedFactoryReferences(client, workspace, factory, {
@@ -74,7 +75,7 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
     }),
   );
   expect(pins.groups.skills?.options).toMatchObject([
-    { id: id(3), label: "Search · Revision 1", unavailable: true },
+    { id: id(3), skillId: id(7), version: 1, label: "Search · Revision 1", unavailable: true },
   ]);
   expect(pins.groups.scorers?.options).toMatchObject([
     { id: id(5), label: "Verification · Revision 1" },

@@ -13,14 +13,17 @@ import {
 
 const migrations = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
 
+const provisionDefinition =
+  /create (?:or replace )?function internal\.provision_factory_builtin_skills\([^)]*\)[\s\S]*?\bas (\$\w*\$)([\s\S]*?)\1;/gi;
+const migrationSources = readdirSync(migrations)
+  .filter((file) => file.endsWith(".sql"))
+  .sort()
+  .map((file) => readFileSync(join(migrations, file), "utf8"));
+
 /** The rows of internal.provision_factory_builtin_skills in every migration that defines it, oldest first. */
 function provisionedSkills() {
-  const definition =
-    /create (?:or replace )?function internal\.provision_factory_builtin_skills\([^)]*\)[\s\S]*?\bas (\$\w*\$)([\s\S]*?)\1;/gi;
-  return readdirSync(migrations)
-    .filter((file) => file.endsWith(".sql"))
-    .sort()
-    .flatMap((file) => [...readFileSync(join(migrations, file), "utf8").matchAll(definition)])
+  return migrationSources
+    .flatMap((source) => [...source.matchAll(provisionDefinition)])
     .map(([, , body]) =>
       [...body!.matchAll(/\('([^']+)', '([^']+)', \$skill\$([\s\S]*?)\$skill\$\)/g)].map(
         ([, slug, sourceRef, content]) => ({ slug, sourceRef, content }),
@@ -56,6 +59,17 @@ describe("skills the database gives a new factory", () => {
         })),
       );
     }
+  });
+});
+
+describe("skills the database gives an existing factory", () => {
+  it("are refreshed by the migration that last changed their text", () => {
+    const latest = migrationSources.findLast((source) => source.search(provisionDefinition) >= 0);
+    // A generated baseline has no factories to refresh.
+    if (latest === migrationSources[0]) return;
+    expect(latest?.replace(provisionDefinition, "")).toMatch(
+      /select internal\.provision_factory_builtin_skills\(workspace_id, id\)\s+from public\.factories\b/,
+    );
   });
 });
 

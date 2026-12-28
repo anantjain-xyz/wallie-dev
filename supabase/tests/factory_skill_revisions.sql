@@ -43,6 +43,59 @@ select is_empty(
 select is((select count(*) from public.factory_skill_revisions
   where factory_id = '55300000-2000-4000-8000-000000000001' and source_kind = 'wallie_builtin'), 4::bigint,
   'a non-default factory is provisioned with the same four built-ins');
+-- A factory from an earlier version of the built-ins. Without triggers it starts
+-- with no skills; it gets the current pull text under an older version, and old
+-- workpad, commit and screenshot texts. A manager then edits the workpad.
+set local session_replication_role = replica;
+insert into public.factories(id, workspace_id, name, slug, is_default) values
+  ('55300000-2000-4000-8000-000000000003', '55300000-1000-4000-8000-000000000001', 'Older factory', 'older', false);
+set local session_replication_role = origin;
+with old_skills as (
+  insert into public.factory_skills(workspace_id, factory_id, name, slug)
+  select '55300000-1000-4000-8000-000000000001', '55300000-2000-4000-8000-000000000003', initcap(slug), slug
+  from unnest(array['workpad', 'pull', 'commit', 'screenshot']) slug
+  returning id, slug
+), old_text as (
+  select old_skills.*, case when slug = 'pull' then (
+    select revision.content_md from public.factory_skill_revisions revision
+    join public.factory_skills skill on skill.id = revision.skill_id
+    where skill.slug = 'pull' and skill.factory_id = '55300000-2000-4000-8000-000000000001'
+  ) else 'Old ' || slug || ' text.' end as content_md
+  from old_skills
+)
+insert into public.factory_skill_revisions(
+  workspace_id, factory_id, skill_id, revision_number, content_md, content_sha256, source_kind, source_ref)
+select '55300000-1000-4000-8000-000000000001', '55300000-2000-4000-8000-000000000003', id, 1, content_md,
+  encode(sha256(convert_to(content_md, 'UTF8')), 'hex'), 'wallie_builtin',
+  'wallie-onboarding/v7/.agents/skills/' || slug || '/SKILL.md'
+from old_text;
+select public.save_factory_skill_revision(
+  '55300000-1000-4000-8000-000000000001', '55300000-2000-4000-8000-000000000003',
+  '55300000-0000-4000-8000-000000000001', id, 1, 'Our own workpad rules.')
+from public.factory_skills where factory_id = '55300000-2000-4000-8000-000000000003' and slug = 'workpad';
+
+create function pg_temp.older_factory_skills() returns table(revision text) language sql as $$
+  select concat_ws(' ', skill.slug, revision.revision_number, revision.source_kind, case
+      when revision.content_md = current_text.content_md then 'current text' else revision.content_md end)
+  from public.factory_skills skill
+  join public.factory_skill_revisions revision on revision.skill_id = skill.id
+  join (select slug, content_md from public.factory_skills
+    join public.factory_skill_revisions on factory_skill_revisions.skill_id = factory_skills.id
+    where factory_skills.factory_id = '55300000-2000-4000-8000-000000000001') current_text using (slug)
+  where skill.factory_id = '55300000-2000-4000-8000-000000000003';
+$$;
+-- The second call finds nothing left to add.
+select internal.provision_factory_builtin_skills('55300000-1000-4000-8000-000000000001', '55300000-2000-4000-8000-000000000003')
+from generate_series(1, 2);
+select set_eq('select revision from pg_temp.older_factory_skills()', $sql$values
+    ('workpad 1 wallie_builtin Old workpad text.'), ('workpad 2 manual Our own workpad rules.'),
+    ('pull 1 wallie_builtin current text'),
+    ('commit 1 wallie_builtin Old commit text.'), ('commit 2 wallie_builtin current text'),
+    ('screenshot 1 wallie_builtin Old screenshot text.'), ('screenshot 2 wallie_builtin current text')$sql$,
+  'an existing factory gets each corrected built-in once, as the next revision, and keeps a skill it edited');
+select is((select count(*) from public.factory_skill_revisions
+  where factory_id = '55300000-2000-4000-8000-000000000003' and revoked_at is null), 7::bigint,
+  'an old revision that a definition may select stays available');
 select ok(not has_table_privilege('authenticated', 'public.factory_skills', 'INSERT')
   and not has_table_privilege('service_role', 'public.factory_skill_revisions', 'UPDATE'),
   'registry writes require scoped mutation RPCs');

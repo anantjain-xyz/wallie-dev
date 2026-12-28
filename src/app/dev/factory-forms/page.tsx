@@ -7,6 +7,8 @@ import { TaskCurationEditor } from "@/features/factory-benchmarks/task-curation-
 import { ApproveGrant } from "@/features/factory-governance/governance-actions";
 import { FactoryLinearStageRouting } from "@/features/settings/factory-linear-stage-routing";
 
+import { SkillSelectionFixture } from "./skill-selection-fixture";
+
 const id = (suffix: number) => `60900000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
 const factoryId = id(1);
 const workspaceId = id(2);
@@ -22,7 +24,8 @@ export default function FactoryFormsFixturePage() {
         <header className="grid gap-1">
           <h1 className="type-page-title">Factory form fixtures</h1>
           <p className="text-sm text-muted">
-            Linear stage routing, execution grant approval, a new agent and a benchmark task.
+            Linear stage routing, execution grant approval, a definition&apos;s skills, a new agent
+            and a benchmark task.
           </p>
         </header>
         <section className="ui-sheet min-w-0 p-5" data-fixture="stage-routing">
@@ -55,6 +58,9 @@ export default function FactoryFormsFixturePage() {
             selectedPrincipal={id(5)}
             tools={[]}
           />
+        </section>
+        <section className="ui-sheet min-w-0 p-5" data-fixture="skill-selection">
+          <SkillSelectionFixture />
         </section>
         <section className="min-w-0" data-fixture="new-agent">
           <AgentPromptForm {...scope} form={{ kind: "create" }} />

@@ -194,13 +194,17 @@ export async function loadNamedFactoryReferences(
         const data = await read(() => {
           const query = client
             .from("factory_skill_revisions")
-            .select("id, revision_number, revoked_at, created_at, factory_skills!inner(name)")
+            .select(
+              "id, skill_id, revision_number, revoked_at, created_at, factory_skills!inner(name)",
+            )
             .match(scope);
           return picking ? query.is("revoked_at", null) : query;
         });
         return finish(
-          data.map(({ id, revision_number, revoked_at, factory_skills }) => ({
+          data.map(({ id, skill_id, revision_number, revoked_at, factory_skills }) => ({
             id,
+            skillId: skill_id,
+            version: revision_number,
             label: `${factory_skills.name} · Revision ${revision_number}`,
             unavailable: Boolean(revoked_at),
           })),

@@ -62,6 +62,17 @@ same factory. The compiled serial definition binds those revisions to its
 implementation agent. Draft validation, publication, and new session admission
 require each revision to remain available and unrevoked.
 
+Wallie's built-in skills are a factory's own rows, written by
+`internal.provision_factory_builtin_skills()` when the factory is created. A
+migration that changes their text calls it for every factory: it appends the
+new text as the next revision of a built-in skill whose newest revision is still
+Wallie's. A skill whose newest revision is manual or from a repository was edited
+and is left alone. The old revision stays available, so definitions and pinned
+sessions keep it. To move a definition forward, a manager selects **Use
+revision N** next to the skill in the definition editor, then tests and publishes
+the draft. The editor offers this for any selected skill with a newer available
+revision.
+
 Execution loads the pinned revisions and verifies their SHA-256 digests before
 adding their literal text to the attempt prompt. Wallie onboarding skills and
 manager-authored instructions use the trusted prompt boundary. Repository
