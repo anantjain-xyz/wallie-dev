@@ -31,7 +31,6 @@ import {
 } from "./analytics-ui";
 
 type Basis = "delivery" | "operating";
-type CostMeasure = CostSummary["costs"]["delivery"];
 
 const basisText = {
   delivery: {
