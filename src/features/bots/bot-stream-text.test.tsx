@@ -58,6 +58,11 @@ describe("botStreamInline", () => {
     expect(botStreamInline("**a *b***")).toEqual([
       { kind: "strong", children: [{ kind: "text", text: "a " }, em("b")] },
     ]);
+    // With nothing open inside, the third marker starts the next span.
+    expect(botStreamInline("**bold***italic*")).toEqual([
+      { kind: "strong", children: [{ kind: "text", text: "bold" }] },
+      em("italic"),
+    ]);
   });
 
   it("keeps a marker with no closing partner as written, mid-sentence", () => {

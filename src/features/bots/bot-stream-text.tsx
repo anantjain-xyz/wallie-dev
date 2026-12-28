@@ -204,13 +204,23 @@ function findCloser(source: string, from: number, marker: string) {
       continue;
     }
     if (marker === "_" && /[\p{L}\p{N}]/u.test(source[index + 1] ?? "")) continue;
-    // Of three or more, the last two close `**`; the ones before them end a span inside it.
-    if (marker.length === 2 && index > from) {
-      while (source[index + 2] === marker[0]) index++;
-    }
-    return index;
+    // Of three, the first ends a span still open inside `**`, and the last two close it.
+    return source[index + 2] === marker[0] && leavesOpen(source.slice(from, index), marker)
+      ? index + 1
+      : index;
   }
   return -1;
+}
+
+/** Whether text inside `**` still has a single marker waiting for its partner. */
+function leavesOpen(inner: string, marker: string) {
+  if (marker.length !== 2) return false;
+  const single = marker[0]!;
+  return botStreamInline(inner).some(
+    (node) =>
+      node.kind === "text" &&
+      [...node.text].some((char, at) => char === single && /\S/u.test(node.text[at + 1] ?? "")),
+  );
 }
 
 function renderInline(nodes: readonly BotStreamInline[], keyPrefix: string): ReactNode[] {

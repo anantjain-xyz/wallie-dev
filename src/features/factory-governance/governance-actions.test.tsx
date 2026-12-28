@@ -524,6 +524,10 @@ it("keeps a known failed retry direct and hides retries if the backing authority
   await userEvent.click(screen.getByRole("button", { name: /View deliveries/ }));
   await userEvent.click(await screen.findByRole("button", { name: /Retry delivery/ }));
   await screen.findByText("Delivery queued.");
+  // The confirmation outlasts the reload that follows it.
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(await screen.findByRole("button", { name: "Refresh deliveries" })).toBeEnabled();
+  expect(screen.getByText("Delivery queued.")).toBeVisible();
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   rerender(
     <OverlayProvider>

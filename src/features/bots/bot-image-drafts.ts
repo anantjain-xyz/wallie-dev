@@ -97,7 +97,8 @@ async function readError(response: Response) {
     code?: unknown;
     error?: unknown;
   } | null;
-  // The route refused the file itself, so another try would fail too.
+  // The route refused the bot or the file itself, so another try would fail too.
+  if (body?.code === "archived" && typeof body.error === "string") return body.error;
   return body?.code === "invalid_image" && typeof body.error === "string"
     ? `${body.error} Remove it to send.`
     : RETRY_OR_REMOVE;
