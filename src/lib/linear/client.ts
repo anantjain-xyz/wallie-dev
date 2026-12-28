@@ -14,7 +14,11 @@ export function linearRetryAfterSeconds(response: Response) {
 
 export type LinearIssue = {
   description: string;
+  /** Stays the same when the issue moves to another team, which changes its key. */
+  id: string;
   identifier: string;
+  /** The keys that the issue had before. */
+  previousIdentifiers: string[];
   title: string;
   url: string;
 };
@@ -23,7 +27,9 @@ type LinearIssueResponse = {
   data?: {
     issue?: {
       description: string | null;
+      id: string;
       identifier: string;
+      previousIdentifiers: string[];
       title: string;
       url: string;
     } | null;
@@ -34,7 +40,9 @@ type LinearIssueResponse = {
 const issueQuery = /* GraphQL */ `
   query Issue($id: String!) {
     issue(id: $id) {
+      id
       identifier
+      previousIdentifiers
       title
       description
       url
@@ -90,7 +98,9 @@ export async function fetchLinearIssue(
 
   return {
     description: issue.description ?? "",
+    id: issue.id,
     identifier: issue.identifier,
+    previousIdentifiers: issue.previousIdentifiers,
     title: issue.title,
     url: issue.url,
   };

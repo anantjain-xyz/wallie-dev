@@ -148,6 +148,7 @@ const creationCodes = [
   "factory_pipeline_unavailable",
   "factory_profile_unavailable",
   "factory_repository_unavailable",
+  "linear_issue_already_linked",
   "sandbox_capability_check_stale",
   "sandbox_connection_invalid",
   "sandbox_connection_missing",
