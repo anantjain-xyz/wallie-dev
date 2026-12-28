@@ -100,7 +100,8 @@ test("review and activity work while the SDK loads, then authenticated recovery 
     await expectArtifact(page);
     await expect.poll(fixture.sdk.requested).toBe(true);
     await expect.poll(() => approvalRequested).toBe(true);
-    await expect(page.getByRole("button", { name: "Approve Plan", exact: true })).toBeDisabled();
+    // The page arrives with a review summary, so its recheck does not hold up a decision.
+    await expect(page.getByRole("button", { name: "Approve Plan", exact: true })).toBeEnabled();
     const approval = page.waitForResponse((response) =>
       /\/api\/sessions\/[^/]+\/approval-review$/.test(new URL(response.url()).pathname),
     );
@@ -127,7 +128,8 @@ test("review and activity work while the SDK loads, then authenticated recovery 
     expect((await review).ok()).toBe(true);
     const dialog = page.getByRole("dialog", { name: "Request changes", exact: true });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
 
     const snapshot = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/rest/v1/rpc/get_session_detail_page"),
