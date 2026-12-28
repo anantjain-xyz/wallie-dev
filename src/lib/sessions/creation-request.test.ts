@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { routingOverrideSchema } from "@/lib/model-routing/operation-contracts";
+
 import { fingerprintSessionCreation } from "./creation-request";
 
 const input = { promptMd: "Build a search box.", workspaceId: "workspace-1" };
@@ -48,7 +50,10 @@ describe("session creation fingerprint", () => {
     expect(
       fingerprintSessionCreation({
         ...confirmed,
-        routingOverride: { ...routingOverride, reason: `   ${routingOverride.reason} ` },
+        routingOverride: routingOverrideSchema.parse({
+          ...routingOverride,
+          reason: `   ${routingOverride.reason} `,
+        }),
       }),
     ).toBe(fingerprint);
     expect(
