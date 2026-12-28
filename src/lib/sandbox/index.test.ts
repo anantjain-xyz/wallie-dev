@@ -345,6 +345,7 @@ describe("provider credential refusals", () => {
 
   it.each([
     ["e2b", failure("Unauthorized", { name: "AuthenticationError" }), true],
+    ["e2b", failure("403: Forbidden", { name: "SandboxError" }), true],
     ["e2b", failure("503: unavailable", { name: "SandboxError" }), false],
     ["daytona", failure("Invalid credentials", { statusCode: 401 }), true],
     ["daytona", failure("Forbidden", { statusCode: 403 }), true],

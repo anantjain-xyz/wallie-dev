@@ -194,10 +194,7 @@ export async function validateE2BConnection(connection: E2BConnection) {
     return {
       error: error instanceof Error ? error.message : String(error),
       ok: false as const,
-      // The SDK reports a 403 (a blocked team) only as the start of the message.
-      rejected:
-        e2bSandboxDriver.isCredentialRefusal(error) ||
-        (error instanceof Error && error.message.startsWith("403: ")),
+      rejected: e2bSandboxDriver.isCredentialRefusal(error),
     };
   }
 }
@@ -352,8 +349,11 @@ async function attachE2BDetachedSandbox(
 }
 
 export const e2bSandboxDriver: SandboxProviderDriver<E2BConnection> = {
-  // The SDK reports a 401 only through this error's name.
-  isCredentialRefusal: (error) => error instanceof Error && error.name === "AuthenticationError",
+  // The SDK reports a 401 only through this error's name, and a 403 (a blocked
+  // team) only as the start of the message.
+  isCredentialRefusal: (error) =>
+    error instanceof Error &&
+    (error.name === "AuthenticationError" || error.message.startsWith("403: ")),
   create: createE2BSessionSandbox,
   createUtility: async (input, connection) => {
     const sandbox = await createE2BSandbox(connection, {
