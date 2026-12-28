@@ -273,7 +273,7 @@ How to read this: [README](README.md).
 - Root cause: missing-layout-spacing
 - Test: `src/features/settings/maintenance-panel.removed-code.invariants.test.tsx`, “maintenance feedback > stands at least 8px clear of everything above and below it, for every way a maintenance run can end and at every width”
   - With the bug back: `Counterexample: [() => new Response("not json"),320]`
-- Note: The Advanced island was deleted; MaintenanceIsland in setup-usage-islands.tsx and the banner inside maintenance-panel.tsx succeed it. The gap is computed from the compiled stylesheet, since jsdom has no layout.
+- Note: The Advanced island was deleted; MaintenancePanel in maintenance-panel.tsx, loaded by settings-islands-lazy.tsx, and the banner inside it succeed it. The gap is computed from the compiled stylesheet, since jsdom has no layout.
 
 ### 7cb0a2bb-1: Main fails its format check
 

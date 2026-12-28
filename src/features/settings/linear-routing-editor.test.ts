@@ -28,6 +28,10 @@ describe("Linear status mappings editor", () => {
     );
 
     expect(html).toContain("Status mappings");
+    expect(html).toContain("Start current stage");
+    expect(html).toContain("Restart at the factory&#x27;s rework stage");
+    expect(html).toContain("Factory landing stage, or pause for manual merge");
+    expect(html).toContain("Factory landing stage, or archive session");
     expect(html).toContain("Save status mappings");
     expect(html).not.toContain('role="combobox"');
   });

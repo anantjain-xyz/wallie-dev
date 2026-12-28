@@ -235,6 +235,7 @@ describe("thread summary contracts", () => {
     expect(botThreadSummaryProblem("Tabbed\tline")).toBeNull();
     expect(botThreadSummaryProblem("é".repeat(2_000))).toBeNull();
     expect(botThreadSummaryProblem("é".repeat(2_001))).toBe("too_long");
+    expect(botThreadSummaryProblem("Zero\u200bwidth")).toBe("invisible_characters");
   });
 
   it("reads at most a bounded slice of older conversation per summary call", () => {
