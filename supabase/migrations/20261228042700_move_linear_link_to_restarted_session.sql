@@ -213,26 +213,31 @@ begin
         p_agent_model_name, p_run_type);
     end if;
 
-    -- Done and Canceled also end the sessions that a restart replaced on this issue.
+    -- When Done or Canceled ends this session, it also ends the sessions that restarts
+    -- replaced on the way to it. Done that starts landing ends none of them. Follow only
+    -- the restarts connected to this session: others can mention an issue they never held.
     -- Each keeps its own baseline and span, so a status ends it at most once.
-    if p_retain_terminal_span and applied.outcome <> 'stale' then
+    if applied.outcome in ('completed', 'archived') then
       for earlier in
-        select session.id from public.sessions session
+        with recursive related(session_id) as (
+          select linked_session_id
+          union
+          select case when restart.session_id = related.session_id then restart.source_session_id else restart.session_id end
+          from related join public.session_restart_lineages restart
+            on related.session_id in (restart.session_id, restart.source_session_id)
+          where (restart.workspace_id, restart.linear_issue_context_id) =
+            (p_workspace_id, p_observation->>'linkedIssueId')
+        )
+        select session.id from related join public.sessions session on session.id = related.session_id
         left join internal.session_linear_transition_receipts receipt on receipt.session_id = session.id
         where session.workspace_id = p_workspace_id and session.id <> linked_session_id
           and session.linear_issue_id is null and session.archived_at is null
-          and session.id in (
-            select unnest(array[restart.session_id, restart.source_session_id])
-            from public.session_restart_lineages restart
-            where (restart.workspace_id, restart.linear_issue_context_id) =
-              (p_workspace_id, p_observation->>'linkedIssueId')
-          )
           and observed_started_at > coalesce(receipt.baseline_at, session.created_at)
           and receipt.source_span_id is distinct from observed_span_id
         order by session.id
       loop
         select * into strict retired from public.archive_session_job_attempts(earlier.id, p_workspace_id,
-          'Linear issue moved to "' || p_status_name || '".');
+          'Linear issue moved to "' || p_status_name || '".', applied.outcome = 'completed');
         applied.job_ids := applied.job_ids || retired.job_ids;
         applied.run_ids := applied.run_ids || retired.run_ids;
         insert into internal.session_linear_transition_receipts as receipt (session_id, baseline_at, source_span_id,

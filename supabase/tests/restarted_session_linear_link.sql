@@ -102,6 +102,27 @@ update taken set fresh_id = pg_temp.restart(context_id, 'ENG-6');
 select is(pg_temp.holder('ENG-6'), other_id, 'a restart does not take the issue from an unrelated session') from taken;
 select is((select linear_issue_context_id from public.session_restart_lineages where session_id = fresh_id), 'ENG-6',
   'and keeps the issue as context') from taken;
+-- An unrelated session holds ENG-6, so its status is not about the restarts.
+select pg_temp.observe('ENG-6', 1, 'Canceled');
+select ok(other.archived_at is not null and fresh.archived_at is null and pg_temp.live_jobs(fresh_id) is not null,
+  'the status of the unrelated session does not end the restarts')
+from taken join public.sessions other on other.id = other_id join public.sessions fresh on fresh.id = fresh_id;
+
+-- Done while the replaced session still runs.
+create temp table replaced as select pg_temp.new_session('Source', issue => 'ENG-9') as source_id, null::uuid as fresh_id;
+update replaced set fresh_id = pg_temp.restart(source_id, 'ENG-9');
+savepoint before_done;
+select is((select outcome from pg_temp.observe('ENG-9', 1, 'Done')), 'completed', 'Done completes the restarted session');
+select is((select array_agg(phase_status::text) from replaced join public.sessions on id in (source_id, fresh_id) where archived_at is not null),
+  array['approved', 'approved'], 'and completes the running session it replaced');
+rollback to savepoint before_done;
+-- With a landing stage, Done starts landing and ends nothing yet.
+update public.factory_linear_stage_routing set land_stage_slug = 'stage-1' where workspace_id = pg_temp.fx(2);
+select is((select outcome from pg_temp.observe('ENG-9', 1, 'Done')), 'routed', 'Done moves the restarted session to landing');
+select is((select count(*) from replaced join public.sessions on id in (source_id, fresh_id) where archived_at is null),
+  2::bigint, 'and leaves the replaced session alone while the restarted one lands');
+update public.factory_linear_stage_routing set land_stage_slug = null where workspace_id = pg_temp.fx(2);
+
 -- Another issue.
 create temp table moved as select pg_temp.new_session('Source', issue => 'ENG-7') as source_id, null::uuid as fresh_id;
 update moved set fresh_id = pg_temp.restart(source_id, 'ENG-8');

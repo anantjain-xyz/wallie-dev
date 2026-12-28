@@ -549,9 +549,13 @@ stable stage IDs once the factory has a published definition.
   issue of its source moves the link to the new session, from the source or from
   another session restarted on that issue, in the creation transaction. The
   earlier sessions keep the issue URL and their work. Todo, In Progress, Rework
-  and landing statuses no longer reach them; Done and Canceled archive them once
-  together with the new session, without changing an `approved` phase. If an
-  unrelated session holds the issue, it keeps it and the restart has no link.
+  and landing statuses no longer reach them. When Done or Canceled ends the new
+  session, it ends them too, once and in the same way: Done completes them. Done
+  that starts landing ends none of them. If an unrelated session holds the issue,
+  it keeps it, the restart has no link, and the issue's status reaches neither
+  the restart nor the sessions it replaced. If someone archives the new session
+  by hand, the issue stays with it, so an earlier session that still runs must be
+  archived by hand too.
 - A restart is a deliberate start on an issue that may already be Done or
   Canceled. That status is only observed until the session is approved; a later
   move acts as usual.
