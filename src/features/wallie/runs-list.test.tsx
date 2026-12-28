@@ -1116,7 +1116,7 @@ describe("Runs in flight", () => {
       sessionTitle: "Unread definition",
       recovery: {
         ...staleRecovery,
-        activity: { ...staleRecovery.activity, state: "unavailable", thresholdMs: null },
+        activity: { ...staleRecovery.activity, state: "unknown", thresholdMs: null },
       },
     });
     render(
