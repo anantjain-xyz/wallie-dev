@@ -545,6 +545,21 @@ stable stage IDs once the factory has a published definition.
   stage intent is consumed without undoing explicit session creation. Canceled and manual Done are enforced even
   on the first poll; a verified Done can complete a concurrently archived session
   while preserving its archive timestamp. Routing never unarchives a session.
+- One session per workspace holds a Linear issue. A restart that cites the
+  issue of its source moves the link to the new session, from the source or from
+  another session restarted on that issue, in the creation transaction. The
+  earlier sessions keep the issue URL and their work. Todo, In Progress, Rework
+  and landing statuses no longer reach them. When Done or Canceled ends the new
+  session, it ends them too, once and in the same way: Done completes them. Done
+  that starts landing the new session archives them, because no later status can
+  reach them. If an unrelated session holds the issue,
+  it keeps it, the restart has no link, and the issue's status reaches neither
+  the restart nor the sessions it replaced. If someone archives the new session
+  by hand, the issue stays with it, so an earlier session that still runs must be
+  archived by hand too.
+- A restart is a deliberate start on an issue that may already be Done or
+  Canceled. That status is only observed until the session is approved; a later
+  move acts as usual.
 
 Proof: `supabase test db --local` includes sequential receipt and overlapping
 transition tests; `pnpm test src/worker/reconciler.test.ts

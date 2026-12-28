@@ -302,9 +302,9 @@ select is(r.model_name,'gpt-5','the restarted first run uses the new definition 
 from restarted fresh join public.agent_runs r on r.id=fresh.run_id;
 select is(lineage.source_session_id,old.session_id,'the new session preserves the explicit source session ID')
 from restarted fresh join public.session_restart_lineages lineage using (session_id) cross join dispatch_target old;
-select ok(new_owner.linear_issue_id is null and old_owner.linear_issue_id='MANIFEST-544'
+select ok(new_owner.linear_issue_id='MANIFEST-544' and old_owner.linear_issue_id is null
   and new_owner.linear_issue_url=old_owner.linear_issue_url,
-  'same-issue restart preserves context while Linear routing remains on the source session')
+  'same-issue restart moves Linear routing to the new session, and both keep the issue URL')
 from restarted fresh cross join dispatch_target old join public.sessions old_owner on old_owner.id=old.session_id
 join public.sessions new_owner on new_owner.id=fresh.session_id;
 select is((select count(*) from public.session_job_git_inputs i join restarted fresh using (job_id)),0::bigint,
@@ -323,9 +323,9 @@ select throws_ok($$update public.session_restart_lineages set source_session_id=
 create temp table restarted_again as select fresh.* from restarted prior cross join lateral
   pg_temp.restart_manifest_session(prior.session_id,'54400000-0000-4000-8000-000000000004',repeat('d',64),
     'https://linear.app/test/issue/MANIFEST-544/updated-title') fresh;
-select ok(s.linear_issue_id is null and s.linear_issue_url='https://linear.app/test/issue/MANIFEST-544/updated-title'
+select ok(s.linear_issue_id='MANIFEST-544' and s.linear_issue_url='https://linear.app/test/issue/MANIFEST-544/updated-title'
   and lineage.linear_issue_context_id='MANIFEST-544' and lineage.source_session_id=prior.session_id,
-  'repeated restarts keep the issue as context even when its canonical URL changes')
+  'repeated restarts take the issue over even when its canonical URL changes')
 from restarted_again newest join public.sessions s on s.id=newest.session_id
 join public.session_restart_lineages lineage on lineage.session_id=s.id cross join restarted prior;
 delete from public.sessions where id=(select session_id from dispatch_target);
