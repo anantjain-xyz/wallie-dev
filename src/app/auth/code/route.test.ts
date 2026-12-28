@@ -104,6 +104,15 @@ describe("POST /auth/code", () => {
     expect(response.headers.get("location")).toBe("http://localhost:3000/invite/raw-token");
   });
 
+  it("redirects with an error when the body is not a form", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost:3000/auth/code", { body: "{}", method: "POST" }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toContain("error=email_code_failed");
+  });
+
   it("accepts pasted codes with spaces", async () => {
     mocked.verifyOtp.mockResolvedValue({ error: null });
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
