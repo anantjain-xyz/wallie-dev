@@ -3,10 +3,8 @@
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,13 +26,16 @@ import {
 } from "@/components/ui/page-sections";
 import { OnThisPage, PinnedBar, type OnThisPageItem } from "@/components/ui/page-sections-client";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
-import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   isFactoryWriteRejection,
   type EditorDiagnostic,
 } from "@/features/factory-definition/editor-requests";
+import {
+  isSamePageLink,
+  usePageLeaveGuard,
+} from "@/features/factories/use-factory-page-leave-guard";
 import type {
   WorkflowAuthoringCommand,
   WorkflowAuthoringSnapshot,
@@ -289,13 +290,6 @@ type DraftConfirmation =
   | { kind: "reload" }
   | { kind: "restore"; source: RecoverySource }
   | { kind: "leave"; proceed: () => void };
-type BrowserNavigation = EventTarget & {
-  traverseTo: (key: string) => { finished: Promise<unknown> };
-};
-type TraversalEvent = Event & {
-  navigationType: string;
-  destination: { key: string; url: string; sameDocument: boolean };
-};
 const catalogLabels = {
   prompts: "prompt revisions",
   approvers: "approvers",
@@ -356,8 +350,6 @@ export function WorkflowEditor({
   recoveryOwner: string;
   choices: WorkflowEditorCatalog;
 }) {
-  const router = useRouter();
-  const { startNavigation } = useOptionalRouteProgress();
   const historical = initial.selectedDraftId !== null;
   const [graph, setGraph] = useState<WorkflowGraphDraft>(
     () => initial.selectedDraftGraph ?? initial.graph ?? startingGraph(initial, initialChoices),
@@ -485,90 +477,14 @@ export function WorkflowEditor({
     ownsWorkingRecovery.current = !!recoveryPayload;
   }, [earlierRecoveryKey, recoveryKey, recoveryPayload]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warnOnUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = true;
-    };
-    const guardLink = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      )
-        return;
-      const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
-      if (
-        !anchor ||
-        (anchor.target && anchor.target.toLowerCase() !== "_self") ||
-        anchor.hasAttribute("download")
-      )
-        return;
-      const destination = new URL(anchor.href, window.location.href);
-      if (
-        destination.origin !== window.location.origin ||
-        destination.protocol !== window.location.protocol ||
-        destination.pathname.startsWith("//") ||
-        (destination.pathname === window.location.pathname &&
-          destination.search === window.location.search)
-      )
-        return;
-      event.preventDefault();
-      const href = destination.pathname + destination.search + destination.hash;
-      confirmationOrigin.current = anchor;
-      setConfirmation({
-        kind: "leave",
-        proceed: () => {
-          startNavigation(href);
-          router.push(href);
-        },
-      });
-    };
-    const navigation = (window as Window & { navigation?: BrowserNavigation }).navigation;
-    let permittedKey: string | null = null;
-    const guardHistory = (event: Event) => {
-      const { navigationType, destination } = event as TraversalEvent;
-      if (navigationType !== "traverse" || !destination?.sameDocument || !event.cancelable) return;
-      const target = new URL(destination.url);
-      if (target.pathname === window.location.pathname && target.search === window.location.search)
-        return;
-      if (permittedKey === destination.key) {
-        permittedKey = null;
-        return;
-      }
-      event.preventDefault();
-      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      confirmationOrigin.current = focused;
-      setConfirmation({
-        kind: "leave",
-        proceed: () => {
-          if (!navigation) return;
-          permittedKey = destination.key;
-          void navigation.traverseTo(destination.key).finished.catch(() => {
-            permittedKey = null;
-          });
-        },
-      });
-    };
-    window.addEventListener("beforeunload", warnOnUnload);
-    document.addEventListener("click", guardLink, true);
-    navigation?.addEventListener("navigate", guardHistory);
-    const unregisterGuard = registerWorkspaceNavigationGuard((navigate, trigger) => {
-      confirmationOrigin.current = trigger;
-      setConfirmation({ kind: "leave", proceed: navigate });
-    });
-    return () => {
-      unregisterGuard();
-      window.removeEventListener("beforeunload", warnOnUnload);
-      document.removeEventListener("click", guardLink, true);
-      navigation?.removeEventListener("navigate", guardHistory);
-    };
-  }, [dirty, router, startNavigation]);
+  const historyNotice = usePageLeaveGuard(dirty, {
+    confirmLeave: (proceed, trigger) =>
+      requestConfirmation(
+        { kind: "leave", proceed },
+        trigger ?? (document.activeElement as HTMLElement | null),
+      ),
+    keepsEdits: isSamePageLink,
+  });
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -799,7 +715,7 @@ export function WorkflowEditor({
     }
   }
 
-  function requestConfirmation(next: DraftConfirmation, origin: HTMLElement) {
+  function requestConfirmation(next: DraftConfirmation, origin: HTMLElement | null) {
     confirmationOrigin.current = origin;
     setConfirmation(next);
   }
@@ -1097,10 +1013,15 @@ export function WorkflowEditor({
     </p>
   ) : null;
   const barMessages =
-    historyNote || saveHelp || notice || recoveryBanners.length ? (
+    historyNote || saveHelp || historyNotice || notice || recoveryBanners.length ? (
       <div className="max-h-56 min-w-0 space-y-3 overflow-y-auto">
         {historyNote}
         {saveHelp}
+        {historyNotice ? (
+          <p className="type-secondary text-muted" role="status">
+            {historyNotice}
+          </p>
+        ) : null}
         {notice ? (
           <div
             id="workflow-diagnostics"
