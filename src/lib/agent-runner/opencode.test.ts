@@ -285,9 +285,7 @@ describe("OpenCodeRunner", () => {
     });
     expect(events).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "OpenCode session ended unsuccessfully",
+        type: "usage",
         usage: {
           inputTokens: 7,
           outputTokens: 4,
@@ -628,8 +626,7 @@ describe("OpenCodeRunner", () => {
       const events = await collectOpenCodeRecords(records, exitCode);
       expect(events[0]).toEqual({ type: "progress", text: "Delivered; blocker remains" });
       expect(events[1]).toMatchObject({
-        type: "completion",
-        taskComplete: false,
+        type: "usage",
         usage: { inputTokens: 3, outputTokens: 2 },
       });
       expect(events[1]).not.toHaveProperty("finalOutput");
@@ -891,9 +888,7 @@ describe("OpenCodeRunner", () => {
 
     expect(events.slice(-2)).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "OpenCode session ended unsuccessfully",
+        type: "usage",
         usage: { inputTokens: 100, outputTokens: 12, provenance: "measured" },
       },
       {
@@ -1023,9 +1018,7 @@ describe("OpenCodeRunner", () => {
 
     expect(events).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "OpenCode session ended unsuccessfully",
+        type: "usage",
         usage: {
           inputTokens: 10,
           outputTokens: 4,

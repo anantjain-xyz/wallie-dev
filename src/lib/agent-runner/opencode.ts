@@ -503,16 +503,9 @@ export class OpenCodeRunner implements AgentRunner {
             hasCompleteCost ? costUsd : undefined,
           )
         : undefined;
-    const failedCompletion = finalUsage
-      ? ({
-          type: "completion",
-          taskComplete: false,
-          summary: "OpenCode session ended unsuccessfully",
-          usage: finalUsage,
-        } satisfies AgentEvent)
-      : undefined;
+    const failedUsage: AgentEvent | undefined = finalUsage && { type: "usage", usage: finalUsage };
     if (code !== 0) {
-      if (failedCompletion) yield failedCompletion;
+      if (failedUsage) yield failedUsage;
       yield* deferredErrors;
       const redactedStderr = redactRunSensitiveText(safety.redact(stderrBuf).trim());
       yield {
@@ -527,7 +520,7 @@ export class OpenCodeRunner implements AgentRunner {
     }
 
     if (hadError) {
-      if (failedCompletion) yield failedCompletion;
+      if (failedUsage) yield failedUsage;
       yield* deferredErrors;
       return;
     }
@@ -536,7 +529,7 @@ export class OpenCodeRunner implements AgentRunner {
       try {
         yield await mcp.verifyReady();
       } catch (error) {
-        if (failedCompletion) yield failedCompletion;
+        if (failedUsage) yield failedUsage;
         throw error;
       }
     }
@@ -550,7 +543,7 @@ export class OpenCodeRunner implements AgentRunner {
         : undefined;
     const finalOutput = finalParts ? [...finalParts.values()].join("\n") : undefined;
     if (!finalOutput?.trim() && rejectedPermissionTool) {
-      if (failedCompletion) yield failedCompletion;
+      if (failedUsage) yield failedUsage;
       yield {
         type: "error",
         message: redactSecrets(

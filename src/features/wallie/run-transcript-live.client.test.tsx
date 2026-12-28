@@ -257,6 +257,49 @@ describe("exact run transcript", () => {
     expect(mocks.recovery.register).not.toHaveBeenCalled();
   });
 
+  it("shows one ending for a stored failed run whose usage was recorded as an incomplete completion", () => {
+    const row = { createdAt: "2026-11-14T00:00:00.000Z", truncated: false };
+    mount(
+      page([], {
+        runStatus: "error",
+        entries: [
+          {
+            ...row,
+            id: "event:1",
+            sequence: 1,
+            causationSequence: null,
+            kind: "terminal",
+            payload: {
+              status: "incomplete",
+              summary: "Claude Code reported usage before a nonzero exit",
+            },
+          },
+          {
+            ...row,
+            id: "event:2",
+            sequence: 2,
+            causationSequence: 1,
+            kind: "usage",
+            payload: { inputTokens: 12, outputTokens: 8, provenance: "measured" },
+          },
+          {
+            ...row,
+            id: "event:3",
+            sequence: 3,
+            causationSequence: null,
+            kind: "terminal",
+            payload: { status: "failed", message: "claude CLI exited with code 1" },
+          },
+        ],
+      }),
+    );
+    const labels = within(screen.getByRole("list", { name: "Run activity" }))
+      .getAllByRole("listitem")
+      .map((line) => line.querySelector("span")?.textContent);
+    expect(labels).toEqual(["Progress", "Usage", "Run stopped"]);
+    expect(screen.getByText("Claude Code reported usage before a nonzero exit")).toBeTruthy();
+  });
+
   it("replaces activity after the bound attempt changes", async () => {
     vi.stubGlobal(
       "fetch",
