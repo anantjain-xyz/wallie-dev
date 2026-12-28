@@ -69,13 +69,9 @@ create function pg_temp.expire(turn uuid) returns void language sql as $$
   update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second' where id = $1
 $$;
 create function pg_temp.recover() returns integer language plpgsql as $$
-declare recovered integer;
 begin
   perform pg_temp.as_service();
-  set local role service_role;
-  recovered := public.recover_expired_bot_turns(100);
-  reset role;
-  return recovered;
+  return internal.recover_expired_bot_turns(100);
 end;
 $$;
 create function pg_temp.status(turn uuid) returns text language sql stable as $$

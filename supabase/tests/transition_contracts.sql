@@ -12,10 +12,8 @@ set local request.jwt.claim.role = 'service_role';
 
 -- 1. Catalog contract ------------------------------------------------------
 select ok(not has_function_privilege('authenticated', 'internal.lifecycle_transition_allowed(text,text,text)', 'EXECUTE')
-    and not has_function_privilege('anon', 'internal.lifecycle_transition_allowed(text,text,text)', 'EXECUTE')
-    and not has_function_privilege('authenticated', 'internal.session_repair_budget_state(uuid)', 'EXECUTE')
-    and has_function_privilege('service_role', 'internal.session_repair_budget_state(uuid)', 'EXECUTE'),
-  'the contract helpers are private to the service role');
+    and not has_function_privilege('anon', 'internal.lifecycle_transition_allowed(text,text,text)', 'EXECUTE'),
+  'the contract helper is not callable by members or visitors');
 select ok((select not prosecdef and proconfig @> array['search_path=""']
     from pg_catalog.pg_proc where oid = 'internal.enforce_lifecycle_transition()'::regprocedure)
   and (select not prosecdef and proconfig @> array['search_path=""']
@@ -309,16 +307,10 @@ create temp table tc_policy as select * from public.save_execution_policy(
 select lives_ok('select pg_temp.tc_session(15)', 'a session created after the save pins the policy');
 select is((select execution_policy_revision_id from public.sessions where id = pg_temp.tc_id(15)),
   (select id from tc_policy), 'the new session pinned the current revision');
-select is((select row(max_repair_attempts, repair_attempts, exhausted)::text
-    from internal.session_repair_budget_state(pg_temp.tc_id(15))),
-  row(2, 0, false)::text, 'the budget helper reports the pinned limit and count');
 
 select lives_ok(
   format('update public.sessions set execution_repair_attempts = 2 where id = %L', pg_temp.tc_id(15)),
   'repair attempts may reach the pinned limit');
-select is((select row(max_repair_attempts, repair_attempts, exhausted)::text
-    from internal.session_repair_budget_state(pg_temp.tc_id(15))),
-  row(2, 2, true)::text, 'the budget helper reports exhaustion at the limit');
 select throws_ok(
   format('update public.sessions set execution_repair_attempts = 3 where id = %L', pg_temp.tc_id(15)),
   '23514', 'Session repair attempts exceed the pinned execution budget: 3 > maxRepairAttempts 2.',

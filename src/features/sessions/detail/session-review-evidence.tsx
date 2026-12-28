@@ -13,7 +13,7 @@ import {
   sessionWriteRejection,
 } from "@/features/sessions/write-outcome";
 import { cn } from "@/lib/utils";
-import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
+import type { ReviewEvidenceDelivery } from "@/lib/pipeline/review-delivery-contracts";
 import {
   checkStatusLabel,
   deliveryBlockerSource,

@@ -90,14 +90,11 @@ export async function prepareImageSigning({
   requireThat(
     typeof account === "string" &&
       /^\d{12}$/.test(account) &&
-      account.length === 12 &&
       typeof region === "string" &&
       /^[a-z]{2}-[a-z]+-\d+$/.test(region) &&
-      region === region.trim() &&
       !region.startsWith("cn-") &&
       typeof profileVersion === "string" &&
-      /^[a-zA-Z0-9]{10}$/.test(profileVersion) &&
-      profileVersion.length === 10,
+      /^[a-zA-Z0-9]{10}$/.test(profileVersion),
     "Image signing requires an exact account, commercial region, and profile version",
   );
   const manifest =

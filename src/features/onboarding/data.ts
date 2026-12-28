@@ -195,7 +195,7 @@ function mapSandboxCapabilityCheck(
     ...readSandboxCapabilityCheckOutcome(row),
     githubRepositoryId:
       typeof row.github_repository_id === "string" ? row.github_repository_id : null,
-    id: typeof row.id === "string" ? row.id : null,
+    id: row.id,
     sandboxConnectionRevision: row.sandbox_connection_revision,
     sandboxProvider:
       row.sandbox_provider === "vercel" ||

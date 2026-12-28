@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { parseServerEnv } from "@/env/server";
+import { dictationEnvSchema, parseServerEnv } from "@/env/server";
+import { titleGenerationEnvSchema } from "@/env/title-generation";
 
 const validEnv = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
@@ -15,16 +16,20 @@ describe("parseServerEnv", () => {
     expect(parseServerEnv(validEnv)).toMatchObject(validEnv);
   });
 
-  it("rejects an invalid deployment environment", () => {
-    expect(() => parseServerEnv({ ...validEnv, WALLIE_DEPLOY_ENV: "prod" })).toThrow(
-      "WALLIE_DEPLOY_ENV",
-    );
-  });
-
-  it("accepts optional title generation credentials and trims the model ID", () => {
-    expect(
+  it("rejects 32-character human-typed phrases that are not hex or base64", () => {
+    expect(() =>
       parseServerEnv({
         ...validEnv,
+        WALLIE_ENCRYPTION_KEY: "this is my super secret pass!!!!",
+      }),
+    ).toThrow(/hex-encoded|base64-encoded/);
+  });
+});
+
+describe("titleGenerationEnvSchema", () => {
+  it("accepts optional title generation credentials and trims the model ID", () => {
+    expect(
+      titleGenerationEnvSchema.parse({
         OPENROUTER_API_KEY: "openrouter-key",
         WALLIE_TITLE_MODEL: " provider/fast-model ",
       }),
@@ -37,16 +42,17 @@ describe("parseServerEnv", () => {
   it.each(["fast-model", "/fast-model", "provider/", "provider/fast model"])(
     "rejects a title model without an explicit provider/model ID: %s",
     (model) => {
-      expect(() => parseServerEnv({ ...validEnv, WALLIE_TITLE_MODEL: model })).toThrow(
+      expect(() => titleGenerationEnvSchema.parse({ WALLIE_TITLE_MODEL: model })).toThrow(
         "Use an explicit OpenRouter model ID.",
       );
     },
   );
+});
 
+describe("dictationEnvSchema", () => {
   it("accepts a supported dictation model and trims it", () => {
     expect(
-      parseServerEnv({
-        ...validEnv,
+      dictationEnvSchema.parse({
         OPENROUTER_API_KEY: "openrouter-key",
         WALLIE_TRANSCRIPTION_MODEL: " openai/whisper-1 ",
       }),
@@ -60,8 +66,7 @@ describe("parseServerEnv", () => {
     "accepts a supported OpenAI transcription model: %s",
     (model) => {
       expect(
-        parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model })
-          .WALLIE_TRANSCRIPTION_MODEL,
+        dictationEnvSchema.parse({ WALLIE_TRANSCRIPTION_MODEL: model }).WALLIE_TRANSCRIPTION_MODEL,
       ).toBe(model);
     },
   );
@@ -72,17 +77,8 @@ describe("parseServerEnv", () => {
     "openai/tts-1",
     "openai/gpt-4o-mini-transcribe-extra",
   ])("rejects unsupported dictation models: %s", (model) => {
-    expect(() => parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model })).toThrow(
+    expect(() => dictationEnvSchema.parse({ WALLIE_TRANSCRIPTION_MODEL: model })).toThrow(
       /OpenAI-hosted OpenRouter transcription model/,
     );
-  });
-
-  it("rejects 32-character human-typed phrases that are not hex or base64", () => {
-    expect(() =>
-      parseServerEnv({
-        ...validEnv,
-        WALLIE_ENCRYPTION_KEY: "this is my super secret pass!!!!",
-      }),
-    ).toThrow(/hex-encoded|base64-encoded/);
   });
 });

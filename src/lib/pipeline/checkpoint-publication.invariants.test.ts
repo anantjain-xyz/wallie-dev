@@ -11,14 +11,12 @@ const mocked = vi.hoisted(() => ({
   bundle: vi.fn(),
   repository: vi.fn(),
   push: vi.fn(),
-  pullRequests: vi.fn(),
 }));
 vi.mock("./source-delivery", () => ({
   readSourceDeliveryBundle: mocked.bundle,
   resolveSourceDeliveryRepository: mocked.repository,
 }));
 vi.mock("./source-delivery-sandbox", () => ({ restoreAndPushSourceInSandbox: mocked.push }));
-vi.mock("./canonical-pr-publisher", () => ({ drainCanonicalPullRequests: mocked.pullRequests }));
 
 import { drainCheckpointPublications, publishSessionCheckpoint } from "./checkpoint-publication";
 import { SOURCE_CHECKPOINT_REF } from "./source-checkpoint";
@@ -47,8 +45,7 @@ type Step =
   | "verify remote"
   | "assert before adoption"
   | "adopt"
-  | "release"
-  | "auto-approve";
+  | "release";
 /** `lost` takes effect and loses the response; the others never take effect. */
 type Failure = { step: Step; kind: "lost" | "rejection" | "error result"; error?: unknown };
 
@@ -144,7 +141,6 @@ class World {
         head_sha: this.code ? headSha : baseSha,
         bundle_sha256: createHash("sha256").update(bytes).digest("hex"),
       }));
-    if (table === "sessions") return this.step("auto-approve", () => null);
     throw new Error(`Unexpected table ${table}`);
   }
 
@@ -234,7 +230,6 @@ class World {
 const warn = vi.spyOn(console, "warn");
 beforeEach(() => {
   warn.mockImplementation(() => undefined);
-  mocked.pullRequests.mockResolvedValue({ processed: 0, failed: 0 });
 });
 afterEach(() => {
   vi.resetAllMocks();
@@ -384,40 +379,6 @@ describe("checkpoint publication", () => {
         }
       }
     expect(Math.min(adopted, unadopted)).toBeGreaterThan(10);
-  });
-
-  // Fix: 2f9e0d55 (#1172)
-  it("logs each failed follow-up of a recovered adoption once and still reports the adoption", async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.option(credentialError, { nil: undefined }),
-        fc.option(credentialError, { nil: undefined }),
-        fc.constantFrom<Failure["kind"]>("rejection", "error result"),
-        async (drainError, approvalError, kind) => {
-          warn.mockClear();
-          const world = new World().install();
-          mocked.pullRequests.mockImplementation(async () => {
-            if (drainError) throw drainError;
-            return { processed: 1, failed: 0 };
-          });
-          if (approvalError)
-            world.failures = [{ step: "auto-approve", kind, error: approvalError }];
-          const result = await drainCheckpointPublications(world.admin, { limit: 1 });
-          expect(result).toMatchObject({ adopted: 1, failed: 0, events: [{ runId }] });
-          expect(world.status).toBe("adopted");
-          expect(
-            logged("adoption follow-up failed").map(
-              ([, detail]) => (detail as { followUp: string }).followUp,
-            ),
-          ).toEqual([
-            ...(drainError ? ["canonical_pr_drain"] : []),
-            ...(approvalError ? ["plan_auto_approval"] : []),
-          ]);
-          expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
-        },
-      ),
-      { numRuns: 60 },
-    );
   });
 
   // Fix: 2f9e0d55 (#1172)

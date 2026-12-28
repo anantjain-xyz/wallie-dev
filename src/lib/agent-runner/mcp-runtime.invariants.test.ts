@@ -90,7 +90,8 @@ class InterruptedSandbox extends FakeSandbox {
 
 const RUNNERS: Record<string, { create: () => AgentRunner; program: string }> = {
   "Claude Code": {
-    create: () => new ClaudeCodeRunner({ credential: { secret: "anthropic-key" } }),
+    create: () =>
+      new ClaudeCodeRunner({ loadCredential: async () => ({ secret: "anthropic-key" }) }),
     program: "claude",
   },
   Codex: {

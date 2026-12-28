@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { awsPartition } from "./lib/aws-partition.mjs";
+
 const usage =
   "Usage: node scripts/prepare-aws-registry.mjs policy|signing-policy|variables --account-id <12 digits> --region <region>";
 
@@ -30,11 +32,7 @@ function main() {
     console.log(JSON.stringify({ aws_account_id: accountId, aws_region: region }, null, 2));
     return;
   }
-  const partition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const partition = awsPartition(region);
   const template = readFileSync(
     new URL(
       command === "signing-policy"

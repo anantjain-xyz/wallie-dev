@@ -18,7 +18,7 @@ import { AttemptHandoffError, ValidationDiagnosticError } from "@/lib/pipeline/a
 import {
   persistValidationEvidence,
   admitValidationPlan,
-  shouldCaptureValidationEvidence,
+  loadValidationProfile,
   validateCheckpoint,
 } from "./service";
 
@@ -70,11 +70,11 @@ function validate(admin: ReturnType<typeof adminMock>, overrides: Partial<Checkp
   return validateCheckpoint({
     admin: admin as never,
     workspaceId: "ws",
-    pipelineId: "pipeline",
     runId: "run",
     sandbox: {} as never,
     checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
     secrets: [],
+    handoff: newHandoff(),
     ...overrides,
   });
 }
@@ -176,7 +176,7 @@ describe("durable validation evidence", () => {
             interactions: [],
             regionTestId: "inbox-preview",
             excludedTestIds: [],
-            evidence: [{ kind: "screenshot", required: true }],
+            evidence: [{ kind: "screenshot", required: false }],
           },
         ],
       };
@@ -186,12 +186,8 @@ describe("durable validation evidence", () => {
         browserIdentity: { runId, attemptCount: 3, commitSha: sha, treeSha: tree },
       });
       const admin = adminMock();
-      admin.rpc.mockImplementation(async (name: string) => {
-        if (name === "record_session_browser_verification") {
-          throw new Error("browser receipt transport closed");
-        }
-        return { data: {}, error: null };
-      });
+      const recorded = Promise.resolve({ data: {}, error: null });
+      admin.rpc.mockReturnValue(Object.assign(recorded, { abortSignal: () => recorded }));
       await validate(admin, {
         approvedToolIds,
         runId,
@@ -220,7 +216,7 @@ describe("durable validation evidence", () => {
     },
   );
 
-  it("checks final checkout identity after text evidence before allowing browser capture", async () => {
+  it("checks the checkout identity again before allowing browser capture", async () => {
     const runId = "11111111-1111-4111-8111-111111111111";
     const approvedToolScope = "11111111-1111-4111-8111-222222222222/capture";
     const captureScreenshot = vi.fn();
@@ -244,30 +240,17 @@ describe("durable validation evidence", () => {
     });
     mocks.readIdentity.mockResolvedValue({ clean: true, commitSha: sha, treeSha: "c".repeat(40) });
     const admin = adminMock();
-    await validate(admin, {
-      approvedToolIds: [approvedToolScope],
-      browserRuntime: { approvalScopeId: approvedToolScope, captureScreenshot },
-      runId,
+    await expect(
+      validate(admin, {
+        approvedToolIds: [approvedToolScope],
+        browserRuntime: { approvalScopeId: approvedToolScope, captureScreenshot },
+        runId,
+      }),
+    ).rejects.toMatchObject({
+      code: "validation_incomplete",
+      diagnostic: { stage: "browser", failure: "checkpoint_changed" },
     });
     expect(captureScreenshot).not.toHaveBeenCalled();
-    expect(admin.rpc.mock.calls.map(([name]) => name)).toEqual([
-      "record_session_validation_evidence_with_visual_proofs",
-      "record_session_browser_verification",
-    ]);
-    expect(admin.rpc).toHaveBeenLastCalledWith(
-      "record_session_browser_verification",
-      expect.objectContaining({
-        p_records: [expect.objectContaining({ status: "failed", reason: "source_changed" })],
-      }),
-    );
-  });
-
-  it("preserves source without running commands if the plan cannot be frozen", async () => {
-    mocks.pinPlan.mockRejectedValue(new Error("plan conflict"));
-    const admin = adminMock();
-    const checkpoint = { kind: "unchanged" as const, baseSha: sha, headSha: sha };
-    expect(await validate(admin, { checkpoint })).toEqual(checkpoint);
-    expect(mocks.capture).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });
   const visualProof = (required = true) => ({
@@ -606,7 +589,7 @@ describe("durable validation evidence", () => {
       }),
     ).rejects.toThrow(/^Validation evidence could not be recorded\.$/);
   });
-  it("never executes validation for an analysis-only policy", async () => {
+  it("has no validation profile for an analysis-only policy", async () => {
     const admin = adminMock();
     admin.query.maybeSingle.mockResolvedValue({
       data: { current_revision_id: "revision" },
@@ -628,18 +611,14 @@ describe("durable validation evidence", () => {
       },
       error: null,
     });
-    const checkpoint = { kind: "unchanged" as const, baseSha: sha, headSha: sha };
-    expect(await validate(admin, { checkpoint })).toBe(checkpoint);
-    expect(mocks.capture).not.toHaveBeenCalled();
-    expect(admin.rpc).not.toHaveBeenCalled();
+    expect(await loadValidationProfile(admin as never, "ws", "pipeline")).toBeNull();
   });
-  it("does not invent execution if the policy cannot be loaded", async () => {
+  it("does not invent a profile if the policy cannot be loaded", async () => {
     const admin = adminMock();
     admin.query.maybeSingle.mockResolvedValue({ data: null, error: new Error("detail") });
-    await expect(shouldCaptureValidationEvidence(admin as never, "ws", "pipeline")).rejects.toThrow(
+    await expect(loadValidationProfile(admin as never, "ws", "pipeline")).rejects.toThrow(
       "Validation policy is unavailable.",
     );
-    expect(mocks.capture).not.toHaveBeenCalled();
   });
   it("does not read the live delivery policy for a pinned revision or explicit absence", async () => {
     const admin = adminMock();
@@ -659,88 +638,13 @@ describe("durable validation evidence", () => {
       },
       error: null,
     });
-    expect(await shouldCaptureValidationEvidence(admin as never, "ws", "pipeline", null)).toBe(
-      true,
-    );
-    expect(await shouldCaptureValidationEvidence(admin as never, "ws", "pipeline", "pinned")).toBe(
-      false,
-    );
+    expect(await loadValidationProfile(admin as never, "ws", "pipeline", null)).toEqual({
+      requiredEvidence: [],
+    });
+    expect(await loadValidationProfile(admin as never, "ws", "pipeline", "pinned")).toBeNull();
     expect(admin.from).toHaveBeenCalledExactlyOnceWith("delivery_policy_revisions");
     expect(admin.query.eq).toHaveBeenCalledWith("id", "pinned");
   });
-  it("preserves source even if evidence persistence fails", async () => {
-    const admin = adminMock();
-    admin.rpc.mockReturnValue(Promise.resolve({ error: new Error("unavailable") }));
-    const input = {
-      admin: admin as never,
-      workspaceId: "ws",
-      pipelineId: "pipeline",
-      runId: "run",
-      sandbox: {} as never,
-      checkpoint: { kind: "unchanged" as const, baseSha: sha, headSha: sha },
-      secrets: [],
-    };
-    expect(await validateCheckpoint(input)).toEqual(input.checkpoint);
-    expect(mocks.checkpoint).toHaveBeenCalled();
-  });
-  it("retains a later edit and marks all prior passed receipts stale", async () => {
-    const admin = adminMock();
-    const finalSha = "c".repeat(40);
-    mocks.checkpoint.mockResolvedValue({ kind: "unchanged", baseSha: sha, headSha: finalSha });
-    const sandbox = {
-      exec: vi.fn().mockResolvedValue({
-        output: async () => ({ stdout: "d".repeat(40), stderr: "" }),
-        exitCode: Promise.resolve(0),
-      }),
-    };
-    await validate(admin, { sandbox: sandbox as never });
-    expect(admin.rpc.mock.calls[0][1]).toMatchObject({
-      p_commit_sha: finalSha,
-      p_records: [expect.objectContaining({ commitSha: sha, status: "stale" })],
-    });
-  });
-  it.each(["exec", "output"])(
-    "preserves captured source when the optional tree probe fails at %s",
-    async (failure) => {
-      const admin = adminMock();
-      const finalCheckpoint = { kind: "unchanged" as const, baseSha: sha, headSha: "c".repeat(40) };
-      mocks.checkpoint.mockResolvedValue(finalCheckpoint);
-      const exec = vi.fn().mockImplementation(async () => {
-        if (failure === "exec") throw new Error("private transport detail");
-        return {
-          output: async () => {
-            throw new Error("private output detail");
-          },
-          exitCode: Promise.resolve(0),
-        };
-      });
-      expect(await validate(admin, { sandbox: { exec } as never })).toBe(finalCheckpoint);
-      expect(admin.rpc).not.toHaveBeenCalled();
-      expect(mocks.upload).not.toHaveBeenCalled();
-    },
-  );
-
-  it("propagates cancellation during the optional tree probe", async () => {
-    const admin = adminMock();
-    const controller = new AbortController();
-    mocks.checkpoint.mockResolvedValue({
-      kind: "unchanged",
-      baseSha: sha,
-      headSha: "c".repeat(40),
-    });
-    const exec = vi.fn(async () => {
-      controller.abort();
-      throw new Error("transport failed after abort");
-    });
-    await expect(
-      validate(admin, {
-        sandbox: { exec } as never,
-        signal: controller.signal,
-      }),
-    ).rejects.toMatchObject({ name: "AbortError" });
-    expect(admin.rpc).not.toHaveBeenCalled();
-  });
-
   it("surfaces secret-free plan diagnostics and logs a warning during handoff validation", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
@@ -756,7 +660,6 @@ describe("durable validation evidence", () => {
       await expect(
         validate(admin, {
           runId: "run-diag",
-          handoff: newHandoff(),
         }),
       ).rejects.toSatisfy(
         (error: unknown) =>
@@ -786,7 +689,6 @@ describe("durable validation evidence", () => {
         validate(admin, {
           runId: "run-unexpected",
           secrets: ["secret-token-123"],
-          handoff: newHandoff(),
         }),
       ).rejects.toSatisfy(
         (error: unknown) =>
@@ -823,7 +725,6 @@ describe("durable validation evidence", () => {
       await expect(
         validate(admin, {
           runId: "run-persist",
-          handoff: newHandoff(),
         }),
       ).rejects.toSatisfy(
         (error: unknown) =>

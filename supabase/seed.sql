@@ -374,9 +374,9 @@ BEGIN
   -- 7. Workspace setup state
   -- -------------------------------------------------------------------------
   INSERT INTO public.workspace_linear_routing
-    (id, workspace_id, land_stage_slug, created_at)
+    (id, workspace_id, created_at)
   VALUES
-    (routing_id, ws_id, 'land', now() - interval '13 days');
+    (routing_id, ws_id, now() - interval '13 days');
 
   -- Stage routing is per factory; triggers are off while seeding.
   INSERT INTO public.factory_linear_stage_routing

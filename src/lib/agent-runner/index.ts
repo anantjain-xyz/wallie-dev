@@ -36,41 +36,25 @@ export function createAgentRunner(
 ): AgentRunner {
   switch (provider) {
     case "claude-code":
-      if (!opts.claudeCode) {
-        throw new Error(
-          "claude-code provider requires an Anthropic API key (pass opts.claudeCode to createAgentRunner).",
-        );
-      }
-      return new ClaudeCodeRunner(opts.claudeCode);
+      return new ClaudeCodeRunner(requireOptions(provider, opts.claudeCode));
     case "codex":
-      if (!opts.codex) {
-        throw new Error(
-          "codex provider requires codex credentials (pass opts.codex to createAgentRunner).",
-        );
-      }
-      return new CodexRunner(opts.codex);
+      return new CodexRunner(requireOptions(provider, opts.codex));
     case "cursor":
-      if (!opts.cursor) {
-        throw new Error(
-          "cursor provider requires Cursor credentials (pass opts.cursor to createAgentRunner).",
-        );
-      }
-      return new CursorRunner(opts.cursor);
+      return new CursorRunner(requireOptions(provider, opts.cursor));
     case "opencode":
-      if (!opts.openCode) {
-        throw new Error(
-          "opencode provider requires OpenCode credentials (pass opts.openCode to createAgentRunner).",
-        );
-      }
-      return new OpenCodeRunner(opts.openCode);
+      return new OpenCodeRunner(requireOptions(provider, opts.openCode));
     case "pi":
-      if (!opts.pi) {
-        throw new Error("pi provider requires Pi credentials (pass opts.pi to createAgentRunner).");
-      }
-      return new PiRunner(opts.pi);
+      return new PiRunner(requireOptions(provider, opts.pi));
     default:
       throw new Error(
         `Unknown agent provider: "${provider}". Supported: ${AGENT_PROVIDERS.join(", ")}`,
       );
   }
+}
+
+function requireOptions<T>(provider: AgentProvider, options: T | undefined): T {
+  if (!options) {
+    throw new Error(`${provider} provider requires credentials (pass its options).`);
+  }
+  return options;
 }

@@ -16,7 +16,7 @@ import {
   untrustedPromptValue,
   verifyPromptBoundary,
 } from "@/lib/pipeline/prompt-safety";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { Database } from "@/lib/supabase/database.types";
 import { isTransientDatabaseError } from "@/lib/supabase/transient-error";
 import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/read-run-evidence";

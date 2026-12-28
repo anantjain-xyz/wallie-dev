@@ -16,7 +16,7 @@ returns void language plpgsql as $$
 begin
   perform public.pin_session_validation_plan(p_run,p_commit,p_tree,
     '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
-  perform public.record_session_validation_evidence(p_run,p_commit,p_tree,
+  perform internal.record_session_validation_evidence(p_run,p_commit,p_tree,
     jsonb_build_array(jsonb_build_object('key','tests','command','pnpm test','provenance','harness',
       'status',case when p_pass then 'passed' else 'failed' end,'exitCode',case when p_pass then 0 else 1 end,
       'startedAt',clock_timestamp(),'completedAt',clock_timestamp(),'commitSha',p_commit,'treeSha',p_tree,

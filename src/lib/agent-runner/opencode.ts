@@ -7,6 +7,7 @@ import {
   getBenchmarkInferenceProvider,
   type BenchmarkInferenceProvider,
 } from "@/lib/factory-benchmarks/inference-providers";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { OpenCodeCredential } from "@/lib/opencode/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
@@ -17,9 +18,11 @@ import { McpAdapterError, prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
+import { readStdoutLines } from "./stdout-lines";
 import { ToolEventTracker } from "./tool-event-tracker";
+import { serializeToolInput } from "./tool-value";
 import { DEFAULT_OPENCODE_MODEL } from "./types";
-import { isTokenCount, normalizeMeasuredUsage } from "./usage";
+import { isTokenCount, normalizeMeasuredUsage, totalInputTokens } from "./usage";
 import { BENCHMARK_REPLAY_API_PLACEHOLDER, launchBenchmarkCli } from "./benchmark-replay";
 
 export type OpenCodeRunnerAuth = {
@@ -330,9 +333,9 @@ export class OpenCodeRunner implements AgentRunner {
         models = await (material
           ? material.exec(shell, catalogArgs, { ...options, signal })
           : sandbox.exec(shell, catalogArgs, { ...options, signal }));
-        const exit = await beforeAbort(models.exitCode, signal);
+        const exit = await observeUntilAbort(signal, () => models!.exitCode);
         settled = true;
-        if (exit === 0) listing = (await beforeAbort(models.output(), signal)).stdout;
+        if (exit === 0) listing = (await observeUntilAbort(signal, () => models!.output())).stdout;
       } catch {
         // The run, or its original failure, still stands.
       } finally {
@@ -366,7 +369,6 @@ export class OpenCodeRunner implements AgentRunner {
       ...Object.values(auth.providerCredentials ?? {}).map((credential) => credential.secret),
       ...(input.secrets ?? []),
     ];
-    let stdoutBuf = "";
     let stderrBuf = "";
     let lastSessionId: string | undefined;
     let hadError = false;
@@ -472,23 +474,10 @@ export class OpenCodeRunner implements AgentRunner {
       return repeatedResult ? tracked.filter((event) => event.type !== "capture_gap") : tracked;
     };
 
-    for await (const log of proc.logs()) {
-      if (log.stream === "stderr") {
-        stderrBuf += log.data;
-        continue;
-      }
-
-      stdoutBuf += log.data;
-      const lines = stdoutBuf.split("\n");
-      stdoutBuf = lines.pop() ?? "";
-      for (const line of lines) {
-        for (const event of handleLine(line)) yield event;
-      }
-    }
-
-    if (stdoutBuf.trim()) {
-      for (const event of handleLine(stdoutBuf)) yield event;
-    }
+    const lines = readStdoutLines(proc, (data) => {
+      stderrBuf += data;
+    });
+    for await (const line of lines) yield* handleLine(line);
 
     const code = await proc.exitCode;
     yield* tools.gaps();
@@ -585,21 +574,6 @@ const MODEL_CATALOG_TIMEOUT_MS = 30_000;
 const OPENCODE_PERMISSION_REJECTION_PATTERN =
   /\bThe user rejected permission to use this specific tool call\.?/i;
 
-/** Settle with `work`, or reject as soon as `signal` aborts. */
-async function beforeAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  let abort: () => void = () => undefined;
-  const aborted = new Promise<never>((_, reject) => {
-    abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-  try {
-    return await Promise.race([work, aborted]);
-  } finally {
-    signal.removeEventListener("abort", abort);
-  }
-}
-
 /**
  * Compare a configured model with `opencode models <provider>` output. Returns
  * a message only when that catalog lists the provider's models and omits this
@@ -624,17 +598,6 @@ function describeUnknownOpenCodeModel(model: string, listing: string): string | 
       : `Choose a model that "opencode models ${parsed.providerId}" lists.`
   }`;
 }
-
-const MAX_TOOL_INPUT_CHARS = 4096;
-const MAX_TOOL_TEXT_CHARS = 500;
-const BULKY_TOOL_FIELDS = new Set([
-  "afterFullFileContent",
-  "content",
-  "diffString",
-  "directoryTreeRoot",
-  "fileText",
-  "parsingResult",
-]);
 
 export function parseOpenCodeLine(
   line: string,
@@ -754,19 +717,13 @@ export function parseOpenCodeLine(
     } satisfies Pick<ParsedOpenCodeLine, "messageId" | "step">;
     const tokens = isRecord(tokensPart.tokens) ? tokensPart.tokens : null;
     const cache = tokens && isRecord(tokens.cache) ? tokens.cache : null;
-    const cacheRead = cache?.read ?? 0;
-    const cacheWrite = cache?.write ?? 0;
-    if (
-      !tokens ||
-      !isTokenCount(tokens.input) ||
-      !isTokenCount(cacheRead) ||
-      !isTokenCount(cacheWrite)
-    ) {
-      return { events: [], sessionId, ...step, usageInvalid: true };
-    }
-    const inputTokens = tokens.input + cacheRead + cacheWrite;
-    if (!isTokenCount(inputTokens)) return { events: [], sessionId, ...step, usageInvalid: true };
-    const usage = normalizeMeasuredUsage(inputTokens, tokens.output, tokensPart.cost);
+    const usage = tokens
+      ? normalizeMeasuredUsage(
+          totalInputTokens(tokens.input, cache?.read ?? 0, cache?.write ?? 0),
+          tokens.output,
+          tokensPart.cost,
+        )
+      : undefined;
     if (!usage) return { events: [], sessionId, ...step, usageInvalid: true };
     return { events: [], sessionId, ...step, usage };
   }
@@ -833,56 +790,4 @@ function openCodeErrorMessage(error: unknown): string | undefined {
     }
   }
   return undefined;
-}
-
-type ToolCapture = { truncated: boolean };
-
-export function serializeToolInput(
-  input: Record<string, unknown>,
-  secrets: Array<string | undefined>,
-): Pick<Extract<AgentEvent, { type: "tool_use" }>, "input" | "captureTruncated"> {
-  const capture = { truncated: false };
-  const compactInput = compactToolValue(input, secrets, capture);
-  const json = redactRunToolText(redactSecrets(JSON.stringify(compactInput), secrets));
-  if (json.length > MAX_TOOL_INPUT_CHARS) capture.truncated = true;
-  return {
-    input:
-      json.length <= MAX_TOOL_INPUT_CHARS
-        ? json
-        : `${json.slice(0, MAX_TOOL_INPUT_CHARS - 15)}…[truncated]`,
-    ...(capture.truncated ? { captureTruncated: true } : {}),
-  };
-}
-
-function compactToolValue(
-  value: unknown,
-  secrets: Array<string | undefined>,
-  capture: ToolCapture,
-  depth = 0,
-): unknown {
-  if (typeof value === "string") {
-    return truncateToolText(redactRunToolText(redactSecrets(value, secrets)), capture);
-  }
-  if (Array.isArray(value)) {
-    if (depth > 4) return value;
-    if (value.length > 20) capture.truncated = true;
-    return value.slice(0, 20).map((item) => compactToolValue(item, secrets, capture, depth + 1));
-  }
-  if (!isRecord(value) || depth > 4) return value;
-
-  const compacted: Record<string, unknown> = {};
-  for (const [key, nested] of Object.entries(value)) {
-    if (BULKY_TOOL_FIELDS.has(key)) {
-      capture.truncated = true;
-      continue;
-    }
-    compacted[key] = compactToolValue(nested, secrets, capture, depth + 1);
-  }
-  return compacted;
-}
-
-function truncateToolText(value: string, capture: ToolCapture): string {
-  if (value.length <= MAX_TOOL_TEXT_CHARS) return value;
-  capture.truncated = true;
-  return `${value.slice(0, MAX_TOOL_TEXT_CHARS)}…`;
 }

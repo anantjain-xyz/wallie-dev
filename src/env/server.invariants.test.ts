@@ -1,8 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { cloudflareEnvSchema } from "@/env/cloudflare";
-import { parseServerEnv, serverEnvSchema } from "@/env/server";
+import { authCaptchaEnvSchema } from "@/env/auth-captcha";
+import { cloudflareEnvSchema, factoryEventDispatchRelayEnvSchema } from "@/env/cloudflare";
+import { deployEnvSchema } from "@/env/deploy";
+import { dictationEnvSchema, parseServerEnv, serverEnvSchema } from "@/env/server";
+import { titleGenerationEnvSchema } from "@/env/title-generation";
 import { workerControlEnvSchema } from "@/env/worker";
 
 const requiredEnv = {
@@ -22,23 +25,27 @@ const encryptionKey = (value: string) =>
 describe("server environment", () => {
   // Fix: dce4c09f (#1)
   it("reads every blank optional variable as unset", () => {
-    expect(optionalKeys.length).toBeGreaterThan(20);
-    // The schema validates more variables than parseServerEnv hands to it, so ask both.
-    const parsers = [parseServerEnv, (env: Record<string, string>) => serverEnvSchema.parse(env)];
+    expect(optionalKeys.length).toBeGreaterThan(15);
     for (const key of optionalKeys) {
       for (const blank of BLANKS) {
         const label = `${key}=${JSON.stringify(blank)}`;
-        for (const parse of parsers) {
-          const env = { ...requiredEnv, [key]: blank };
-          expect(() => parse(env), label).not.toThrow();
-          expect(parse(env), label).toEqual(parse(requiredEnv));
-        }
+        const env = { ...requiredEnv, [key]: blank };
+        expect(() => parseServerEnv(env), label).not.toThrow();
+        expect(parseServerEnv(env), label).toEqual(parseServerEnv(requiredEnv));
       }
     }
   });
 
-  it("reads every blank variable of the Node worker and the Cloudflare worker as unset", () => {
-    for (const schema of [workerControlEnvSchema, cloudflareEnvSchema]) {
+  it("reads every blank variable of the workers and of features with their own schema as unset", () => {
+    for (const schema of [
+      workerControlEnvSchema,
+      cloudflareEnvSchema,
+      factoryEventDispatchRelayEnvSchema,
+      deployEnvSchema,
+      titleGenerationEnvSchema,
+      dictationEnvSchema,
+      authCaptchaEnvSchema,
+    ]) {
       for (const key of Object.keys(schema.shape)) {
         for (const blank of BLANKS) {
           const label = `${key}=${JSON.stringify(blank)}`;

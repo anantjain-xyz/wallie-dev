@@ -237,7 +237,6 @@ async function validate({ browser, commands, fault, windowMs = 600_000 }: Attemp
       signal: new AbortController().signal,
       timings: async () => undefined,
     },
-    pipelineId: "pipeline",
     runId,
     sandbox,
     secrets: [],

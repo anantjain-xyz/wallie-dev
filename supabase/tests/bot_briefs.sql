@@ -443,9 +443,7 @@ update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 s
   deadline_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'owner_turn');
 select pg_temp.as_service();
-set local role service_role;
-select ok(public.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs');
-reset role;
+select ok(internal.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs');
 select is((select status from public.bot_turns where id = (select turn_id from claims where label = 'owner_turn')),
   'queued'::public.bot_turn_status, 'a member turn is requeued, not superseded by queued briefs');
 select pg_temp.claim('owner_again');
@@ -460,9 +458,7 @@ update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 s
   deadline_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'brief_three');
 select pg_temp.as_service();
-set local role service_role;
-select ok(public.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs again');
-reset role;
+select ok(internal.recover_expired_bot_turns(10) >= 1, 'fixture: recovery runs again');
 select is((select status from public.bot_turns where id = (select turn_id from claims where label = 'brief_three')),
   'queued'::public.bot_turn_status, 'a brief turn is requeued beside the queued member turn, not superseded');
 

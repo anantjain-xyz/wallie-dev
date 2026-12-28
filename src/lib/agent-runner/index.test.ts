@@ -10,7 +10,10 @@ import { DEFAULT_CLAUDE_CODE_MODEL, DEFAULT_CODEX_MODEL } from "./types";
 describe("createAgentRunner", () => {
   it("creates a ClaudeCodeRunner for 'claude-code'", () => {
     const runner = createAgentRunner("claude-code", {
-      claudeCode: { credential: { secret: "sk-ant-test" }, model: "claude-sonnet-4-5" },
+      claudeCode: {
+        loadCredential: async () => ({ secret: "sk-ant-test" }),
+        model: "claude-sonnet-4-5",
+      },
     });
     expect(runner).toBeInstanceOf(ClaudeCodeRunner);
     expect(runner.provider).toBe("claude-code");
@@ -18,29 +21,31 @@ describe("createAgentRunner", () => {
 
   it("creates a CodexRunner for 'codex' when credentials are provided", () => {
     const runner = createAgentRunner("codex", {
-      codex: { credential: { expiresAt: null, secret: "tok", type: "codex_access_token" } },
+      codex: { credential: { secret: "tok", type: "codex_access_token" } },
     });
     expect(runner).toBeInstanceOf(CodexRunner);
     expect(runner.provider).toBe("codex");
   });
 
   it("throws when codex is selected without credentials", () => {
-    expect(() => createAgentRunner("codex")).toThrow(/codex credentials/);
+    expect(() => createAgentRunner("codex")).toThrow(/codex provider requires credentials/);
   });
 
   it("throws when claude-code is selected without credentials", () => {
-    expect(() => createAgentRunner("claude-code")).toThrow(/Anthropic API key/);
+    expect(() => createAgentRunner("claude-code")).toThrow(
+      /claude-code provider requires credentials/,
+    );
   });
 
   it("creates a CursorRunner when Cursor credentials are provided", () => {
     const runner = createAgentRunner("cursor", {
       cursor: {
-        credential: {
+        loadCredential: async () => ({
           expiresAt: "2026-11-27T00:00:00.000Z",
           generation: "11111111-1111-4111-8111-111111111111",
           secret: "cursor-key",
           userId: "user-1",
-        },
+        }),
       },
     });
     expect(runner).toBeInstanceOf(CursorRunner);
@@ -76,7 +81,7 @@ describe("createAgentRunner", () => {
   });
 
   it("throws when OpenCode is selected without credentials", () => {
-    expect(() => createAgentRunner("opencode")).toThrow(/OpenCode credentials/);
+    expect(() => createAgentRunner("opencode")).toThrow(/opencode provider requires credentials/);
   });
 
   it("throws for unknown provider", () => {

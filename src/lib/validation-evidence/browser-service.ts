@@ -311,33 +311,15 @@ export async function recordBrowserVerification(input: {
     return;
   }
 
-  const capturedVideo = records.some(
-    (record) => record.status === "captured" && record.kind === "video",
-  );
-  const capturedScreenshot = records.some(
-    (record) => record.status === "captured" && record.kind === "screenshot",
-  );
-  const transferArgs = {
-    ...browserIdentityArgs(identity),
-    p_records: records,
-    p_transfers: transfers,
-  };
   const { error } = await bounded(VALIDATION_IO_MS, async (signal) => {
-    const request = capturedVideo
-      ? admin.rpc("record_session_browser_media_verification", {
-          ...transferArgs,
-          ...(capturedScreenshot && runtime
-            ? { p_screenshot_approval_scope_id: runtime.approvalScopeId }
-            : {}),
-          ...(videoRuntime ? { p_video_approval_scope_id: videoRuntime.approvalScopeId } : {}),
-        })
-      : runtime
-        ? admin.rpc("record_session_browser_screenshot_verification", {
-            ...transferArgs,
-            p_approval_scope_id: runtime.approvalScopeId,
-          })
-        : null;
-    if (!request) return { error: null };
+    // The database ignores the scope of a kind that was not captured.
+    const request = admin.rpc("record_session_browser_media_verification", {
+      ...browserIdentityArgs(identity),
+      p_records: records,
+      p_transfers: transfers,
+      p_screenshot_approval_scope_id: runtime?.approvalScopeId,
+      p_video_approval_scope_id: videoRuntime?.approvalScopeId,
+    });
     return signal ? request.abortSignal(signal) : request;
   });
   signal?.throwIfAborted();

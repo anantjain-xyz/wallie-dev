@@ -457,13 +457,9 @@ const FACTORY_SETTINGS_ANCHORS = {
  * Workspace → Integrations, where they also edit the workspace-wide policies of
  * a workspace without a factory definition.
  */
-export function factorySettingsPath(
-  workspaceSlug: string,
-  section: FactorySettingsSection,
-  options: { factory?: string } = {},
-) {
+export function factorySettingsPath(workspaceSlug: string, section: FactorySettingsSection) {
   return withAnchor(
-    workspaceAreaPath(workspaceSlug, "integrations", { factory: options.factory }),
+    workspaceAreaPath(workspaceSlug, "integrations"),
     FACTORY_SETTINGS_ANCHORS[section],
   );
 }

@@ -9,17 +9,13 @@ import { createAgentRunner, type CreateAgentRunnerOptions } from "./index";
 
 const secret = "credential-secret-value";
 const chatGpt: ChatGptCodexCredential = {
-  authCacheLastRefresh: null,
   credentialGeneration: "generation",
   credentialVersion: 1,
-  expiresAt: null,
-  reconnectReason: null,
-  reconnectRequired: false,
   secret: JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: secret } }),
   type: "chatgpt_auth_json",
   userId: "user",
 };
-const codexKey = { expiresAt: null, secret, type: "platform_api_key" } as const;
+const codexKey = { secret, type: "platform_api_key" } as const;
 const cursorKey = { expiresAt: "", generation: "generation", secret, userId: "user" };
 
 type Launch = {
@@ -31,11 +27,11 @@ type Launch = {
 /** Every way a session starts each agent: signed in, with a key, or with a factory's scoped key. */
 const launches: Record<string, Launch> = {
   "claude-code": {
-    options: { claudeCode: { credential: { secret } } },
+    options: { claudeCode: { loadCredential: async () => ({ secret }) } },
     provider: "claude-code",
   },
   "claude-code, scoped key": {
-    options: { claudeCode: { credential: { secret } } },
+    options: { claudeCode: { loadCredential: async () => ({ secret }) } },
     provider: "claude-code",
     scoped: true,
   },
@@ -53,7 +49,7 @@ const launches: Record<string, Launch> = {
     provider: "codex",
   },
   "codex, access token": {
-    options: { codex: { credential: { expiresAt: null, secret, type: "codex_access_token" } } },
+    options: { codex: { credential: { secret, type: "codex_access_token" } } },
     provider: "codex",
   },
   "codex, API key": { options: { codex: { credential: codexKey } }, provider: "codex" },
@@ -62,9 +58,9 @@ const launches: Record<string, Launch> = {
     provider: "codex",
     scoped: true,
   },
-  cursor: { options: { cursor: { credential: cursorKey } }, provider: "cursor" },
+  cursor: { options: { cursor: { loadCredential: async () => cursorKey } }, provider: "cursor" },
   "cursor, scoped key": {
-    options: { cursor: { credential: cursorKey } },
+    options: { cursor: { loadCredential: async () => cursorKey } },
     provider: "cursor",
     scoped: true,
   },
@@ -77,9 +73,12 @@ const launches: Record<string, Launch> = {
     provider: "opencode",
     scoped: true,
   },
-  pi: { options: { pi: { credential: { secret }, model: "opencode/test" } }, provider: "pi" },
+  pi: {
+    options: { pi: { loadCredential: async () => ({ secret }), model: "opencode/test" } },
+    provider: "pi",
+  },
   "pi, scoped key": {
-    options: { pi: { credential: { secret }, model: "opencode/test" } },
+    options: { pi: { loadCredential: async () => ({ secret }), model: "opencode/test" } },
     provider: "pi",
     scoped: true,
   },

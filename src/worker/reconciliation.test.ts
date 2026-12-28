@@ -117,7 +117,7 @@ describe("runReconciliation", () => {
   it("runs every step in order", async () => {
     expect(await runReconciliation({} as never)).toEqual([]);
     expect(calls).toEqual(ALL_STEPS);
-    expect(drainCheckpointPublications).toHaveBeenCalledWith({}, { prDrain: "skip" });
+    expect(drainCheckpointPublications).toHaveBeenCalledWith({});
     expect(consoleLog).toHaveBeenCalledWith("[worker] reconciliation results", {
       attachmentCleanup: { deleted: 0, failed: 0 },
       botImageCleanup: { deleted: 0, failed: 0 },

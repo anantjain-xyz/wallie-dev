@@ -10,7 +10,9 @@ export interface FinishWorkerShutdownInput {
 }
 
 export interface TimerTaskTracker {
-  run(label: string, task: () => Promise<void>): void;
+  run(label: string, task: () => Promise<unknown>): void;
+  /** Like `run`, but skips the task while the previous one with this label is running. */
+  runSingle(label: string, task: () => Promise<unknown>): void;
   waitForIdle(): Promise<void>;
 }
 
@@ -20,14 +22,28 @@ type TimerTaskErrorHandler = (label: string, error: unknown) => void;
 export function createTimerTaskTracker(
   onError: TimerTaskErrorHandler = logTimerTaskError,
 ): TimerTaskTracker {
-  const activeTasks = new Set<Promise<void>>();
+  const activeTasks = new Set<Promise<unknown>>();
 
-  function run(label: string, task: () => Promise<void>): void {
-    const trackedTask = Promise.resolve()
+  const runningLabels = new Set<string>();
+
+  function run(label: string, task: () => Promise<unknown>): void {
+    const trackedTask: Promise<unknown> = Promise.resolve()
       .then(task)
       .catch((error) => onError(label, error))
       .finally(() => activeTasks.delete(trackedTask));
     activeTasks.add(trackedTask);
+  }
+
+  function runSingle(label: string, task: () => Promise<unknown>): void {
+    if (runningLabels.has(label)) return;
+    runningLabels.add(label);
+    run(label, async () => {
+      try {
+        await task();
+      } finally {
+        runningLabels.delete(label);
+      }
+    });
   }
 
   async function waitForIdle(): Promise<void> {
@@ -35,7 +51,7 @@ export function createTimerTaskTracker(
     while (activeTasks.size > 0) await Promise.allSettled([...activeTasks]);
   }
 
-  return { run, waitForIdle };
+  return { run, runSingle, waitForIdle };
 }
 
 /**

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { TestInfo } from "@playwright/test";
 import type { z } from "zod";
 
-import type { reviewEvidenceDeliverySchema } from "../src/features/sessions/detail/review-evidence-contracts";
+import type { reviewEvidenceDeliverySchema } from "../src/lib/pipeline/review-delivery-contracts";
 import { signIn } from "./helpers/auth";
 
 // Mock HTTP responses are schema inputs; the client applies defaults when parsing them.

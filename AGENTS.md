@@ -66,7 +66,7 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
 
 **Hub files** (read these first):
 
-- `src/lib/pipeline/processor.ts` — generic stage runner (`processPipelineJob()`); re-exports `handleApproval`
+- `src/lib/pipeline/processor.ts` — generic stage runner (`processPipelineJob()`)
 - `src/lib/pipeline/approval.ts` — approval handler (`approve_session_stage` RPC)
 - `src/lib/sessions/follow-up-command.ts` — rejection/follow-up command (`submit_session_follow_up_once` → `reject_session_stage`)
 - `src/lib/pipeline/stages.ts` — pipeline/stage loaders, prior-artifact map for prompts

@@ -31,6 +31,12 @@ locals {
   name                   = "wallie-staging-postgres"
   session_log_group_name = "/wallie/staging/postgres/session"
   session_log_group_arn  = "arn:aws:logs:${var.aws_region}:${var.aws_account_id}:log-group:${local.session_log_group_name}"
+  expected_account_condition = {
+    StringEquals = {
+      "aws:PrincipalAccount" = var.aws_account_id
+      "aws:RequestedRegion"  = var.aws_region
+    }
+  }
 }
 
 # This profile supports private SSM registration and pull of the pinned
@@ -107,29 +113,19 @@ resource "aws_iam_role_policy" "session_logs" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "DiscoverSessionLogGroup"
-        Effect   = "Allow"
-        Action   = "logs:DescribeLogGroups"
-        Resource = "*"
-        Condition = {
-          StringEquals = {
-            "aws:PrincipalAccount" = var.aws_account_id
-            "aws:RequestedRegion"  = var.aws_region
-          }
-        }
+        Sid       = "DiscoverSessionLogGroup"
+        Effect    = "Allow"
+        Action    = "logs:DescribeLogGroups"
+        Resource  = "*"
+        Condition = local.expected_account_condition
       },
       {
         Sid    = "DescribeSessionLogStreams"
         Effect = "Allow"
         Action = "logs:DescribeLogStreams"
         # AWS documents both the bare log-group ARN and its IAM-form :* suffix.
-        Resource = [local.session_log_group_arn, "${local.session_log_group_arn}:*"]
-        Condition = {
-          StringEquals = {
-            "aws:PrincipalAccount" = var.aws_account_id
-            "aws:RequestedRegion"  = var.aws_region
-          }
-        }
+        Resource  = [local.session_log_group_arn, "${local.session_log_group_arn}:*"]
+        Condition = local.expected_account_condition
       },
       {
         Sid    = "WriteSessionLogStreams"
@@ -138,13 +134,8 @@ resource "aws_iam_role_policy" "session_logs" {
           "logs:CreateLogStream",
           "logs:PutLogEvents",
         ]
-        Resource = "${local.session_log_group_arn}:log-stream:*"
-        Condition = {
-          StringEquals = {
-            "aws:PrincipalAccount" = var.aws_account_id
-            "aws:RequestedRegion"  = var.aws_region
-          }
-        }
+        Resource  = "${local.session_log_group_arn}:log-stream:*"
+        Condition = local.expected_account_condition
       },
     ]
   })
@@ -165,16 +156,11 @@ resource "aws_iam_role_policy" "postgres_image_pull" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "AuthenticateEcr"
-        Effect   = "Allow"
-        Action   = "ecr:GetAuthorizationToken"
-        Resource = "*"
-        Condition = {
-          StringEquals = {
-            "aws:PrincipalAccount" = var.aws_account_id
-            "aws:RequestedRegion"  = var.aws_region
-          }
-        }
+        Sid       = "AuthenticateEcr"
+        Effect    = "Allow"
+        Action    = "ecr:GetAuthorizationToken"
+        Resource  = "*"
+        Condition = local.expected_account_condition
       },
       {
         Sid    = "PullPostgresImage"

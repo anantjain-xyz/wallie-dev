@@ -721,29 +721,23 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
     await runMaintenanceStep(step, "clean up and run factory work", upkeep);
     await runMaintenanceStep(step, "run connectors", connectors);
     await step.do("wake dispatcher", () => dispatcher(this.env).kick());
-    try {
-      await step.do(
-        "run factory judges",
-        { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
-        () => drainFactoryJudges(admin, "workerd"),
-      );
-    } catch (error) {
-      console.warn("[cloudflare-maintenance] task will retry next cycle", {
-        task: "factory judges",
-        error: redactedLogError(error),
-      });
-    }
-    try {
-      await step.do(
-        "run factory diagnosis",
-        { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
-        () => drainFactoryDiagnoses(admin, "workerd"),
-      );
-    } catch (error) {
-      console.warn("[cloudflare-maintenance] task will retry next cycle", {
-        task: "factory diagnosis",
-        error: redactedLogError(error),
-      });
+    const modelTasks: MaintenanceTask[] = [
+      ["factory judges", () => drainFactoryJudges(admin, "workerd")],
+      ["factory diagnosis", () => drainFactoryDiagnoses(admin, "workerd")],
+    ];
+    for (const [task, run] of modelTasks) {
+      try {
+        await step.do(
+          `run ${task}`,
+          { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
+          async () => void (await run()),
+        );
+      } catch (error) {
+        console.warn("[cloudflare-maintenance] task will retry next cycle", {
+          task,
+          error: redactedLogError(error),
+        });
+      }
     }
   }
 }
