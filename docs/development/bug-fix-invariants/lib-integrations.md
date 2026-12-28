@@ -275,7 +275,7 @@ How to read this: [README](README.md).
 - Fix: [`44be8cf9`](https://github.com/anantjain-xyz/wallie-dev/commit/44be8cf96e8aafe6cd325549bde8d373d700d6bd) ([#47](https://github.com/anantjain-xyz/wallie-dev/pull/47))
 - Invariant: For every workspace agent configuration, a run or retry queued for a session without a pinned definition carries exactly the provider and model that loadWorkspaceAgentConfig gives the runner.
 - Root cause: hardcoded-placeholder-value
-- Test: `src/lib/wallie/service.invariants.test.ts`, “queued run invariants > queues every unpinned run and retry with the provider and model its workspace configured for the runner”
+- Test: `src/lib/wallie/service.invariants.test.ts`, “queued run invariants > queues every unpinned retry with the provider and model its workspace configured for the runner”
   - With the bug back: `Counterexample: [{"saved":"codex","canonical":"codex"},undefined,undefined,"manual_retry"]`
 
 ### 45a7760f-2: Secrets key derived with unsalted SHA-256

@@ -60,7 +60,6 @@ vi.mock("@/lib/wallie/service", async (importOriginal) => {
         retryRunId: input.runId,
         runType: "code",
         session: { current_stage_id: ID, id: ID, workspace_id: ID },
-        triggerType: "manual_retry",
         wake: input.wake,
       }),
   };

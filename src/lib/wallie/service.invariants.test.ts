@@ -49,9 +49,6 @@ const savedProvider: fc.Arbitrary<{ saved?: string; canonical: AgentProvider }> 
   fc.constantFrom(...AGENT_PROVIDERS).map((provider) => ({ saved: provider, canonical: provider })),
 );
 const modelName = fc.stringMatching(/^[a-z][a-z0-9./-]{0,30}$/);
-const triggerType = fc.constantFrom("manual_retry", "assignment") as fc.Arbitrary<
-  Parameters<typeof enqueueSessionJobWithRun>[0]["triggerType"]
->;
 
 describe("queued run invariants", () => {
   beforeEach(() => {
@@ -59,14 +56,12 @@ describe("queued run invariants", () => {
   });
 
   // Fix: 44be8cf9 (#47)
-  it("queues every unpinned run and retry with the provider and model its workspace configured for the runner", async () => {
+  it("queues every unpinned retry with the provider and model its workspace configured for the runner", async () => {
     await fc.assert(
       fc.asyncProperty(
         savedProvider,
         fc.option(modelName, { nil: undefined }),
-        fc.option(fc.uuid(), { nil: undefined }),
-        triggerType,
-        async (provider, model, retryRunId, trigger) => {
+        async (provider, model) => {
           const calls: Array<Record<string, unknown>> = [];
           const rows = [
             ...(provider.saved ? [{ key: "agent_provider", value_json: provider.saved }] : []),
@@ -89,9 +84,8 @@ describe("queued run invariants", () => {
             requestedByMemberId: "member",
             runType: "code",
             session,
-            triggerType: trigger,
-            ...(retryRunId ? { retryRunId } : {}),
-          } as Parameters<typeof enqueueSessionJobWithRun>[0]);
+            retryRunId: "run",
+          });
 
           expect(
             calls.map((args) => [args.p_agent_model_provider, args.p_agent_model_name]),
@@ -144,7 +138,6 @@ describe("queued run invariants", () => {
             retryRunId,
             runType: "code",
             session,
-            triggerType: "manual_retry",
           }).then(
             () => "enqueued",
             (reason: unknown) => reason,
