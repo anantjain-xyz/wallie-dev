@@ -187,21 +187,16 @@ export const acceptedTriageScopePinSchema = z.strictObject({
 type AcceptedScopePin = z.output<typeof acceptedTriageScopePinSchema>;
 const scopeArtifactSchema = scopeSchema.extend({ version: z.literal(1) });
 
-export function prepareAcceptedTriageInput(input: {
-  assignment: AcceptedScopePin;
-  observation: { pin: AcceptedScopePin; artifactMarkdown: string } | null;
+export function prepareAcceptedTriageInput({
+  pin,
+  artifactMarkdown,
+}: {
+  pin: AcceptedScopePin;
+  artifactMarkdown: string;
 }) {
-  if (!input.observation) return { status: "blocked", code: "approval_unavailable" } as const;
-  const { assignment, observation } = input;
-  const { artifactMarkdown } = observation;
-  const captured = acceptedTriageScopePinSchema.safeParse(assignment);
-  const observed = acceptedTriageScopePinSchema.safeParse(observation.pin);
   if (
-    !captured.success ||
-    !observed.success ||
-    JSON.stringify(captured.data) !== JSON.stringify(observed.data) ||
     Buffer.byteLength(artifactMarkdown, "utf8") > MAX_ARTIFACT_BYTES ||
-    fingerprintRunContextInput(artifactMarkdown).sha256 !== assignment.artifactDigest
+    fingerprintRunContextInput(artifactMarkdown).sha256 !== pin.artifactDigest
   ) {
     return { status: "blocked", code: "approval_changed" } as const;
   }
@@ -221,9 +216,9 @@ export function prepareAcceptedTriageInput(input: {
   return {
     status: "ready",
     requiredInput: {
-      key: `approved-scope/${assignment.approvalId}/${assignment.artifactId}/${assignment.artifactVersion}/${assignment.artifactDigest}`,
+      key: `approved-scope/${pin.approvalId}/${pin.artifactId}/${pin.artifactVersion}/${pin.artifactDigest}`,
       body,
     },
-    promptValue: untrustedPromptValue(`artifact.previousStages.${assignment.stageId}`, body),
+    promptValue: untrustedPromptValue(`artifact.previousStages.${pin.stageId}`, body),
   } as const;
 }
