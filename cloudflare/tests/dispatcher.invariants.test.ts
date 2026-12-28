@@ -65,7 +65,7 @@ async function withDispatcher<T>(
     dispatch: boolean;
     name?: string;
     previous?: string;
-    onSchedule?: (id: string) => void;
+    onSchedule?: (id: string, params: { tick: number; previousTick?: number }) => void;
   },
   work: (
     dispatcher: Dispatcher,
@@ -79,7 +79,8 @@ async function withDispatcher<T>(
     if (options.previous) await state.storage.put("maintenance", "maintenance-1");
     const maintenance = {
       get: async () => ({ status: async () => ({ status: options.previous }) }),
-      create: async ({ id }: { id: string }) => options.onSchedule?.(id),
+      create: async (pass: { id: string; params: { tick: number; previousTick?: number } }) =>
+        options.onSchedule?.(pass.id, pass.params),
     };
     const dispatcher = new Dispatcher(state, {
       ...bindings,
@@ -103,6 +104,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it("tells a maintenance pass when the pass before it started", async () => {
+  stubAdmin(() => EMPTY);
+  const previousTicks: (number | undefined)[] = [];
+  for (const previous of [undefined, "complete"]) {
+    await withDispatcher(
+      {
+        dispatch: true,
+        previous,
+        onSchedule: (_id, { previousTick }) => previousTicks.push(previousTick),
+      },
+      (dispatcher) => dispatcher.alarm(),
+    );
+  }
+  expect(previousTicks).toEqual([undefined, 1]);
 });
 
 // Fix: 465f5607 (#790)
