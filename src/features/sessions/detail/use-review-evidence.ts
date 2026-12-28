@@ -14,6 +14,14 @@ import {
 } from "./review-evidence-contracts";
 import { createReviewReadReuse } from "./review-read-reuse";
 
+const REVIEW_EVIDENCE_TABLES = [
+  "artifact_review_threads",
+  "session_pr_refresh_queue",
+  "session_pr_verification_observations",
+  // A review-ready hold starts, settles, or releases here.
+  "session_pr_sync",
+];
+
 export function useReviewEvidence(sessionId: string | undefined) {
   const config = useSupabasePublicConfig();
   const { recovery } = useRealtimeRecovery();
@@ -88,58 +96,19 @@ export function useReviewEvidence(sessionId: string | undefined) {
         reads.channel("CONNECTING");
         return subscribeDeferredAuthenticatedChannel(
           () => loadSupabaseBrowserClient(config),
-          (supabase) =>
-            supabase
-              .channel(`review-evidence:${sessionId}`)
-              .on(
+          (supabase) => {
+            const channel = supabase.channel(`review-evidence:${sessionId}`);
+            for (const table of REVIEW_EVIDENCE_TABLES) {
+              channel.on(
                 "postgres_changes",
-                {
-                  event: "*",
-                  schema: "public",
-                  table: "artifact_review_threads",
-                  filter: `session_id=eq.${sessionId}`,
-                },
+                { event: "*", schema: "public", table, filter: `session_id=eq.${sessionId}` },
                 (payload) => {
                   if (isCurrent() && !reads.alreadyRead(payload)) void load();
                 },
-              )
-              .on(
-                "postgres_changes",
-                {
-                  event: "*",
-                  schema: "public",
-                  table: "session_pr_refresh_queue",
-                  filter: `session_id=eq.${sessionId}`,
-                },
-                (payload) => {
-                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
-                },
-              )
-              .on(
-                "postgres_changes",
-                {
-                  event: "*",
-                  schema: "public",
-                  table: "session_pr_verification_observations",
-                  filter: `session_id=eq.${sessionId}`,
-                },
-                (payload) => {
-                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
-                },
-              )
-              .on(
-                "postgres_changes",
-                {
-                  event: "*",
-                  schema: "public",
-                  table: "session_pr_sync",
-                  filter: `session_id=eq.${sessionId}`,
-                },
-                (payload) => {
-                  // A review-ready hold starts, settles, or releases here.
-                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
-                },
-              ),
+              );
+            }
+            return channel;
+          },
           (status, error) => {
             reads.channel(status);
             onStatus(status, error);

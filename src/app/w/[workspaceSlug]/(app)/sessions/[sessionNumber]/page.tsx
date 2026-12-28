@@ -135,7 +135,7 @@ async function loadInitialApprovalReview(
       .eq("id", session.id)
       .maybeSingle();
     if (error || !row) return null;
-    const value = await loadApprovalSummary(supabase, row, { includeBlockingTarget: true });
+    const value = await loadApprovalSummary(supabase, row);
     return { artifactId: session.currentArtifactId, value };
   } catch {
     return null;
@@ -198,7 +198,6 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
         activity={
           <Suspense fallback={<SessionActivityFallback />}>
             <SessionActivity
-              archivedAt={data.review.session.archivedAt}
               context={data.activityContext}
               initialNow={initialNow}
               workspaceSlug={data.review.workspaceSlug}

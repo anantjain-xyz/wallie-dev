@@ -12,14 +12,12 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 
 type SessionActivityProps = {
-  archivedAt: string | null;
   context: SessionActivityContext;
   initialNow: string;
   workspaceSlug: string;
 };
 
 export async function SessionActivity({
-  archivedAt,
   context,
   initialNow,
   workspaceSlug,
@@ -63,7 +61,6 @@ export async function SessionActivity({
 
   return (
     <SessionActivityPanel
-      initialArchivedAt={archivedAt}
       initialData={data}
       initialNow={initialNow}
       sessionId={context.sessionId}
