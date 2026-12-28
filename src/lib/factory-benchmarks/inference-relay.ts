@@ -270,10 +270,6 @@ export function createBenchmarkInferenceRelayStore(
   };
 }
 
-function isProviderModel(provider: BenchmarkInferenceProvider, value: string) {
-  return provider.modelIdPattern.test(value);
-}
-
 function reply(status: number) {
   return new Response(null, {
     status,
@@ -464,7 +460,7 @@ export async function relayBenchmarkInference(
   }
 
   const forwarded = protocol.parse(body.body);
-  if (!forwarded || !isProviderModel(provider, forwarded.model)) return reply(400);
+  if (!forwarded || !provider.modelIdPattern.test(forwarded.model)) return reply(400);
   const { upstreamBody } = forwarded;
   let permit: z.infer<typeof permitSchema>;
   try {
@@ -475,7 +471,7 @@ export async function relayBenchmarkInference(
     );
     if (permission === null) return reply(403);
     permit = permitSchema.parse(permission);
-    if (!isProviderModel(provider, permit.model))
+    if (!provider.modelIdPattern.test(permit.model))
       throw new Error("Benchmark inference permit model is invalid.");
   } catch {
     return reply(503);
