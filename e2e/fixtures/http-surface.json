@@ -173,7 +173,7 @@
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/session-repositories": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/slug-preview": "400 {\"error\":\"Use lowercase letters, numbers, and single hyphens only.\"}",
   "GET /auth/callback": "303 /login?error=auth_callback_failed&next=%2F",
-  "GET /auth/callback/codex": "303 /login?next=%2F%3Fcodex_connect%3Dunauthenticated",
+  "GET /auth/callback/codex": "401 {\"error\":\"Unauthorized\"}",
   "GET /auth/codex": "303 /login?next=%2Fauth%2Fcodex%3Fnext%3D%252F",
   "GET /auth/confirm": "303 /login?error=auth_confirmation_failed&next=%2F",
   "GET /docs": "200 text/html; charset=utf-8",
