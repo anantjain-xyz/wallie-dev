@@ -54,6 +54,12 @@ export function ConnectorInventoryFixture({
       }
       if (state === "linear-intake-off") {
         const policy = { revision: 2, mappingRevision: 1 };
+        if (init?.method === "PUT" && /\/linear-(discovery|outbound)\//.test(path)) {
+          const { expectedRevision } = JSON.parse(String(init.body)) as {
+            expectedRevision: number;
+          };
+          return Promise.resolve(Response.json({ revision: expectedRevision + 1 }));
+        }
         if (path.includes("/linear-discovery/"))
           return Promise.resolve(
             Response.json({
