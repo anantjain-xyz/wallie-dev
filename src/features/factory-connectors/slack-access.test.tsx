@@ -23,6 +23,7 @@ const connectorEndpoint = `/api/workspaces/${workspaceId}/factories/${factoryId}
 const slackEndpoint = `${connectorEndpoint}/slack`;
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
   useSearchParams: () => new URLSearchParams("connector=slack&slackResult=linked"),
 }));
 

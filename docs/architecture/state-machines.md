@@ -2596,7 +2596,7 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 1. Verification before completion is checked in the complete route only (code only).
 2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only).
 3. A repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
-4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there. (`completeWorkspaceOnboarding`)
+4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there, and needs attention while the Linear connector must be reconnected after a key change. (`completeWorkspaceOnboarding`)
 
 **Retry, race and double-submit behaviour**: a stale save gets 409 with the current state. The client allows one save at a time with `saveInFlightRef`. Workspace creation has no idempotency key; the form guards with `inFlightRef` and shows an unconfirmed state after a network failure.
 

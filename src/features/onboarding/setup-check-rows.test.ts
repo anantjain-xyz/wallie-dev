@@ -441,6 +441,26 @@ describe("setup check row model", () => {
         status: "done",
       });
     });
+
+    it("asks to reconnect Linear after its key was replaced, without blocking setup", () => {
+      const data = verifiedData();
+      data.onboarding = {
+        ...data.onboarding,
+        completedSteps: [...data.onboarding.completedSteps, "linear"],
+        skippedSteps: [],
+      };
+      data.setupHealth.linearKey = { configured: true, status: "present", updatedAt: null };
+      data.setupHealth.linearConnector = "needs_reconnect";
+      const rows = rowsById(data);
+
+      expect(rows.linear).toMatchObject({
+        action: { kind: "open-step", label: "Go to Linear setup", step: "linear" },
+        description: expect.stringMatching(/Linear API key changed.*Reconnect Linear/u),
+        item: { passed: true },
+        status: "needs-action",
+      });
+      expect(rows.sandbox.status).toBe("done");
+    });
   });
 
   describe("execution access rows", () => {

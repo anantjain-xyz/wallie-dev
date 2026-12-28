@@ -47,6 +47,21 @@ export const connectorFixtureStates = {
    * workspace holds the organization and the saved key is not a Linear admin's.
    */
   "linear-admin-required": { canConfigure: true, installations: [], resources: [] },
+  /** The Linear key was replaced after the connector was set up, so it must be reconnected. */
+  "linear-key-replaced": {
+    canConfigure: true,
+    installations: [
+      {
+        id: "55555555-5555-4555-8555-555555555550",
+        provider: "linear",
+        generation: 1,
+        status: "credential_unavailable",
+        externalTenantId: "55555555-5555-4555-8555-555555555551",
+        externalInstallationId: "55555555-5555-4555-8555-555555555551",
+      },
+    ],
+    resources: [],
+  },
   /** Saved Linear issue rules that a new factory release turned off. */
   "linear-intake-off": {
     canConfigure: true,

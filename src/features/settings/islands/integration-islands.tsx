@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import { linearNeedsReconnect } from "@/features/onboarding/runtime-readiness";
 import type { SettingsPageData } from "@/features/settings/data";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
 import {
@@ -193,9 +194,12 @@ function useSharedSecrets(initialData: SettingsPageData) {
 }
 
 export function LinearIntegrationIsland({
+  connectorsHref,
   initialData,
   stageRoutingHref,
 }: {
+  /** Where a stopped connector is reconnected; built on the server, like `stageRoutingHref`. */
+  connectorsHref?: string;
   initialData: SettingsPageData;
   /** Where Linear stage routing is edited; built on the server to keep its routes out of this bundle. */
   stageRoutingHref?: string;
@@ -204,9 +208,14 @@ export function LinearIntegrationIsland({
   const [secrets, updateSecrets] = useSharedSecrets(initialData);
   const router = useRouter();
   const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
+  // Members get no secret previews, so only the loaded health tells them about the key.
+  const { setupHealth } = initialData.canManage
+    ? updateSecretsInSettingsData(initialData, secrets)
+    : initialData;
   return (
     <LinearConfigurationSection
       canManage={initialData.canManage}
+      connectorsHref={linearNeedsReconnect(setupHealth) ? connectorsHref : undefined}
       linearSecret={linearSecret}
       onRoutingSaved={(nextRouting) => {
         setRouting(nextRouting);

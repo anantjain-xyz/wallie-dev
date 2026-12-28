@@ -282,6 +282,7 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
         repositoryId: null,
         status: "missing",
       },
+      linearConnector: null,
       linearKey: { configured: false, status: "missing", updatedAt: null },
       workspaceSecrets: { configuredKeys: [] },
       primaryRepositoryProfile: {

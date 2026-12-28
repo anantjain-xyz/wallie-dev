@@ -6,13 +6,15 @@ import { useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import { linearNeedsReconnect } from "@/features/onboarding/runtime-readiness";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
+import { LinearReconnectNotice } from "@/features/settings/linear-reconnect-notice";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter, InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
-import { workspaceIntegrationsPath } from "@/lib/routes";
+import { workspaceConnectorsPath, workspaceIntegrationsPath } from "@/lib/routes";
 import type {
   UpsertWorkspaceSecretResponse,
   WorkspaceSecretPreview,
@@ -103,11 +105,18 @@ export default function LinearStep({
   useReportStepDraft(onDraftStateChange, { dirty: Boolean(draft.trim()), pending: busy });
   useReportStepActionState(onStepActionStateChange, linearStepActionState(data, keyCheck));
 
+  const reconnectNotice = linearNeedsReconnect(data.setupHealth) ? (
+    <LinearReconnectNotice connectorsHref={workspaceConnectorsPath(data.workspace.slug)} />
+  ) : null;
+
   if (!data.canManage) {
     return (
-      <p className="type-secondary text-muted">
-        {keyPresent ? "A Linear API key is saved." : "No Linear API key is saved."}
-      </p>
+      <div className="max-w-[76ch] space-y-4">
+        {reconnectNotice}
+        <p className="type-secondary text-muted">
+          {keyPresent ? "A Linear API key is saved." : "No Linear API key is saved."}
+        </p>
+      </div>
     );
   }
 
@@ -123,6 +132,7 @@ export default function LinearStep({
 
   return (
     <div className="max-w-[76ch] space-y-4">
+      {reconnectNotice}
       {savedSecret ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="type-secondary flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-muted">

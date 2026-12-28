@@ -230,6 +230,7 @@ function createEmptySettingsSetupData(
         updatedAt: null,
       },
       latestSandboxCapabilityCheck: null,
+      linearConnector: null,
       linearKey: {
         configured: false,
         status: "missing",
