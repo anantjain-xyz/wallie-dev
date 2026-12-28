@@ -213,11 +213,12 @@ begin
         p_agent_model_name, p_run_type);
     end if;
 
-    -- When Done or Canceled ends this session, it also ends the sessions that restarts
-    -- replaced on the way to it. Done that starts landing ends none of them. Follow only
-    -- the restarts connected to this session: others can mention an issue they never held.
+    -- When Done or Canceled ends this session or starts its landing, it also ends the
+    -- sessions that restarts replaced on the way to it. Landing ends in an approval, not
+    -- in another status, so this is the last status that can reach them. Follow only the
+    -- restarts connected to this session: others can mention an issue they never held.
     -- Each keeps its own baseline and span, so a status ends it at most once.
-    if applied.outcome in ('completed', 'archived') then
+    if p_retain_terminal_span and applied.outcome in ('completed', 'archived', 'routed') then
       for earlier in
         with recursive related(session_id) as (
           select linked_session_id

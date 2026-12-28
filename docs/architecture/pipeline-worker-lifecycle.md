@@ -551,7 +551,8 @@ stable stage IDs once the factory has a published definition.
   earlier sessions keep the issue URL and their work. Todo, In Progress, Rework
   and landing statuses no longer reach them. When Done or Canceled ends the new
   session, it ends them too, once and in the same way: Done completes them. Done
-  that starts landing ends none of them. If an unrelated session holds the issue,
+  that starts landing the new session archives them, because no later status can
+  reach them. If an unrelated session holds the issue,
   it keeps it, the restart has no link, and the issue's status reaches neither
   the restart nor the sessions it replaced. If someone archives the new session
   by hand, the issue stays with it, so an earlier session that still runs must be

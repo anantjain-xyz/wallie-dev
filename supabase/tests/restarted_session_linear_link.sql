@@ -116,11 +116,12 @@ select is((select outcome from pg_temp.observe('ENG-9', 1, 'Done')), 'completed'
 select is((select array_agg(phase_status::text) from replaced join public.sessions on id in (source_id, fresh_id) where archived_at is not null),
   array['approved', 'approved'], 'and completes the running session it replaced');
 rollback to savepoint before_done;
--- With a landing stage, Done starts landing and ends nothing yet.
+-- With a landing stage, Done starts landing. No later status reaches the replaced session.
 update public.factory_linear_stage_routing set land_stage_slug = 'stage-1' where workspace_id = pg_temp.fx(2);
 select is((select outcome from pg_temp.observe('ENG-9', 1, 'Done')), 'routed', 'Done moves the restarted session to landing');
-select is((select count(*) from replaced join public.sessions on id in (source_id, fresh_id) where archived_at is null),
-  2::bigint, 'and leaves the replaced session alone while the restarted one lands');
+select results_eq($$select id = fresh_id, archived_at is null, pg_temp.live_jobs(id) is not null
+    from replaced join public.sessions on id in (source_id, fresh_id) order by 1$$,
+  $$values (false, false, false), (true, true, true)$$, 'and ends the replaced session while the restarted one lands');
 update public.factory_linear_stage_routing set land_stage_slug = null where workspace_id = pg_temp.fx(2);
 
 -- Another issue.
