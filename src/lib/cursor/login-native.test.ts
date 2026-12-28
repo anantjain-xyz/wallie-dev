@@ -53,6 +53,17 @@ it("supports the SDK's legacy polling endpoint fallback", async () => {
   expect(new URL(fetch.mock.calls[1][0]).searchParams.has("verifier")).toBe(true);
 });
 
+it("says sign-in is unavailable once both polling routes are gone", async () => {
+  const fetch = vi.fn(
+    async () => new Response('{"message":"Route GET:/auth/poll not found"}', { status: 404 }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  await expect(loginCursor({ onLoginUrl: () => undefined })).rejects.toThrow(
+    "Cursor sign-in is unavailable.",
+  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it("does not poll or create credentials after cancellation", async () => {
   const controller = new AbortController();
   const fetch = vi.fn();
