@@ -159,14 +159,12 @@ select pg_temp.login(1);
 reset role;
 update public.sessions set archived_at = now() where id = pg_temp.id(302);
 set local role authenticated;
-select pg_temp.login(1);
 select is(public.list_sidebar_sessions(pg_temp.id(101))->'pinned', '[]'::jsonb, 'an archived pin is hidden');
 select ok(not (2 = any(pg_temp.numbers(public.list_sidebar_sessions(pg_temp.id(101)), 'recent'))),
   'an archived session is not in recents either');
 reset role;
 update public.sessions set archived_at = null where id = pg_temp.id(302);
 set local role authenticated;
-select pg_temp.login(1);
 select is(public.list_sidebar_sessions(pg_temp.id(101))#>>'{pinned,0,pinnedAt}', (select answer->>'pinnedAt' from first_pin),
   'unarchive brings the pin back unchanged');
 
@@ -201,13 +199,11 @@ select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-0000000
 reset role;
 update public.sessions set archived_at = now() where id = pg_temp.id(1001);
 set local role authenticated;
-select pg_temp.login(1);
 select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000001050', true)$$,
   'an archived pin does not count toward the cap');
 reset role;
 update public.sessions set archived_at = null where id = pg_temp.id(1001);
 set local role authenticated;
-select pg_temp.login(1);
 select is(jsonb_array_length(public.list_sidebar_sessions(pg_temp.id(101))->'pinned'), 51,
   'an unarchive past the cap still lists every pin');
 select ok(not (pg_temp.numbers(public.list_sidebar_sessions(pg_temp.id(101), 100), 'recent')

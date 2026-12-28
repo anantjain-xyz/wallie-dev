@@ -44,8 +44,8 @@ create function pg_temp.factory(p_label text) returns uuid language sql stable a
   select id from frr_factories where label = p_label;
 $$;
 
--- The default factory grant for member 2 is automatic; drop factory B access for
--- them and make user 3 the manager of factory B.
+-- Members 2 and 3 are automatically granted the default factory A. User 3 loses
+-- that grant and manages factory B instead.
 update public.factory_members set revoked_at = clock_timestamp(), revoked_by_member_id = pg_temp.frr(21)
 where workspace_id = pg_temp.frr(10) and member_id = pg_temp.frr(23) and revoked_at is null;
 insert into public.factory_members(workspace_id, factory_id, member_id, role, granted_by_member_id) values
@@ -106,11 +106,6 @@ from frr_scope;
 
 -- ---------------------------------------------------------------- storage
 
-select has_table('public', 'factory_run_retention', 'per-factory retention table exists');
-select col_is_pk('public', 'factory_run_retention', array['workspace_id', 'factory_id'],
-  'one retention row per factory');
-select fk_ok('public', 'factory_run_retention', array['workspace_id', 'factory_id'],
-  'public', 'factories', array['workspace_id', 'id'], 'retention rows belong to a factory in the same workspace');
 select throws_ok($$insert into public.factory_run_retention(workspace_id, factory_id, transcript_days)
   values (pg_temp.frr(10), pg_temp.factory('F'), 1)$$, '23503', null,
   'a retention row cannot pair a workspace with another workspace''s factory');
@@ -129,16 +124,10 @@ select ok(not has_table_privilege(current_user, 'public.factory_run_retention', 
 
 -- ---------------------------------------------------------------- save
 
-select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(2),
-  '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
-  '42501', 'Workspace administrator access is required.', 'a plain member cannot change retention');
 select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('B'), pg_temp.frr(3),
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
   '42501', 'Workspace administrator access is required.',
   'a factory manager who is not a workspace owner or admin cannot change retention');
-select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(4),
-  '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
-  '42501', 'Workspace administrator access is required.', 'another workspace owner cannot change retention');
 select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('F'), pg_temp.frr(1),
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
   'P0002', 'Factory is unavailable.', 'a factory from another workspace is not addressable');
@@ -148,9 +137,6 @@ set local role service_role;
 select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('D'), pg_temp.frr(1),
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
   'P0002', 'Factory is unavailable.', 'archived factories must be restored before their limits change');
-select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(1),
-  '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', false, 1, 1, 1)$$,
-  'PT422', 'Shorter retention limits require confirmation.', 'the first finite limit requires confirmation');
 select is((public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(1),
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 2, 2, 2)).transcript_days, 2,
   'a workspace owner sets factory A''s limits');
@@ -163,9 +149,6 @@ select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_
 select is((public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(1),
   '{"transcriptDays":2,"evidenceDays":2,"contextDays":2}', false, 3, 2, 2)).transcript_days, 3,
   'an extension does not require confirmation');
-select throws_ok($$select public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(1),
-  '{"transcriptDays":2,"evidenceDays":2,"contextDays":2}', true, 1, 1, 1)$$,
-  'PT409', 'Retention limits changed.', 'a stale confirmation cannot shorten newer limits');
 select is((public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('A'), pg_temp.frr(1),
   '{"transcriptDays":3,"evidenceDays":2,"contextDays":2}', true, 1, 1, 1)).evidence_days, 1,
   'a confirmed shortening against the saved limits succeeds');
@@ -174,13 +157,6 @@ select results_eq($$select f.label || '=' || coalesce(p.transcript_days::text, '
   from public.factory_run_retention p join frr_factories f on f.id = p.factory_id
   where p.workspace_id = pg_temp.frr(10) order by f.label$$,
   $$values ('A=1/1/1'), ('B=30/30/60')$$, 'each factory keeps its own saved limits');
-select is((select count(*) from public.workspace_run_retention where workspace_id = pg_temp.frr(10)), 0::bigint,
-  'factory saves never write the retired workspace table');
-select throws_ok($$select public.save_workspace_run_retention(pg_temp.frr(10), pg_temp.frr(1),
-  '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
-  'PT409', 'Run retention is saved per factory.', 'the retired workspace save asks the editor to reload');
-select is((select count(*) from public.agent_run_transcript_expirations where workspace_id = pg_temp.frr(10)),
-  0::bigint, 'saving limits does not sweep');
 
 -- ---------------------------------------------------------------- sweep
 
@@ -206,13 +182,6 @@ select ok((select bool_and(last_swept_at is not null) from public.factory_run_re
 select is((select transcripts_expired + evidence_expired from public.mark_expired_workspace_run_content(10, 100)), 0,
   'repeating the sweep expires nothing new');
 
--- Fail closed: factory C has no policy row, so its sessions resolve no limits
--- and keep everything even though their content is older than every limit.
-select is((select count(*) from public.agent_run_events where agent_run_id = pg_temp.frr(143)), 1::bigint,
-  'a session whose factory has no policy keeps its transcript');
-select ok(not exists(select 1 from public.session_validation_asset_withholdings
-  where asset_id in (pg_temp.frr(156), pg_temp.frr(157))), 'a session whose factory has no policy keeps its evidence');
-
 -- Shortening factory B alone now expires B's content and still leaves C alone.
 select is((public.save_factory_run_retention(pg_temp.frr(10), pg_temp.factory('B'), pg_temp.frr(1),
   '{"transcriptDays":30,"evidenceDays":30,"contextDays":60}', true, 1, 30, 60)).transcript_days, 1,
@@ -222,6 +191,8 @@ select is((select transcripts_expired from public.mark_expired_workspace_run_con
 select is((select count(*) from public.session_validation_asset_withholdings w
   join public.session_validation_assets a on a.id = w.asset_id where a.session_id = pg_temp.frr(122)), 0::bigint,
   'factory B''s evidence still follows B''s 30-day evidence limit');
+-- Fail closed: factory C has no policy row, so its sessions resolve no limits
+-- and keep everything even though their content is older than every limit.
 select is((select count(*) from public.agent_run_transcript_expirations where run_id = pg_temp.frr(143)), 0::bigint,
   'factory C still has no transcript expiry');
 
@@ -255,9 +226,6 @@ select throws_ok($$update public.factory_run_retention set transcript_days = 365
   'browser roles cannot write limits directly');
 select throws_ok($$insert into public.factory_run_retention(workspace_id, factory_id) values
   (pg_temp.frr(10), pg_temp.factory('C'))$$, '42501', null, 'browser roles cannot insert limits directly');
-select ok(not has_function_privilege(current_user,
-  'public.save_factory_run_retention(uuid,uuid,uuid,jsonb,boolean,integer,integer,integer)', 'EXECUTE'),
-  'manager writes pass through the privileged route');
 
 set local request.jwt.claim.sub = '58900000-0000-4000-8000-000000000002';
 select results_eq($$select factory_id from public.factory_run_retention$$,

@@ -100,9 +100,7 @@ select throws_ok($$select pg_temp.save_improvement(62,
   p_candidate => jsonb_set(expected, '{stages,0,previousStageIds}', jsonb_build_array(pg_temp.diagnosis_fixture_id(99)))::text)
   from improvement_candidates$$, 'PT422', null, 'a compiled bundle cannot add an undeclared predecessor');
 
--- Two callers prepare the same request before either saves. The second save
--- must report replay based on the receipt that appeared since preparation.
-select ok(pg_temp.prepare_improvement(62) ? 'grant', 'the first caller prepares without a saved request');
+-- A second save of the same request must report replay of the saved receipt.
 create temp table improvement_save_results(label text primary key, result jsonb);
 create temp view improvement_receipts as select label, result->'proposal' as value from improvement_save_results;
 grant select on improvement_receipts to authenticated;
@@ -290,14 +288,6 @@ select ok(not exists (
   ) and not exists (
     select 1 from public.factory_definition_revisions where workspace_id = pg_temp.diagnosis_fixture_id(11)
   ), 'teardown removes proposal and candidate history with all foreign keys checked');
-set local storage.allow_delete_query = 'true';
-delete from storage.objects where bucket_id = 'session-validation-evidence'
-  and name = pg_temp.diagnosis_fixture_id(11)::text || '/' ||
-    (select run_id::text || '/' || asset_id::text from diagnosis_source);
-delete from auth.users where id in (
-  pg_temp.diagnosis_fixture_id(1), pg_temp.diagnosis_fixture_id(2),
-  pg_temp.diagnosis_fixture_id(3), pg_temp.diagnosis_fixture_id(4)
-);
 
 select * from finish();
 rollback;

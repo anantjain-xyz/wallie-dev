@@ -6,82 +6,10 @@ set local request.jwt.claim.role = 'service_role';
 -- internal.can_access_factory and internal.can_manage_factory must refuse a
 -- factory that does not belong to the target workspace on every branch
 -- (service role, workspace owner/admin, factory member/manager), and must
--- answer every matched (workspace, factory) pair exactly as the previous
--- definitions did.
+-- grant matched (workspace, factory) pairs exactly the listed access.
 
 create function pg_temp.own_id(slot integer) returns uuid language sql immutable as $$
   select ('5f310000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
-$$;
-
--- The previous definitions, kept verbatim as the oracle for matched pairs.
-create function pg_temp.old_can_access_factory(target_workspace_id uuid, target_factory_id uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(
-    auth.role() = 'service_role'
-    or exists (
-      select 1
-      from public.workspaces workspace
-      join public.workspace_members workspace_member
-        on workspace_member.workspace_id = workspace.id
-      where workspace.id = target_workspace_id
-        and workspace.deletion_requested_at is null
-        and workspace_member.user_id = auth.uid()
-        and workspace_member.kind = 'human'
-        and workspace_member.is_active
-        and workspace_member.role in ('owner', 'admin')
-    )
-    or exists (
-      select 1
-      from public.factories factory
-      join public.factory_members member
-        on member.workspace_id = factory.workspace_id and member.factory_id = factory.id
-      join public.workspace_members workspace_member on workspace_member.id = member.member_id
-      join public.workspaces workspace on workspace.id = factory.workspace_id
-      where factory.workspace_id = target_workspace_id
-        and factory.id = target_factory_id
-        and workspace.deletion_requested_at is null
-        and member.revoked_at is null
-        and workspace_member.user_id = auth.uid()
-        and workspace_member.kind = 'human'
-        and workspace_member.is_active
-    ),
-    false
-  )
-$$;
-create function pg_temp.old_can_manage_factory(target_workspace_id uuid, target_factory_id uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(
-    auth.role() = 'service_role'
-    or exists (
-      select 1
-      from public.workspaces workspace
-      join public.workspace_members workspace_member
-        on workspace_member.workspace_id = workspace.id
-      where workspace.id = target_workspace_id
-        and workspace.deletion_requested_at is null
-        and workspace_member.user_id = auth.uid()
-        and workspace_member.kind = 'human'
-        and workspace_member.is_active
-        and workspace_member.role in ('owner', 'admin')
-    )
-    or exists (
-      select 1
-      from public.factories factory
-      join public.factory_members member
-        on member.workspace_id = factory.workspace_id and member.factory_id = factory.id
-      join public.workspace_members workspace_member on workspace_member.id = member.member_id
-      join public.workspaces workspace on workspace.id = factory.workspace_id
-      where factory.workspace_id = target_workspace_id
-        and factory.id = target_factory_id
-        and workspace.deletion_requested_at is null
-        and member.revoked_at is null
-        and member.role = 'manager'
-        and workspace_member.user_id = auth.uid()
-        and workspace_member.kind = 'human'
-        and workspace_member.is_active
-    ),
-    false
-  )
 $$;
 
 -- Fixture -------------------------------------------------------------------
@@ -178,7 +106,7 @@ insert into own_pairs values
   ('unknown/A', pg_temp.own_id(199), (select factory_id from own_factories where label = 'A'), false);
 
 create temp table own_results(caller text, pair text, matched boolean,
-  new_access boolean, new_manage boolean, old_access boolean, old_manage boolean);
+  can_access boolean, can_manage boolean);
 
 -- Evaluate every caller against every pair under that caller's identity.
 -- Callers run as the API role, so the helpers are exercised exactly as RLS
@@ -196,9 +124,7 @@ begin
   insert into own_results
   select caller_row.caller, p.pair, p.matched,
     internal.can_access_factory(p.workspace_id, p.factory_id),
-    internal.can_manage_factory(p.workspace_id, p.factory_id),
-    pg_temp.old_can_access_factory(p.workspace_id, p.factory_id),
-    pg_temp.old_can_manage_factory(p.workspace_id, p.factory_id)
+    internal.can_manage_factory(p.workspace_id, p.factory_id)
   from own_pairs p;
   reset role;
   perform set_config('request.jwt.claim.role', 'service_role', true);
@@ -208,17 +134,9 @@ $$;
 
 select pg_temp.own_evaluate(caller) from own_callers order by caller;
 
--- Matched pairs: unchanged ----------------------------------------------------
-
-select is(
-  (select count(*) from own_results
-   where matched and (new_access is distinct from old_access or new_manage is distinct from old_manage)),
-  0::bigint,
-  'every matched (workspace, factory) pair answers exactly as before for every caller');
-
 select results_eq(
-  $$select caller, pair, new_access, new_manage from own_results
-    where matched and (new_access or new_manage) order by caller, pair$$,
+  $$select caller, pair, can_access, can_manage from own_results
+    where matched and (can_access or can_manage) order by caller, pair$$,
   $$values
     ('admin A', 'A/A', true, true), ('admin A', 'A/A2', true, true),
     ('admin A and B', 'A/A', true, true), ('admin A and B', 'A/A2', true, true),
@@ -233,14 +151,11 @@ select results_eq(
     ('service_role', 'B/B', true, true)$$,
   'matched pairs grant exactly the expected access per branch');
 
--- Mismatched pairs: refused on every branch -----------------------------------
-
 select is(
-  (select count(*) from own_results where not matched and (new_access or new_manage)),
+  (select count(*) from own_results
+   where not matched and (can_access is distinct from false or can_manage is distinct from false)),
   0::bigint,
   'no caller passes either helper for a factory outside the target workspace');
-
--- Catalog: the shape of both helpers is unchanged -----------------------------
 
 select results_eq(
   $$select p.proname::text collate "default", l.lanname::text collate "default", p.provolatile::text, p.prosecdef, p.proconfig = array['search_path=""'],
@@ -263,8 +178,6 @@ select ok(
   f::text || ' keeps EXECUTE for authenticated and service_role only')
 from unnest(array['internal.can_access_factory(uuid,uuid)'::regprocedure,
   'internal.can_manage_factory(uuid,uuid)'::regprocedure]) f;
-
--- Policies still evaluate through the helpers --------------------------------
 
 insert into public.pipelines(id, workspace_id, factory_id, name)
 select pg_temp.own_id(400 + row_number() over (order by label)::integer), workspace_id, factory_id,

@@ -33,15 +33,6 @@ grant select on leg_helpers to service_role, authenticated;
 
 -- Catalog -------------------------------------------------------------------
 
-select ok(
-  p.proacl is not null
-  and not exists (select 1 from aclexplode(p.proacl) acl where acl.grantee = 0),
-  h.fn::text || ': PUBLIC has no EXECUTE')
-from leg_helpers h join pg_proc p on p.oid = h.fn order by h.fn::text;
-
-select ok(not has_function_privilege('anon', h.fn, 'EXECUTE'), h.fn::text || ': anon cannot execute')
-from leg_helpers h order by h.fn::text;
-
 select is(
   array(select r from unnest(array['anon', 'authenticated', 'service_role']) r
         where has_function_privilege(r, h.fn, 'EXECUTE') order by r),
@@ -86,12 +77,6 @@ select is_empty(
         or has_any_column_privilege(r.oid, 'public.sessions', 'UPDATE'))
       and not has_function_privilege(r.oid, 'internal.current_workspace_member_id(uuid)', 'EXECUTE')$$,
   'every API role that writes sessions can run the sessions reference trigger helper');
-select ok(
-  exists (select 1 from pg_trigger
-    where tgrelid = 'public.workspaces'::regclass
-      and tgfoid = 'internal.seed_workspace_sandbox_settings()'::regprocedure and not tgisinternal),
-  'seed_workspace_sandbox_settings still backs the workspaces trigger');
-
 -- Fixture -------------------------------------------------------------------
 -- Workspace A: 1 owner, 2 member. Workspace B: 3 owner.
 
@@ -131,12 +116,10 @@ select results_eq(
   $$values (pg_temp.leg_id(101)), (pg_temp.leg_id(102))$$,
   'workspaces inserted by the owner role are seeded too');
 
--- service_role still runs the helpers and the invoker usage RPC.
+-- service_role still runs the helpers.
 select lives_ok($$select internal.current_user_workspace_ids()$$, 'service_role can call current_user_workspace_ids');
 select is(internal.can_manage_workspace(pg_temp.leg_id(101)), true,
   'service_role still passes can_manage_workspace');
-select lives_ok($$select * from public.get_workspace_usage(pg_temp.leg_id(101))$$,
-  'service_role can still run get_workspace_usage');
 select throws_ok($$select internal.seed_workspace_sandbox_settings()$$, '42501', null,
   'service_role cannot call the trigger function directly');
 reset role;

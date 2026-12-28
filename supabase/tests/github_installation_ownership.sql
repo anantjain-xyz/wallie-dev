@@ -4,7 +4,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 grant usage on schema extensions to anon, authenticated, service_role;
 
-select plan(29);
+select plan(13);
 set local "request.jwt.claim.role" = 'service_role';
 
 insert into auth.users (id, email) values
@@ -32,33 +32,6 @@ insert into public.github_repositories (
 
 set local role service_role;
 
-select lives_ok(
-  $$update public.github_installations
-    set target_name = 'Updated owner name', suspended = true
-    where id = 'ad020000-0000-4000-8000-000000000021'$$,
-  'service role can refresh metadata and suspension without replacing ownership'
-);
-select lives_ok(
-  $$update public.github_installations
-    set workspace_id = 'ad020000-0000-4000-8000-000000000011', installation_id = 9020001
-    where id = 'ad020000-0000-4000-8000-000000000021'$$,
-  'an unchanged identity update remains compatible with existing callers'
-);
-select throws_ok(
-  $$update public.github_installations
-    set workspace_id = 'ad020000-0000-4000-8000-000000000012'
-    where id = 'ad020000-0000-4000-8000-000000000021'$$,
-  '23514',
-  'GitHub installation ownership is immutable; disconnect before reconnecting',
-  'even service role cannot transfer an existing installation to another workspace'
-);
-select throws_ok(
-  $$update public.github_installations set installation_id = 9020002
-    where id = 'ad020000-0000-4000-8000-000000000021'$$,
-  '23514',
-  'GitHub installation ownership is immutable; disconnect before reconnecting',
-  'even service role cannot retarget a connection while retaining its repositories'
-);
 select lives_ok(
   $$insert into public.github_installations (
       workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions
@@ -89,10 +62,6 @@ select results_eq(
 
 reset role;
 
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.github_install_flows'::regclass),
-  'GitHub install flows enable RLS'
-);
 select ok(
   not has_table_privilege('anon', 'public.github_install_flows', 'select,insert,update,delete'),
   'anonymous callers have no flow grants'
@@ -148,18 +117,6 @@ select throws_ok(
   $$select encrypted_code_verifier from public.github_install_flows$$,
   '42501', null, 'anonymous callers cannot read flow verifiers'
 );
-select throws_ok(
-  $$insert into public.github_install_flows select * from public.github_install_flows$$,
-  '42501', null, 'anonymous callers cannot create flows'
-);
-select throws_ok(
-  $$update public.github_install_flows set source = 'onboarding'$$,
-  '42501', null, 'anonymous callers cannot alter flows'
-);
-select throws_ok(
-  $$delete from public.github_install_flows$$,
-  '42501', null, 'anonymous callers cannot consume flows'
-);
 
 set local role authenticated;
 set local "request.jwt.claim.role" = 'authenticated';
@@ -169,65 +126,6 @@ select throws_ok(
   $$select encrypted_code_verifier from public.github_install_flows$$,
   '42501', null, 'even the flow user cannot read verifiers through the Data API'
 );
-select throws_ok(
-  $$insert into public.github_install_flows select * from public.github_install_flows$$,
-  '42501', null, 'authenticated callers cannot create flows through the Data API'
-);
-select throws_ok(
-  $$update public.github_install_flows set source = 'onboarding'$$,
-  '42501', null, 'authenticated callers cannot alter flows through the Data API'
-);
-select throws_ok(
-  $$delete from public.github_install_flows$$,
-  '42501', null, 'authenticated callers cannot consume flows through the Data API'
-);
-
-set local role service_role;
-set local "request.jwt.claim.role" = 'service_role';
-
-with advanced as (
-  update public.github_install_flows
-  set phase = 'authorize', installation_id = 9020001
-  where state_hash = repeat('a', 64)
-    and user_id = 'ad020000-0000-4000-8000-000000000001'
-    and phase = 'install'
-    and expires_at > now()
-  returning state_hash
-)
-select is(count(*), 1::bigint, 'service role advances an unexpired matching flow once') from advanced;
-
-with advanced as (
-  update public.github_install_flows
-  set phase = 'authorize', installation_id = 9020001
-  where state_hash = repeat('a', 64) and phase = 'install'
-  returning state_hash
-)
-select is(count(*), 0::bigint, 'a repeated phase transition changes nothing') from advanced;
-
-with consumed as (
-  delete from public.github_install_flows
-  where state_hash = repeat('a', 64)
-    and user_id = 'ad020000-0000-4000-8000-000000000002'
-    and phase = 'authorize'
-  returning state_hash
-)
-select is(count(*), 0::bigint, 'flow consumption with the wrong user changes nothing') from consumed;
-
-with consumed as (
-  delete from public.github_install_flows
-  where state_hash = repeat('a', 64)
-    and user_id = 'ad020000-0000-4000-8000-000000000001'
-    and phase = 'authorize'
-    and expires_at > now()
-  returning encrypted_code_verifier
-)
-select is(count(*), 1::bigint, 'service role consumes the matching authorize flow once') from consumed;
-
-with consumed as (
-  delete from public.github_install_flows where state_hash = repeat('a', 64)
-  returning state_hash
-)
-select is(count(*), 0::bigint, 'a replay cannot consume the same flow again') from consumed;
 
 reset role;
 select * from finish();

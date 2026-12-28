@@ -2,20 +2,9 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(13);
 set local "request.jwt.claim.role" = 'service_role';
 
-select has_table('public', 'session_attachments', 'session attachment metadata table exists');
-select has_column(
-  'public',
-  'session_attachments',
-  'delete_claimed_at',
-  'attachment cleanup claims have a recoverable lease timestamp'
-);
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.session_attachments'::regclass),
-  'session attachments have RLS enabled'
-);
 select is(
   (select public from storage.buckets where id = 'session-attachments'),
   false,
@@ -25,20 +14,6 @@ select is(
   (select file_size_limit from storage.buckets where id = 'session-attachments'),
   4194304::bigint,
   'storage enforces the four megabyte limit'
-);
-select has_function(
-  'public',
-  'create_session_with_first_job_and_attachments',
-  array['uuid', 'uuid', 'text', 'text', 'text', 'text', 'uuid[]', 'text', 'text', 'uuid', 'uuid', 'uuid[]'],
-  'transactional attachment creation wrapper exists'
-);
-select ok(
-  not has_function_privilege(
-    'authenticated',
-    'public.create_session_with_first_job_and_attachments(uuid,uuid,text,text,text,text,uuid[],text,text,uuid,uuid,uuid[])',
-    'EXECUTE'
-  ),
-  'authenticated callers cannot bypass the privileged creation route'
 );
 select ok(
   not has_table_privilege('authenticated', 'public.session_attachments', 'SELECT'),

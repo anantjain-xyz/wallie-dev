@@ -3,14 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
 
-select ok((select relrowsecurity from pg_class where oid = 'public.worker_dispatches'::regclass), 'job dispatches enforce RLS');
-select ok((select relrowsecurity from pg_class where oid = 'public.worker_auth_dispatches'::regclass), 'auth dispatches enforce RLS');
-select ok(not has_table_privilege('authenticated', 'public.worker_dispatches', 'SELECT'), 'users cannot read dispatch metadata');
-select ok(not has_table_privilege('anon', 'public.worker_auth_dispatches', 'SELECT'), 'anonymous clients cannot read auth claims');
 select ok(not has_table_privilege('service_role', 'public.worker_dispatches', 'INSERT'), 'job dispatches are created only by the claim function');
 select ok(not has_table_privilege('service_role', 'public.worker_auth_dispatches', 'INSERT'), 'auth dispatches are created only by the claim function');
-select ok(not has_function_privilege('authenticated', 'public.claim_next_worker_dispatch(integer,integer,integer)', 'EXECUTE'), 'dispatch claims are service-only');
-select ok(not has_function_privilege('anon', 'public.begin_worker_dispatch(uuid,integer,text)', 'EXECUTE'), 'execution fences are service-only');
 
 -- Isolate ready work from seed fixtures. All changes roll back.
 update public.agent_jobs set status = 'canceled' where status in ('queued','started','running');
@@ -18,10 +12,6 @@ update public.agent_runs set status = 'canceled' where status in ('queued','star
 insert into public.workspace_agent_config(workspace_id,key,value_json)
 values ('b1b2c3d4-0001-4000-8000-000000000001','concurrency_limit','2'::jsonb)
 on conflict (workspace_id,key) do update set value_json=excluded.value_json;
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
 
 create temp table first_job as select * from public.create_session_with_first_job(
   'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',

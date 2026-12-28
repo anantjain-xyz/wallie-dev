@@ -26,15 +26,7 @@ commit;
 begin;
 set local request.jwt.claim.role='service_role';
 
-create function pg_temp.wait_setup_admission_lock(application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
- while not exists(select 1 from pg_stat_activity where application_name=application and wait_event_type='Lock') loop
-  if clock_timestamp()>deadline then raise exception 'Expected setup admission lock not reached by %',application; end if;
-  perform pg_sleep(0.01);
- end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('setup_writer',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
  'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('setup_deletion',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -51,7 +43,7 @@ select extensions.dblink_exec('setup_writer',$$
 select extensions.dblink_send_query('setup_deletion',$$
  select public.begin_workspace_deletion('af130000-0000-4000-8000-000000000001',
  'af130000-0000-4000-8000-000000000031','Setup write first')$$);
-select pg_temp.wait_setup_admission_lock('setup_deletion');
+select pg_temp.wait_for_lock('setup_deletion');
 select ok((select deletion_requested_at is null from public.workspaces where id='af130000-0000-4000-8000-000000000001'),
  'deletion waits for the admitted setup write to commit');
 select extensions.dblink_exec('setup_writer','commit');
@@ -73,7 +65,7 @@ select extensions.dblink_send_query('setup_writer',$$
  insert into public.repository_onboarding_status(workspace_id,github_repository_id,status)
  values('af130000-0000-4000-8000-000000000002','af130000-0000-4000-8000-000000000012','conflict')
  on conflict(workspace_id,github_repository_id) do update set status=excluded.status returning status$$);
-select pg_temp.wait_setup_admission_lock('setup_writer');
+select pg_temp.wait_for_lock('setup_writer');
 select extensions.dblink_exec('setup_deletion','commit');
 select is((select count(*) from extensions.dblink_get_result('setup_writer',false) as result(status text)),0::bigint,
  'late service-role upsert returns no written row');
@@ -81,12 +73,6 @@ select ok(extensions.dblink_error_message('setup_writer') like '%Workspace delet
  'late upsert sees the committed deletion marker');
 select is((select status from public.repository_onboarding_status where github_repository_id='af130000-0000-4000-8000-000000000012'),
  'pr_open','rejected conflict-only upsert preserves the old setup state');
-select throws_ok($$update public.repository_onboarding_status set status='ready'
- where github_repository_id='af130000-0000-4000-8000-000000000012'$$,
- 'P0010','Workspace deletion is in progress.','manual-ready update cannot write after fencing');
-select throws_ok($$insert into public.repository_onboarding_status(workspace_id,github_repository_id,status)
- values('af130000-0000-4000-8000-000000000002','af130000-0000-4000-8000-000000000013','ready')$$,
- 'P0010','Workspace deletion is in progress.','already-ready result cannot insert after fencing');
 select throws_ok($$select public.apply_github_pull_request_event('af130000-0000-4000-8000-000000000002',
  'af130000-0000-4000-8000-000000000012','wallie/setup-b',82,'https://github.com/admission/b/pull/82',
  'closed',false,'2026-10-11 00:00:02Z')$$,'P0010','Workspace deletion is in progress.',

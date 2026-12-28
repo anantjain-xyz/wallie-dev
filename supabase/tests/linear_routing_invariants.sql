@@ -12,15 +12,6 @@ returns public.factory_linear_stage_routing language sql as $$
   select public.save_factory_linear_stage_routing(pg_temp.fx(2), (select id from default_factory), pg_temp.fx(1),
     rework, land, check_revision, displayed)
 $$;
--- One poll that reads the issue in the state span number `span`, which began `span` seconds after creation.
-create function pg_temp.observe(target uuid, span integer, status text) returns text language sql as $$
-  select applied.outcome from public.sessions session cross join lateral public.apply_linear_session_transition(session.id,
-    session.workspace_id, session.linear_issue_id, session.updated_at,
-    (select updated_at from public.workspace_linear_routing where workspace_id = session.workspace_id), 'span-' || span,
-    session.created_at + span * interval '1 second', 'state-' || status, session.created_at + span * interval '1 second',
-    status, 'codex', 'gpt-5.5', 'project') applied
-  where session.id = target
-$$;
 create function pg_temp.session_rows(target uuid) returns jsonb language sql as $$
   select pg_temp.stored(target) - 'internal.session_linear_transition_receipts'
 $$;

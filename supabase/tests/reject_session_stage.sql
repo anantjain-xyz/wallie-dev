@@ -2,15 +2,9 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(29);
 set local "request.jwt.claim.role" = 'service_role';
 
-select has_function(
-  'public',
-  'reject_session_stage',
-  array['uuid', 'uuid', 'integer', 'text', 'text', 'text', 'uuid', 'uuid', 'text', 'uuid'],
-  'transactional reject RPC exists'
-);
 select function_privs_are(
   'public',
   'reject_session_stage',
@@ -101,19 +95,19 @@ select throws_ok(
 );
 
 -- A session in review names its artifact (zz_enforce_session_review_artifact_*).
-insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
-select 'b1b2c3d4-0001-4000-8000-000000000001', result.session_id, session.current_stage_id, stage.slug, 1,
-  to_jsonb('# Plan'::text)
-from phase_session result
-join public.sessions session on session.id = result.session_id
-join public.pipeline_stages stage on stage.id = session.current_stage_id;
-
-update public.sessions session
-set phase_status = 'awaiting_review', current_artifact_version = 1,
-  current_artifact_id = (select artifact.id from public.session_artifacts artifact
-    where artifact.session_id=session.id and artifact.stage_id=session.current_stage_id and artifact.version=1)
-from phase_session result
-where session.id = result.session_id;
+create function pg_temp.put_in_review(p_session_id uuid) returns void language sql as $$
+  insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+  select session.workspace_id, session.id, session.current_stage_id, stage.slug, 1, to_jsonb('# Plan'::text)
+  from public.sessions session
+  join public.pipeline_stages stage on stage.id = session.current_stage_id
+  where session.id = p_session_id;
+  update public.sessions session
+  set phase_status = 'awaiting_review', current_artifact_version = 1,
+    current_artifact_id = (select artifact.id from public.session_artifacts artifact
+      where artifact.session_id=session.id and artifact.stage_id=session.current_stage_id and artifact.version=1)
+  where session.id = p_session_id;
+$$;
+select pg_temp.put_in_review(session_id) from phase_session;
 
 select throws_ok(
   $$
@@ -183,31 +177,7 @@ set status = 'success'
 from happy_session result
 where run.id = result.run_id;
 
-insert into public.session_artifacts (
-  workspace_id,
-  session_id,
-  stage_id,
-  stage_slug,
-  version,
-  artifact_json
-)
-select
-  'b1b2c3d4-0001-4000-8000-000000000001',
-  result.session_id,
-  session.current_stage_id,
-  stage.slug,
-  1,
-  to_jsonb('# Plan'::text)
-from happy_session result
-join public.sessions session on session.id = result.session_id
-join public.pipeline_stages stage on stage.id = session.current_stage_id;
-
-update public.sessions session
-set phase_status = 'awaiting_review', current_artifact_version = 1,
-  current_artifact_id = (select artifact.id from public.session_artifacts artifact
-    where artifact.session_id=session.id and artifact.stage_id=session.current_stage_id and artifact.version=1)
-from happy_session result
-where session.id = result.session_id;
+select pg_temp.put_in_review(session_id) from happy_session;
 
 select throws_ok(
   $$
@@ -297,31 +267,7 @@ from public.create_session_with_first_job(
   null
 );
 
-insert into public.session_artifacts (
-  workspace_id,
-  session_id,
-  stage_id,
-  stage_slug,
-  version,
-  artifact_json
-)
-select
-  'b1b2c3d4-0001-4000-8000-000000000001',
-  result.session_id,
-  session.current_stage_id,
-  stage.slug,
-  1,
-  to_jsonb('# Plan'::text)
-from adopt_session result
-join public.sessions session on session.id = result.session_id
-join public.pipeline_stages stage on stage.id = session.current_stage_id;
-
-update public.sessions session
-set phase_status = 'awaiting_review', current_artifact_version = 1,
-  current_artifact_id = (select artifact.id from public.session_artifacts artifact
-    where artifact.session_id=session.id and artifact.stage_id=session.current_stage_id and artifact.version=1)
-from adopt_session result
-where session.id = result.session_id;
+select pg_temp.put_in_review(session_id) from adopt_session;
 
 -- A legacy partial rejection may have saved feedback before enqueue failed.
 -- The successful retry must replace that feedback on the same unique target.
@@ -380,31 +326,7 @@ from public.create_session_with_first_job(
   null
 );
 
-insert into public.session_artifacts (
-  workspace_id,
-  session_id,
-  stage_id,
-  stage_slug,
-  version,
-  artifact_json
-)
-select
-  'b1b2c3d4-0001-4000-8000-000000000001',
-  result.session_id,
-  session.current_stage_id,
-  stage.slug,
-  1,
-  to_jsonb('# Plan'::text)
-from zombie_session result
-join public.sessions session on session.id = result.session_id
-join public.pipeline_stages stage on stage.id = session.current_stage_id;
-
-update public.sessions session
-set phase_status = 'awaiting_review', current_artifact_version = 1,
-  current_artifact_id = (select artifact.id from public.session_artifacts artifact
-    where artifact.session_id=session.id and artifact.stage_id=session.current_stage_id and artifact.version=1)
-from zombie_session result
-where session.id = result.session_id;
+select pg_temp.put_in_review(session_id) from zombie_session;
 
 update public.agent_runs run
 set status = 'success', finished_at = now()
@@ -465,31 +387,7 @@ from public.create_session_with_first_job(
   null
 );
 
-insert into public.session_artifacts (
-  workspace_id,
-  session_id,
-  stage_id,
-  stage_slug,
-  version,
-  artifact_json
-)
-select
-  'b1b2c3d4-0001-4000-8000-000000000001',
-  result.session_id,
-  session.current_stage_id,
-  stage.slug,
-  1,
-  to_jsonb('# Plan'::text)
-from publishing_session result
-join public.sessions session on session.id = result.session_id
-join public.pipeline_stages stage on stage.id = session.current_stage_id;
-
-update public.sessions session
-set phase_status = 'awaiting_review', current_artifact_version = 1,
-  current_artifact_id = (select artifact.id from public.session_artifacts artifact
-    where artifact.session_id=session.id and artifact.stage_id=session.current_stage_id and artifact.version=1)
-from publishing_session result
-where session.id = result.session_id;
+select pg_temp.put_in_review(session_id) from publishing_session;
 
 update public.agent_runs run
 set status = 'running', started_at = now()

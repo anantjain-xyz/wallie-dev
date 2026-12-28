@@ -88,17 +88,7 @@ $$;
 commit;
 begin;
 
-create function pg_temp.wait_lifecycle_lock(target_application text)
-returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
-  while not exists(select 1 from pg_catalog.pg_stat_activity
-    where application_name=target_application and wait_event_type='Lock') loop
-    if clock_timestamp()>deadline then raise exception 'Lifecycle contender did not reach the expected lock'; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 create function pg_temp.lifecycle_approve_sql(fixture integer)
 returns text language sql as $$
   select format('select * from public.approve_session_stage(%L,%L,%L,%L,1,%L,%L,%L,%L,0)',
@@ -132,7 +122,7 @@ select extensions.dblink_exec('lifecycle_owner','begin');
 create temp table first_successor as select * from extensions.dblink('lifecycle_owner',
   'select job_id,run_id from ('||pg_temp.lifecycle_approve_sql(1)||') decision') as successor(job_id uuid,run_id uuid);
 select extensions.dblink_send_query('lifecycle_contender','select count(*) from ('||pg_temp.lifecycle_approve_sql(1)||') decision');
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 select is((select accepted from extensions.dblink_get_result('lifecycle_contender') as result(accepted bigint)),0::bigint,
   'duplicate approval rechecks the changed stage after waiting and cannot enqueue again');
@@ -153,7 +143,7 @@ select extensions.dblink_exec('lifecycle_owner','begin');
 create temp table rejected_successor as select * from extensions.dblink('lifecycle_owner',
   'select job_id,run_id from ('||pg_temp.lifecycle_reject_sql(2)||') decision') as successor(job_id uuid,run_id uuid);
 select extensions.dblink_send_query('lifecycle_contender','select count(*) from ('||pg_temp.lifecycle_approve_sql(2)||') decision');
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 select is((select accepted from extensions.dblink_get_result('lifecycle_contender') as result(accepted bigint)),0::bigint,
   'approval waiting behind rejection cannot create a competing next-stage generation');
@@ -173,7 +163,7 @@ select extensions.dblink_exec('lifecycle_owner','begin');
 select is((select accepted from extensions.dblink('lifecycle_owner','select count(*) from ('||pg_temp.lifecycle_approve_sql(3)||') decision')
   as result(accepted bigint)),1::bigint,'first approval owns the inverse race');
 select extensions.dblink_send_query('lifecycle_contender','select count(*) from ('||pg_temp.lifecycle_reject_sql(3)||') decision');
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 select is((select count(*) from extensions.dblink_get_result('lifecycle_contender',false) as result(accepted bigint)),0::bigint,
   'rejection waiting behind approval returns no accepted revision');
@@ -193,7 +183,7 @@ create temp table canceled_successor as select * from extensions.dblink('lifecyc
 select extensions.dblink_send_query('lifecycle_contender',format(
   'select * from public.cancel_session_job_attempts(%L,%L,%L,null,true)',
   (select session_id from lifecycle_race_targets where n=4),'b1b2c3d4-0001-4000-8000-000000000001','Cancel after approval'));
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 create temp table cancellation_receipt as select * from extensions.dblink_get_result('lifecycle_contender')
   as result(job_ids uuid[],run_ids uuid[]);
@@ -225,7 +215,7 @@ from lifecycle_race_targets target where n=5;
 select extensions.dblink_send_query('lifecycle_contender',format(
   'select count(*) from public.pin_session_job_git_input(%L,1,%L,%L,%L,%L)',target.job_id,target.run_id,
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))) from lifecycle_race_targets target where n=5;
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 select is((select bound from extensions.dblink_get_result('lifecycle_contender') as result(bound bigint)),0::bigint,
   'first pin rechecks cancellation after its session lock wait');
@@ -255,7 +245,7 @@ where target.n=6;
 select extensions.dblink_send_query('lifecycle_contender',format(
   'select count(*) from public.pin_session_job_git_input(%L,1,%L,%L,%L,%L)',target.job_id,target.run_id,
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))) from lifecycle_race_targets target where n=6;
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 select is((select bound from extensions.dblink_get_result('lifecycle_contender') as result(bound bigint)),0::bigint,
   'old attempt cannot bind after the replacement claim commits');
@@ -280,7 +270,7 @@ create temp table manual_successor as select * from extensions.dblink('lifecycle
   'select job_id,run_id from ('||pg_temp.lifecycle_enqueue_sql(7)||') queued') as queued(job_id uuid,run_id uuid);
 select extensions.dblink_send_query('lifecycle_contender',
   'select job_id,run_id,created from ('||pg_temp.lifecycle_enqueue_sql(7)||') queued');
-select pg_temp.wait_lifecycle_lock('lifecycle_contender');
+select pg_temp.wait_for_lock('lifecycle_contender');
 select extensions.dblink_exec('lifecycle_owner','commit');
 create temp table manual_duplicate as select * from extensions.dblink_get_result('lifecycle_contender')
   as queued(job_id uuid,run_id uuid,created boolean);

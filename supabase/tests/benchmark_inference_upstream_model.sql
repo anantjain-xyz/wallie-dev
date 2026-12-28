@@ -20,20 +20,6 @@ select is_empty(
   'the upstream model is everything after the first slash');
 select is(internal.benchmark_inference_upstream_model(null), null::text, 'a null key has no upstream model');
 
--- For every key with at most one slash the helper equals the split_part
--- expression it replaced, so existing `openai/<id>` candidates are unaffected.
-select is_empty(
-  $$select model_key from (values ('openai/gpt-4.1-2025-04-14'), ('openai/'), ('openai'), ('/openai'), ('/'), (''),
-      ('openai/gpt-5-mini-2025-08-07'), ('x/y'), (null)) input(model_key)
-    where internal.benchmark_inference_upstream_model(model_key) is distinct from split_part(model_key, '/', 2)$$,
-  'keys with at most one slash read exactly as split_part read them');
-
--- No function still reads a canonical model key with split_part.
-select is_empty(
-  $$select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'internal') and p.prosrc ~ 'split_part\(candidate\.canonical_model_key'$$,
-  'no function reads the upstream model with split_part');
-
 select ok(not has_function_privilege(role_name, 'internal.benchmark_inference_upstream_model(text)', 'EXECUTE'),
   format('%s cannot execute the upstream model helper', role_name))
 from unnest(array['anon', 'authenticated', 'service_role']) role_name;

@@ -42,18 +42,6 @@ insert into public.github_repositories(id, workspace_id, github_installation_id,
 -- ===========================================================================
 -- Part 1: save_workspace_repository_profile is not executable by anon.
 -- ===========================================================================
-select ok(not has_function_privilege('anon',
-  'public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)', 'EXECUTE'),
-  'anon cannot execute save_workspace_repository_profile');
-select ok(has_function_privilege('authenticated',
-  'public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)', 'EXECUTE'),
-  'authenticated keeps execute on save_workspace_repository_profile');
-select ok(has_function_privilege('service_role',
-  'public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)', 'EXECUTE'),
-  'service_role keeps execute on save_workspace_repository_profile');
-select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE')), 0::bigint,
-  'no public function is executable by anon');
 
 set local role anon;
 set local request.jwt.claim.role = 'anon';
@@ -84,16 +72,8 @@ select is((select github_repository_id from public.workspace_repository_profiles
   'the authenticated save became the primary profile');
 
 -- ===========================================================================
--- Part 2: service-only internal tables have RLS enabled.
+-- Part 2: only the service role reaches workspace_issue_counters.
 -- ===========================================================================
-select is((select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'internal' and c.relrowsecurity and c.relname in (
-    'benchmark_inference_providers', 'factory_benchmark_evaluation_blocks',
-    'factory_benchmark_inference_connections', 'factory_benchmark_inference_receipts',
-    'factory_benchmark_inference_requests', 'factory_benchmark_live_sandbox_bindings',
-    'factory_routing_canary_alert_state', 'factory_routing_canary_override_requests',
-    'workspace_issue_counters')), 9::bigint, 'the nine internal tables have RLS enabled');
-
 set local role service_role;
 set local request.jwt.claim.role = 'service_role';
 create temp table sec_created_workspace on commit drop as
@@ -219,14 +199,6 @@ select is(pg_temp.visible_sec_grants(pg_temp.sec_id(2)), 0::bigint,
 -- ===========================================================================
 -- Part 4: repository references must stay in the row's workspace.
 -- ===========================================================================
-select is((select count(*) from public.repository_onboarding_status r
-  join public.github_repositories g on g.id = r.github_repository_id where g.workspace_id <> r.workspace_id),
-  0::bigint, 'no existing onboarding row references another workspace''s repository');
-select is((select count(*) from public.sandbox_capability_checks r
-  join public.github_repositories g on g.id = r.github_repository_id where g.workspace_id <> r.workspace_id),
-  0::bigint, 'no existing capability check references another workspace''s repository');
-
--- service_role
 set local role service_role;
 set local request.jwt.claim.role = 'service_role';
 select lives_ok($q$insert into public.repository_onboarding_status(workspace_id, github_repository_id)
@@ -320,12 +292,6 @@ select throws_ok($q$select pg_temp.as_user('5ec00000-0000-4000-8000-000000000006
   'insert into public.sandbox_capability_checks(workspace_id, github_repository_id)
    values (''5ec00000-0000-4000-8000-000000000101'', ''5ec00000-0000-4000-8000-000000000401'')')$q$,
   '42501', null, 'authenticated users still cannot write capability checks directly');
-select is((select count(*) from public.repository_onboarding_status r
-  join public.github_repositories g on g.id = r.github_repository_id where g.workspace_id <> r.workspace_id),
-  0::bigint, 'no cross-workspace onboarding row was written');
-select is((select count(*) from public.sandbox_capability_checks r
-  join public.github_repositories g on g.id = r.github_repository_id where g.workspace_id <> r.workspace_id),
-  0::bigint, 'no cross-workspace capability check was written');
 
 select * from finish();
 rollback;

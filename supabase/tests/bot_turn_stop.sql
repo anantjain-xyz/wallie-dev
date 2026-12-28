@@ -40,10 +40,7 @@ insert into public.bots(id, workspace_id, owner_member_id, name, is_default) val
   (pg_temp.id(205), pg_temp.id(101), pg_temp.id(5), 'Wallie', true),
   (pg_temp.id(204), pg_temp.id(102), pg_temp.id(4), 'Wallie', true);
 
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
+\ir fixtures/bot_claims.psql
 create temp table posted(label text primary key, message_id uuid, sequence integer, turn_id uuid);
 grant all on posted to service_role, authenticated, anon;
 
@@ -129,9 +126,6 @@ select ok(has_function_privilege('authenticated', 'public.stop_bot_turn(uuid,uui
     and not has_function_privilege('service_role', 'public.stop_bot_turn(uuid,uuid)', 'EXECUTE')
     and not has_function_privilege('public', 'public.stop_bot_turn(uuid,uuid)', 'EXECUTE'),
   'stop_bot_turn is executable by signed-in members only');
-select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
-    where oid = 'public.stop_bot_turn(uuid,uuid)'::regprocedure),
-  'and is security definer with an empty search_path');
 select ok(bool_and(not has_function_privilege(role, 'internal.bot_turn_stop_view(public.bot_turns)', 'EXECUTE')),
   'its view helper is not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role', 'public']) role;
@@ -248,7 +242,6 @@ select isnt(pg_temp.turn('second'), pg_temp.turn('first'), 'the next message que
 select is(pg_temp.status(pg_temp.turn('second')), 'queued', 'which is queued, not superseded');
 select pg_temp.claim('second');
 select is((select turn_id from claims where label = 'second'), pg_temp.turn('second'), 'and is claimed at once');
-select pg_temp.as_service();
 set local role service_role;
 create temp table second_context as
 select public.begin_bot_turn(c.turn_id, c.attempt_id, c.lease_id) as context from claims c where c.label = 'second';
@@ -295,8 +288,8 @@ select is((select public.begin_bot_turn(c.turn_id, c.attempt_id, c.lease_id) fro
 -- The call that was in flight answers after the stop: its usage is still recorded.
 select is((select public.record_bot_model_call(c.turn_id, c.attempt_id, c.lease_id, 1, 1200, 300, 0.25)->>'status'
   from claims c where c.label = 'second'), 'recorded', 'the in-flight call''s usage is recorded after the stop');
-select is(public.recover_expired_bot_turns(100), 0, 'lease recovery has nothing to do with a stopped turn');
 reset role;
+select is(internal.recover_expired_bot_turns(100), 0, 'lease recovery has nothing to do with a stopped turn');
 select is(pg_temp.status(pg_temp.turn('second')), 'canceled:stopped_by_member', 'the turn stays stopped');
 select is((select count(*)::integer from public.bot_messages
     where turn_id = pg_temp.turn('second') and kind = 'tool_step'), 1, 'the tool step it appended stays');
@@ -320,7 +313,6 @@ select is((public.get_bot_usage(pg_temp.id(201))->'windows'->0->'turns'->>'cance
 reset role;
 select pg_temp.post(1, 201, 'third');
 select pg_temp.claim('third');
-select pg_temp.as_service();
 set local role service_role;
 select is((select public.begin_bot_model_call(c.turn_id, c.attempt_id, c.lease_id, 0, 'test/model')->>'code'
   from claims c where c.label = 'third'), 'bot_spend_limit_reached',

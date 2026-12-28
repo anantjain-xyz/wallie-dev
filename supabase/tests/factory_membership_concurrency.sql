@@ -50,20 +50,7 @@ select is((select role from public.read_factory_scope(
 commit;
 
 begin;
-create function pg_temp.wait_factory_membership_lock() returns void language plpgsql as $$
-declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
-begin
-  while not exists (
-    select 1 from pg_catalog.pg_stat_activity
-    where application_name = 'factory_member_contender' and wait_event_type = 'Lock'
-  ) loop
-    if clock_timestamp() > deadline then
-      raise exception 'Expected factory membership lock boundary not reached';
-    end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 
 select extensions.dblink_connect('factory_member_owner', coalesce(nullif(current_setting('wallie.test_db_connection', true), ''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
@@ -86,7 +73,7 @@ select extensions.dblink_send_query('factory_member_contender', $sql$
     '55a00000-0000-4000-8000-000000000001', '55a00000-0002-4000-8000-000000000002', 'manager'
   )
 $sql$);
-select pg_temp.wait_factory_membership_lock();
+select pg_temp.wait_for_lock('factory_member_contender');
 select is((select count(*) from extensions.dblink('factory_member_owner', $sql$
   select id from public.remove_workspace_member('55a00000-0002-4000-8000-000000000002',
     '55a00000-0001-4000-8000-000000000001')
@@ -115,7 +102,7 @@ select extensions.dblink_send_query('factory_member_contender', $sql$
     '55a00000-0000-4000-8000-000000000003'
   )
 $sql$);
-select pg_temp.wait_factory_membership_lock();
+select pg_temp.wait_for_lock('factory_member_contender');
 select extensions.dblink_exec('factory_member_owner', 'commit');
 select is((select count(*) from extensions.dblink_get_result('factory_member_contender', false) as result(id uuid)),
   0::bigint, 'revocation winning the factory lock blocks the queued command');
@@ -138,7 +125,7 @@ select extensions.dblink_send_query('factory_member_contender', $sql$
     '55a00000-0000-4000-8000-000000000001', 'delegation', 'stale-delegation'
   )
 $sql$);
-select pg_temp.wait_factory_membership_lock();
+select pg_temp.wait_for_lock('factory_member_contender');
 select extensions.dblink_exec('factory_member_owner', 'commit');
 select is((select count(*) from extensions.dblink_get_result('factory_member_contender', false) as result(id uuid)),
   0::bigint, 'concurrent writes against the same displayed slug cannot both succeed');

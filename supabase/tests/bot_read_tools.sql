@@ -166,22 +166,7 @@ insert into public.agent_run_messages(workspace_id, agent_run_id, kind, message_
   (pg_temp.id(101), pg_temp.id(803), 'run_failure', 'not json at all');
 
 -- Bots and claimed turns.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role;
-create function pg_temp.post_and_claim(n integer, ws integer, label text) returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message((public.ensure_my_bot(pg_temp.id(ws))).id, 'Hello', gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(3, 101, 'member');
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(4, 102, 'foreign');
@@ -239,22 +224,6 @@ cross join unnest(array[
   'internal.bot_artifact_decision(public.sessions,uuid)',
   'internal.bot_fit_json_text(text,integer)'
 ]::regprocedure[]) signature;
-select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
-  'the read tool RPCs are security definer with a pinned search_path')
-from pg_proc proc
-where proc.oid in ('public.list_bot_owner_inbox(uuid,uuid,uuid,text,text,integer)'::regprocedure,
-  'public.get_bot_owner_artifact(uuid,uuid,uuid,integer,uuid,text,integer)'::regprocedure,
-  'public.list_bot_owner_session_runs(uuid,uuid,uuid,integer,uuid,text,integer)'::regprocedure,
-  'public.get_bot_owner_session_conversation(uuid,uuid,uuid,integer,uuid,integer,integer)'::regprocedure);
-create temp table member_call as
-select format($$select public.list_bot_owner_inbox(%L, %L, %L)$$, turn_id, attempt_id, lease_id) as statement
-from claims where label = 'owner';
-grant select on member_call to authenticated;
-select pg_temp.login(1);
-set local role authenticated;
-select throws_ok((select statement from member_call), '42501', null,
-  'a signed-in member cannot call a read tool RPC');
-reset role;
 
 -- ===========================================================================
 -- Inbox

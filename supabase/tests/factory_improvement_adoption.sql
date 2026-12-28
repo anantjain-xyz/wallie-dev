@@ -52,12 +52,6 @@ select is((select max(activation_number) from public.factory_definition_activati
   join live_scope scope on (scope.workspace_id,scope.factory_id) = (activation.workspace_id,activation.factory_id)),2::bigint,
   'failed adoption checks leave the active factory unchanged');
 
-select public.set_git_continuity_release(true,revision,'Transactional improvement admission fixture')
-from public.get_git_continuity_release_state() where not enabled;
-insert into internal.workspace_issue_counters(workspace_id,last_issue_number)
-select scope.workspace_id,max(session.number) from live_scope scope
-join public.sessions session on session.workspace_id = scope.workspace_id group by scope.workspace_id
-on conflict (workspace_id) do update set last_issue_number = excluded.last_issue_number;
 create function pg_temp.admit_improvement_session(p_request_id uuid,p_title text)
 returns uuid language sql as $$
   select admitted.session_id from live_scope scope cross join lateral public.create_session_once_with_first_job(

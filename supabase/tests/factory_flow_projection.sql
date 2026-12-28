@@ -18,16 +18,17 @@ $$;
 update internal.factory_outcome_capture_coverage set live_from = pg_temp.flow_time(-3600)
 where source in ('lifecycle', 'pull_requests', 'deployments');
 
-do $$
-declare batch jsonb;
+create function pg_temp.drain_flow() returns void language plpgsql as $$
 begin
   for attempt in 1..20 loop
-    batch := public.process_factory_flow_projection(50);
-    if not (batch->>'hasMore')::boolean then return; end if;
+    if not (public.process_factory_flow_projection(50)->>'hasMore')::boolean then return; end if;
   end loop;
-  raise exception 'Could not drain the local seed projection queue.';
+  raise exception 'Could not drain the flow projection fixture.';
 end;
 $$;
+
+-- Clears the queue the local seed data left.
+select pg_temp.drain_flow();
 
 insert into auth.users(id, email) values
   (pg_temp.flow_id(1), 'flow-projection-owner@example.test'),
@@ -73,15 +74,6 @@ create function pg_temp.observe_flow(
     p_attempt_count => p_attempt, p_stage_id => session.current_stage_id,
     p_artifact_id => pg_temp.flow_id(p_artifact_slot), p_status => p_status
   ) from public.sessions session where session.id = pg_temp.flow_id(p_session_slot)
-$$;
-
-create function pg_temp.drain_flow() returns void language plpgsql as $$
-begin
-  for attempt in 1..20 loop
-    if not (public.process_factory_flow_projection(50)->>'hasMore')::boolean then return; end if;
-  end loop;
-  raise exception 'Could not drain the flow projection fixture.';
-end;
 $$;
 
 select pg_temp.observe_flow('job.queued', 'job', 201, 10, p_job_slot => 201, p_attempt => 1, p_status => 'queued');
@@ -525,14 +517,7 @@ insert into public.sessions(id, workspace_id, factory_id, number, title, creator
 select pg_temp.flow_id(1000 + slot), pg_temp.flow_id(4), pg_temp.flow_factory(), 1000 + slot,
   'Bounded export request', pg_temp.flow_id(11), pg_temp.flow_id(20), pg_temp.flow_id(21), pg_temp.flow_time(300 + slot)
 from generate_series(1, 101) slot;
-do $$
-begin
-  for batch in 1..20 loop
-    if not (public.process_factory_flow_projection(50)->>'hasMore')::boolean then return; end if;
-  end loop;
-  raise exception 'Could not drain the bounded export projection fixture.';
-end;
-$$;
+select pg_temp.drain_flow();
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
@@ -566,8 +551,6 @@ select ok(not exists (select 1 from internal.factory_analytics_exports where id 
   'worker retention purges expired payloads and preserves unexpired frozen snapshots');
 
 -- Failure waits, still-failed sessions and the publication seam.
-reset role;
-set local request.jwt.claim.role = 'service_role';
 insert into public.sessions(id, workspace_id, factory_id, number, title, creator_member_id, pipeline_id, current_stage_id, created_at)
 select pg_temp.flow_id(slot), pg_temp.flow_id(4), pg_temp.flow_factory(), slot, title, pg_temp.flow_id(11),
   pg_temp.flow_id(20), pg_temp.flow_id(21), pg_temp.flow_time(start)

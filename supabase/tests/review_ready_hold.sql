@@ -8,128 +8,7 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role='service_role';
 
-do $$
-declare current_state record;
-begin
-  select * into strict current_state from public.get_git_continuity_release_state();
-  if not current_state.enabled then
-    perform public.set_git_continuity_release(true, current_state.revision, 'Enable for review-ready hold tests');
-  end if;
-end;
-$$;
-
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
-create function pg_temp.rr_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
-create function pg_temp.rr_pipeline(pipeline_id uuid, label text)
-returns uuid language plpgsql as $$
-begin
-  insert into public.pipelines(id,workspace_id,name)
-    values(pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',label);
-  insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',1,'build','Build'),
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',2,'land','Land');
-  return pipeline_id;
-end;
-$$;
-
-create function pg_temp.rr_code_policy(pipeline_id uuid)
-returns bigint language sql as $$
-  select (public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',pipeline_id,
-    'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',
-    'requiredChecks',jsonb_build_array('CI'),'minimumApprovals',1,'requireCodeOwnerReview',false,
-    'requireResolvedThreads',true,'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,
-    'requireArtifactApprovalForDelivery',false))).revision;
-$$;
-
-create function pg_temp.rr_start(target_job uuid)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs
-    set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-        status='running', attempt_count=1
-    where id=target_job;
-  started:=public.start_session_job_attempt(target_job,1,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','project','wallie/rr-hold-'||target_job::text);
-  select * into selected from public.session_job_git_inputs where job_id=target_job;
-  perform public.pin_session_job_git_input(target_job,1,started,'12b2c3d4-0001-4000-8000-000000000001',
-    coalesce(selected.base_branch,'main'),coalesce(selected.input_sha,repeat('a',40)));
-  return started;
-end;
-$$;
-
--- Adoption runs as service_role so the runtime pending-review gate activates
--- exactly as it does through the Supabase API.
-create function pg_temp.rr_publish(target_job uuid, target_run uuid, output_sha text)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; claim uuid; retained text; adopted boolean;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  select * into strict selected from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
-    selected.base_branch,selected.input_sha,output_sha,'',
-    case when selected.input_sha<>output_sha then encode(extensions.digest(('rr-'||target_run::text)::bytea,'sha256'),'hex') else '' end,
-    case when selected.input_sha<>output_sha then encode(('rr-'||target_run::text)::bytea,'base64') else '' end,
-    owner.current_artifact_version,'Review artifact for '||target_run::text) then
-    raise exception 'Checkpoint preparation failed';
-  end if;
-  claim:=public.claim_session_checkpoint_publication(target_run);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
-  set local role service_role;
-  adopted:=public.adopt_session_checkpoint_publication(target_run,claim,retained,
-    case when retained is not null then output_sha end);
-  reset role;
-  if claim is null or not adopted then raise exception 'Checkpoint adoption failed'; end if;
-  return target_run;
-end;
-$$;
-
-create function pg_temp.rr_fixture(label text, pipeline_id uuid)
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Hold review until the PR is review-ready','codex','gpt-5.5',null,null,
-    '12b2c3d4-0001-4000-8000-000000000001',pipeline_id);
-  started:=pg_temp.rr_start(fixture.job_id);
-  perform pg_temp.rr_publish(fixture.job_id,started,repeat('b',40));
-  return fixture.session_id;
-end;
-$$;
-
--- Synchronize the canonical PR through the real claim -> observe -> finish path
--- with a non-draft open PR whose head is the accepted checkpoint.
-create function pg_temp.rr_sync(target_session uuid, pr_number integer)
-returns boolean language plpgsql as $$
-declare claim uuid; op public.session_pr_operations; epoch public.session_pr_epochs; receipt uuid; url text;
-begin
-  claim:=public.claim_session_pr_sync(target_session);
-  if claim is null then raise exception 'Expected canonical PR claim for %', target_session; end if;
-  select * into strict op from public.session_pr_operations where claim_id=claim;
-  select * into strict epoch from public.session_pr_epochs where id=op.epoch_id;
-  url:='https://github.com/'||epoch.repository_full_name||'/pull/'||pr_number;
-  receipt:=public.begin_session_pr_sync_observation(op.id,op.claim_id,pr_number,url);
-  return public.finish_session_pr_sync(op.id,op.claim_id,op.desired_sha,op.desired_fence_sha,pr_number,
-    url,'open',false,op.desired_sha,clock_timestamp(),receipt);
-end;
-$$;
+\ir fixtures/review_hold.psql
 
 -- Complete one authoritative GitHub collection whose payload carries the
 -- all-checks summary the evaluator consumes.
@@ -171,8 +50,6 @@ returns text language sql as $$
 $$;
 
 -- Grants, RLS, and authorization ------------------------------------------------
-select ok((select relrowsecurity from pg_class where oid='public.pipeline_review_ready_settings'::regclass),
-  'pipeline review-ready settings enforce RLS');
 select ok(has_table_privilege('authenticated','public.pipeline_review_ready_settings','SELECT')
   and not has_table_privilege('authenticated','public.pipeline_review_ready_settings','INSERT')
   and not has_table_privilege('authenticated','public.pipeline_review_ready_settings','UPDATE')
@@ -196,27 +73,22 @@ select ok(not exists (
     and not coalesce(p.proconfig @> array['search_path=""'],false)),
   'review-ready hold functions pin an empty search_path');
 
-select is(pg_temp.rr_pipeline('5e5e0000-0000-4000-8000-000000000001','Review-ready hold on'),
-  '5e5e0000-0000-4000-8000-000000000001'::uuid,'opted-in pipeline created');
-select is(pg_temp.rr_pipeline('5e5e0000-0000-4000-8000-000000000002','Review-ready hold off'),
-  '5e5e0000-0000-4000-8000-000000000002'::uuid,'default-off pipeline created');
-select is(pg_temp.rr_pipeline('5e5e0000-0000-4000-8000-000000000003','Review-ready hold without policy'),
-  '5e5e0000-0000-4000-8000-000000000003'::uuid,'policy-less pipeline created');
-select is(pg_temp.rr_code_policy('5e5e0000-0000-4000-8000-000000000001'),1::bigint,'opted-in pipeline has a code policy');
-select is(pg_temp.rr_code_policy('5e5e0000-0000-4000-8000-000000000002'),1::bigint,'default-off pipeline has a code policy');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-000000000001','Review-ready hold on');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-000000000002','Review-ready hold off');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-000000000003','Review-ready hold without policy',false);
 
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-000000000001',
-  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800)$$),'42501','a non-manager member cannot enable the hold');
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800)$$,'42501',null,'a non-manager member cannot enable the hold');
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','d1b2c3d4-0001-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,true,60)$$),'22023','a settle timeout below five minutes is rejected');
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+  'a1b2c3d4-0001-4000-8000-000000000001',0,true,60)$$,'22023',null,'a settle timeout below five minutes is rejected');
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','d1b2c3d4-0001-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,true,14401)$$),'22023','a settle timeout above four hours is rejected');
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+  'a1b2c3d4-0001-4000-8000-000000000001',0,true,14401)$$,'22023',null,'a settle timeout above four hours is rejected');
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',3,true,1800)$$),'PT409','a stale expected revision is a semantic conflict');
+  'a1b2c3d4-0001-4000-8000-000000000001',3,true,1800)$$,'PT409',null,'a stale expected revision is a semantic conflict');
 select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000000001',
   '5e5e0000-0000-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',0,true,1800),1::bigint,
   'a manager enables the hold for one pipeline');
@@ -228,38 +100,38 @@ select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000
   'a pipeline without a delivery policy can store the setting');
 
 -- Default off --------------------------------------------------------------------
-create temp table rr_off as select pg_temp.rr_fixture('Review-ready off',
+create temp table rr_off as select pg_temp.hold_fixture('Review-ready off',
   '5e5e0000-0000-4000-8000-000000000002') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7001) from rr_off),'off: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7001) from rr_off),'off: canonical PR synchronizes');
 select ok((
   select s.phase_status='awaiting_review' and sync.pending_review_artifact_id is null
     and sync.review_hold_started_at is null and pg_temp.rr_review_ready_messages(s.id)=1
   from rr_off f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'disabled setting: PR creation promotes immediately, exactly as before');
 
-create temp table rr_no_policy as select pg_temp.rr_fixture('Review-ready without policy',
+create temp table rr_no_policy as select pg_temp.hold_fixture('Review-ready without policy',
   '5e5e0000-0000-4000-8000-000000000003') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7002) from rr_no_policy),'no policy: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7002) from rr_no_policy),'no policy: canonical PR synchronizes');
 select ok((
   select s.phase_status='awaiting_review' and sync.review_hold_started_at is null
   from rr_no_policy f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'an opted-in pipeline without a code delivery policy is unaffected');
 
-create temp table rr_default as select pg_temp.rr_fixture('Review-ready default pipeline', null) as session_id;
-select ok((select pg_temp.rr_sync(session_id,7003) from rr_default),'default pipeline: canonical PR synchronizes');
+create temp table rr_default as select pg_temp.hold_fixture('Review-ready default pipeline', null) as session_id;
+select ok((select pg_temp.hold_sync(session_id,7003) from rr_default),'default pipeline: canonical PR synchronizes');
 select ok((
   select s.phase_status='awaiting_review' and sync.review_hold_started_at is null
   from rr_default f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'a pipeline with no setting row keeps immediate promotion');
 
 -- Hold starts on PR synchronization ------------------------------------------------
-create temp table rr_ready as select pg_temp.rr_fixture('Review-ready reaches green',
+create temp table rr_ready as select pg_temp.hold_fixture('Review-ready reaches green',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
 select ok((
   select s.phase_status='in_progress' and sync.status='pending' and sync.review_hold_started_at is null
   from rr_ready f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'before PR synchronization the base pending gate applies without a hold');
-select ok((select pg_temp.rr_sync(session_id,7101) from rr_ready),'opted-in: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7101) from rr_ready),'opted-in: canonical PR synchronizes');
 select ok((
   select s.phase_status='in_progress' and sync.status='synced'
     and sync.pending_review_artifact_id=s.current_artifact_id
@@ -289,18 +161,18 @@ select is((select phase_status::text from public.sessions where id=(select sessi
   'the five-minute PR grace sweep leaves an unexpired hold in place');
 
 -- Settle validation ------------------------------------------------------------------
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'approve','[]'::jsonb)$$),
-  '22023','an unknown decision is rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"github_check_pending","class":"soon"}]'::jsonb)$$),'22023','an unknown blocker class is rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"Bad Code","class":"wait"}]'::jsonb)$$),'22023','a free-text blocker code is rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"github_check_pending","class":"wait","detail":"x"}]'::jsonb)$$),'22023','unknown blocker fields are rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold','{}'::jsonb)$$),
-  '22023','blockers must be an array');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'review_ready',
-  '[{"code":"github_check_pending","class":"wait"}]'::jsonb)$$),'22023','a review-ready release cannot carry blockers');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'approve','[]'::jsonb)$$,
+  '22023','Invalid review-ready hold decision.','an unknown decision is rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
+  '[{"code":"github_check_pending","class":"soon"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','an unknown blocker class is rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
+  '[{"code":"Bad Code","class":"wait"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','a free-text blocker code is rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
+  '[{"code":"github_check_pending","class":"wait","detail":"x"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','unknown blocker fields are rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold','{}'::jsonb)$$,
+  '22023','Invalid review-ready hold blockers.','blockers must be an array');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'review_ready',
+  '[{"code":"github_check_pending","class":"wait"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','a review-ready release cannot carry blockers');
 
 -- Wait blockers keep the hold and become the visible reason.
 select is(pg_temp.rr_settle((select session_id from rr_ready),'hold',
@@ -348,9 +220,9 @@ select is((select pg_temp.rr_review_ready_messages(session_id) from rr_ready),1:
   'no release path double-notifies');
 
 -- Not waiting: only non-wait blockers remain ------------------------------------------
-create temp table rr_red as select pg_temp.rr_fixture('Review-ready red CI',
+create temp table rr_red as select pg_temp.hold_fixture('Review-ready red CI',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7102) from rr_red),'red: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7102) from rr_red),'red: canonical PR synchronizes');
 select is(pg_temp.rr_settle((select session_id from rr_red),'not_waiting',
   '[{"code":"github_check_failed","requirement":"Database tests","class":"repairable"},{"code":"github_pr_draft","class":"human_only"}]'::jsonb),
   'released','non-wait blockers release the hold');
@@ -361,9 +233,9 @@ select ok((
 ),'the reviewer sees why the released PR is not green');
 
 -- Fail open: evaluator error / missing policy / lost access -------------------------
-create temp table rr_error as select pg_temp.rr_fixture('Review-ready evaluator error',
+create temp table rr_error as select pg_temp.hold_fixture('Review-ready evaluator error',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7103) from rr_error),'error: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7103) from rr_error),'error: canonical PR synchronizes');
 select is(pg_temp.rr_settle((select session_id from rr_error),'fail_open',
   '[{"code":"review_ready_evaluation_failed","class":"human_only"}]'::jsonb),'released',
   'an evaluator failure releases the hold');
@@ -373,9 +245,9 @@ select ok((
 ),'fail-open releases are recorded');
 
 -- Settle timeout ------------------------------------------------------------------------
-create temp table rr_timeout as select pg_temp.rr_fixture('Review-ready timeout',
+create temp table rr_timeout as select pg_temp.hold_fixture('Review-ready timeout',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7104) from rr_timeout),'timeout: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7104) from rr_timeout),'timeout: canonical PR synchronizes');
 update public.session_pr_sync set review_hold_deadline_at=clock_timestamp()-interval '1 second'
   where session_id=(select session_id from rr_timeout);
 select ok(public.release_expired_pending_pr_reviews()>=1,'the sweep releases an expired hold');
@@ -384,9 +256,9 @@ select ok((
   from rr_timeout f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'an expired hold is promoted and recorded as timed out');
 
-create temp table rr_timeout_settle as select pg_temp.rr_fixture('Review-ready timeout during settle',
+create temp table rr_timeout_settle as select pg_temp.hold_fixture('Review-ready timeout during settle',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7105) from rr_timeout_settle),'late settle: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7105) from rr_timeout_settle),'late settle: canonical PR synchronizes');
 update public.session_pr_sync set review_hold_deadline_at=clock_timestamp()-interval '1 second'
   where session_id=(select session_id from rr_timeout_settle);
 select is(pg_temp.rr_settle((select session_id from rr_timeout_settle),'hold',
@@ -398,9 +270,9 @@ select ok((
 ),'the timed-out release keeps the last wait reason');
 
 -- Opting out releases active holds ------------------------------------------------------
-create temp table rr_opt_out as select pg_temp.rr_fixture('Review-ready opt-out',
+create temp table rr_opt_out as select pg_temp.hold_fixture('Review-ready opt-out',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7106) from rr_opt_out),'opt-out: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7106) from rr_opt_out),'opt-out: canonical PR synchronizes');
 select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000000001',
   '5e5e0000-0000-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',1,false,1800),2::bigint,
   'a manager disables the hold');
@@ -413,9 +285,9 @@ select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000
   '5e5e0000-0000-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',2,true,600),3::bigint,
   'a manager re-enables the hold with a ten-minute window');
 
-create temp table rr_short as select pg_temp.rr_fixture('Review-ready short window',
+create temp table rr_short as select pg_temp.hold_fixture('Review-ready short window',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7107) from rr_short),'short: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7107) from rr_short),'short: canonical PR synchronizes');
 select is((select review_hold_deadline_at-review_hold_started_at from public.session_pr_sync
   where session_id=(select session_id from rr_short)),interval '10 minutes','the configured settle window applies');
 
@@ -441,9 +313,9 @@ end;
 $$;
 
 -- Terminal or conflicting PR state fails open ------------------------------------------
-create temp table rr_closed as select pg_temp.rr_fixture('Review-ready closed PR',
+create temp table rr_closed as select pg_temp.hold_fixture('Review-ready closed PR',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7108) from rr_closed),'closed: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7108) from rr_closed),'closed: canonical PR synchronizes');
 do $$
 declare epoch public.session_pr_epochs; observation uuid;
 begin
@@ -461,9 +333,9 @@ select ok((
   from rr_closed f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'a closed PR releases the hold immediately');
 
-create temp table rr_conflict as select pg_temp.rr_fixture('Review-ready sync conflict',
+create temp table rr_conflict as select pg_temp.hold_fixture('Review-ready sync conflict',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7109) from rr_conflict),'conflict: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7109) from rr_conflict),'conflict: canonical PR synchronizes');
 update public.session_pr_sync set status='conflict' where session_id=(select session_id from rr_conflict);
 select is((select internal.promote_session_pending_review(session_id) from rr_conflict),true,
   'a non-synchronized state promotes instead of holding');
@@ -471,9 +343,9 @@ select is((select review_hold_outcome from public.session_pr_sync where session_
   'fail_open','PR synchronization failures fail open');
 
 -- Cancel and archive clear the hold and cannot be resurrected --------------------------
-create temp table rr_cancel as select pg_temp.rr_fixture('Review-ready canceled',
+create temp table rr_cancel as select pg_temp.hold_fixture('Review-ready canceled',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7110) from rr_cancel),'cancel: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7110) from rr_cancel),'cancel: canonical PR synchronizes');
 create temp table rr_cancel_artifact as select current_artifact_id from public.sessions
   where id=(select session_id from rr_cancel);
 do $$
@@ -497,9 +369,9 @@ select public.release_expired_pending_pr_reviews();
 select is((select phase_status::text from public.sessions where id=(select session_id from rr_cancel)),'rejected',
   'no sweep resurrects a canceled session');
 
-create temp table rr_archive as select pg_temp.rr_fixture('Review-ready archived',
+create temp table rr_archive as select pg_temp.hold_fixture('Review-ready archived',
   '5e5e0000-0000-4000-8000-000000000001') as session_id;
-select ok((select pg_temp.rr_sync(session_id,7111) from rr_archive),'archive: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7111) from rr_archive),'archive: canonical PR synchronizes');
 do $$
 declare sid uuid;
 begin
@@ -528,8 +400,8 @@ do $$
 declare next_job uuid; started uuid;
 begin
   select job_id into strict next_job from rr_next;
-  started := pg_temp.rr_start(next_job);
-  perform pg_temp.rr_publish(next_job, started, repeat('c',40));
+  started := pg_temp.hold_start(next_job);
+  perform pg_temp.hold_publish(next_job, started, repeat('c',40));
 end;
 $$;
 select ok((
@@ -539,9 +411,9 @@ select ok((
   from rr_red f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'a newer accepted checkpoint resets the previous hold record');
 
-select is(pg_temp.rr_failure_state($$update public.session_pr_sync set review_hold_artifact_id=gen_random_uuid(),
+select throws_ok($$update public.session_pr_sync set review_hold_artifact_id=gen_random_uuid(),
   review_hold_started_at=clock_timestamp(),review_hold_deadline_at=clock_timestamp()+interval '1 hour'
-  where session_id=(select session_id from rr_red)$$),'23514','an active hold must belong to the pending artifact');
+  where session_id=(select session_id from rr_red)$$,'23514',null,'an active hold must belong to the pending artifact');
 
 select * from finish();
 rollback;

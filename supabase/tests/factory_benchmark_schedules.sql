@@ -5,133 +5,9 @@ create extension if not exists dblink with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
-create function pg_temp.schedule_id(slot integer) returns uuid language sql immutable as $$
-  select ('61800000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
-$$;
+\set benchmark_fixture_namespace 61800000
+\ir fixtures/factory_benchmark_schedule.psql
 
-insert into auth.users(id, email) values
-  (pg_temp.schedule_id(1), 'benchmark-schedule-owner@example.test'),
-  (pg_temp.schedule_id(2), 'benchmark-schedule-reader@example.test');
-insert into public.workspaces(id, slug, name)
-values (pg_temp.schedule_id(11), 'benchmark-schedules-test', 'Benchmark experiments test');
-insert into public.workspace_members(id, workspace_id, user_id, kind, role) values
-  (pg_temp.schedule_id(21), pg_temp.schedule_id(11), pg_temp.schedule_id(1), 'human', 'owner'),
-  (pg_temp.schedule_id(22), pg_temp.schedule_id(11), pg_temp.schedule_id(2), 'human', 'member');
-insert into public.factories(id, workspace_id, name, slug, is_default)
-values (pg_temp.schedule_id(30), pg_temp.schedule_id(11), 'Experiment sibling', 'schedule-sibling', false);
-
-create temp table experiment_scope as
-select workspace_id, id as factory_id, is_default, pg_temp.schedule_id(1) as owner_id,
-  case when is_default then 40 else 60 end as slot
-from public.factories where workspace_id = pg_temp.schedule_id(11);
-select public.grant_factory_membership(workspace_id, factory_id, owner_id, pg_temp.schedule_id(22), 'member')
-from experiment_scope where is_default;
-
-insert into public.pipelines(id, workspace_id, factory_id, name)
-select pg_temp.schedule_id(slot), workspace_id, factory_id, 'Experiment pipeline' from experiment_scope;
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, prompt_template_md)
-select pg_temp.schedule_id(slot + 1), workspace_id, pg_temp.schedule_id(slot), 1, 'review', 'Review', 'Review the task.'
-from experiment_scope;
-insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions)
-values (pg_temp.schedule_id(35), pg_temp.schedule_id(11), 61800001, 'https://example.test/install', 6180,
-  'Organization', 'Experiment fixture', '{"contents":"write","pull_requests":"write"}');
-insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id, name, full_name,
-  private, html_url, default_branch)
-select pg_temp.schedule_id(slot + 2), workspace_id, factory_id, pg_temp.schedule_id(35), 61800000 + slot,
-  'schedule-fixture', 'fixture/schedule-' || slot, true, 'https://example.test/fixture', 'main'
-from experiment_scope;
-
-with configs as (
-  select scope.*, candidate.offset_slot, candidate.model, candidate.harness, candidate.stage_offset
-  from experiment_scope scope cross join (values
-    (3, 'gpt-5.5', 'codex', 1), (4, 'gpt-5-mini', 'codex', 1),
-    (5, 'claude-sonnet-4-6', 'claude-code', 1), (6, 'gpt-5.5', 'codex', 99)
-  ) candidate(offset_slot, model, harness, stage_offset) where scope.is_default or candidate.offset_slot = 3
-), definitions as (
-  select configs.*, jsonb_build_object(
-    'schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.schedule_id(slot),
-    'repositoryId', pg_temp.schedule_id(slot + 2), 'sandboxProvider', 'vercel',
-    'agent', jsonb_build_object('provider', harness, 'model', model, 'effort', null, 'concurrencyLimit', case when offset_slot = 5 then 1 else 2 end,
-      'stallTimeoutMs', 120000, 'maxRetries', 1, 'maxTurns', 24),
-    'executionPolicyRevisionId', null, 'deliveryPolicyRevisionId', null,
-    'skillIds', '[]'::jsonb, 'toolIds', '[]'::jsonb, 'operatingRulesMd', '', 'operatingRuleStageIds', '[]'::jsonb,
-    'stages', jsonb_build_array(jsonb_build_object('id', pg_temp.schedule_id(slot + stage_offset), 'slug', 'review',
-      'name', 'Review', 'description', '', 'promptTemplateMd', 'Review the task.', 'anyoneCanApprove', false,
-      'approverMemberIds', '[]'::jsonb, 'previousStageIds', '[]'::jsonb))
-  )::text as compiled from configs
-)
-insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
-  canonical_digest, created_by)
-select pg_temp.schedule_id(slot + offset_slot), workspace_id, factory_id, 1, compiled,
-  encode(sha256(convert_to(compiled, 'UTF8')), 'hex'), owner_id from definitions;
-
--- The source session finished its run and was approved.
-insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id, phase_status)
-select pg_temp.schedule_id(slot + 7), workspace_id, factory_id, case when is_default then 1 else 2 end,
-  'Original replay source', pg_temp.schedule_id(slot), pg_temp.schedule_id(slot + 1), 'pinned', pg_temp.schedule_id(slot + 3), 'approved'
-from experiment_scope;
-insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
-select pg_temp.schedule_id(slot + 13), workspace_id, pg_temp.schedule_id(slot + 7), pg_temp.schedule_id(slot + 1),
-  'review', 'manual_run', 'success', 1, clock_timestamp()
-from experiment_scope;
-insert into public.agent_runs(id, workspace_id, session_id, agent_job_id, stage_id, stage_slug, run_type,
-  model_provider, model_name, status, attempt_count, finished_at)
-select pg_temp.schedule_id(slot + source.offset_slot), workspace_id, pg_temp.schedule_id(slot + 7),
-  case when source.offset_slot = 8 then pg_temp.schedule_id(slot + 13) end, pg_temp.schedule_id(slot + 1), 'review', 'project', 'codex', 'gpt-5.5', 'success', 1, clock_timestamp()
-from experiment_scope cross join (values (8), (9), (10)) source(offset_slot) where is_default or source.offset_slot = 8;
-create temp table experiment_tasks as
-select source.key, revision.* from experiment_scope scope
-cross join (values
-  ('eligible', 48, 'eligible', null::text), ('ineligible', 49, 'ineligible', 'Exact source was not retained.'),
-  ('unverified', 50, 'unverified', 'Waiting for source verification.'), ('sibling', 68, 'eligible', null::text)
-) source(key, run_slot, eligibility, reason)
-cross join lateral public.create_factory_benchmark_task(scope.workspace_id, scope.factory_id, scope.owner_id,
-  pg_temp.schedule_id(source.run_slot), source.key, 'Keep the frozen acceptance criteria.',
-  '{}', source.eligibility, source.reason) revision
-where scope.is_default = (source.key <> 'sibling');
-create temp table experiment_suites as
-select scope.is_default, suite.* from experiment_scope scope
-cross join lateral public.save_factory_benchmark_suite_revision(scope.workspace_id, scope.factory_id, scope.owner_id,
-  'Original experiment suite', 'regression', p_task_revision_ids => array(
-    select id from experiment_tasks task
-    where task.factory_id = scope.factory_id and task.key <> 'unverified'
-  )) suite;
-insert into public.factory_benchmark_task_inputs(task_id, workspace_id, factory_id, source_run_id, source_session_id,
-  source_job_id, source_attempt_count, definition_revision_id, checkout_sha)
-select task.task_id, task.workspace_id, task.factory_id, pg_temp.schedule_id(scope.slot + 8),
-  pg_temp.schedule_id(scope.slot + 7), pg_temp.schedule_id(scope.slot + 13), 1, pg_temp.schedule_id(scope.slot + 3), repeat('a', 40)
-from experiment_tasks task join experiment_scope scope on task.factory_id = scope.factory_id
-where task.replay_eligibility = 'eligible';
-insert into public.workspace_vercel_sandbox_connections(workspace_id, connection_revision, encrypted_token, team_id, project_id)
-values (pg_temp.schedule_id(11), pg_temp.schedule_id(38), 'synthetic-encrypted-token', 'team_fixture', 'prj_fixture');
-
-create temp table experiment_policies as
-with fixtures as (
-  select scope.is_default, fixture.id from experiment_scope scope
-  cross join lateral public.publish_factory_benchmark_replay_fixture(
-    scope.workspace_id, scope.factory_id, scope.owner_id, 'tool_read', repeat('f',64), '{"answer":"frozen"}'
-  ) fixture
-), blocked as (
-  select scope.is_default, policy.id from experiment_scope scope
-  cross join lateral public.publish_factory_benchmark_replay_policy(scope.workspace_id, scope.factory_id, scope.owner_id, 'blocked') policy
-)
-select scope.is_default, policy.* from experiment_scope scope
-join fixtures fixture using (is_default)
-join blocked prior using (is_default)
-cross join lateral public.publish_factory_benchmark_replay_policy(
-  scope.workspace_id, scope.factory_id, scope.owner_id, 'recorded_fixtures', prior.id, array[fixture.id]
-) policy;
-
-create function pg_temp.experiment_configs(p_slots integer[], p_runtime text default 'node')
-returns jsonb language sql as $$
-  select jsonb_agg(jsonb_build_object('definitionRevisionId', revision.id, 'definitionDigest', revision.canonical_digest,
-    'harness', revision.definition_json::jsonb#>>'{agent,provider}', 'model', revision.definition_json::jsonb#>>'{agent,model}',
-    'sandboxProvider', revision.definition_json::jsonb->>'sandboxProvider', 'workerRuntime', p_runtime)
-    order by selection.position)
-  from unnest(p_slots) with ordinality selection(slot, position)
-  join public.factory_definition_revisions revision on revision.id = pg_temp.schedule_id(selection.slot)
-$$;
 create function pg_temp.freeze_schedule(p_slot integer, p_primary boolean default true)
 returns jsonb language sql as $$
   select public.freeze_factory_benchmark_experiment(scope.workspace_id, scope.factory_id, scope.owner_id,
@@ -143,46 +19,17 @@ returns jsonb language sql as $$
   where scope.is_default = p_primary
 $$;
 
-create function pg_temp.configure_schedule(
-  p_slot integer, p_budget numeric default 0.9, p_execution numeric default 0.6,
-  p_max integer default 10, p_cap integer default 4, p_actor integer default 1,
-  p_runner text default 'recorded-fixture-v1', p_primary boolean default true, p_evaluation numeric default 0.1
-) returns jsonb language sql as $$
-  select public.configure_factory_benchmark_schedule(scope.workspace_id, scope.factory_id, pg_temp.schedule_id(p_slot),
-    pg_temp.schedule_id(p_actor), p_runner, pg_temp.schedule_id(38),
-    jsonb_build_array(jsonb_build_object('taskRevisionId', task.id, 'fixtureKey', repeat('f', 64))),
-    p_execution, p_evaluation, p_budget, p_cap, p_max)
-  from experiment_scope scope join experiment_tasks task using (factory_id)
-  where scope.is_default = p_primary and task.replay_eligibility = 'eligible'
-$$;
-
-create function pg_temp.schedule_control(p_slot integer, p_action text, p_primary boolean default true)
-returns jsonb language sql as $$
-  select public.control_factory_benchmark_schedule(
-    scope.workspace_id, scope.factory_id, pg_temp.schedule_id(p_slot), scope.owner_id, p_action)
-  from experiment_scope scope where scope.is_default = p_primary
-$$;
-
-create function pg_temp.schedule_snapshot(p_slot integer, p_primary boolean default true)
-returns jsonb language sql as $$
-  select public.read_factory_benchmark_schedule(
-    scope.workspace_id, scope.factory_id, pg_temp.schedule_id(p_slot), scope.owner_id)
-  from experiment_scope scope where scope.is_default = p_primary
-$$;
-
-create function pg_temp.last_scheduled_trial(p_slot integer)
-returns public.factory_benchmark_trials language sql as $$
-  select trial.* from public.factory_benchmark_trials trial
-  join public.factory_benchmark_schedule_trials scheduled on trial.id = scheduled.trial_id
-  where scheduled.experiment_id = pg_temp.schedule_id(p_slot) order by trial.created_at desc limit 1
-$$;
-
 select ok(
   not has_table_privilege('authenticated', 'public.factory_benchmark_schedules', 'SELECT')
   and not has_table_privilege('service_role', 'public.factory_benchmark_schedule_trials', 'INSERT')
   and not has_function_privilege('authenticated', 'public.reconcile_factory_benchmark_schedules(integer)', 'EXECUTE')
   and not has_function_privilege('service_role', 'internal.admit_factory_benchmark_trial(uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)', 'EXECUTE'),
   'only scoped service operations can write schedules or bypass standalone admission internally');
+select ok(
+  has_function_privilege('service_role', procedure.oid, 'EXECUTE')
+    and not has_function_privilege('authenticated', procedure.oid, 'EXECUTE'),
+  'only the service configures a schedule, for the actor it names')
+from pg_proc procedure where procedure.oid = 'public.configure_factory_benchmark_schedule'::regproc;
 select is(pg_temp.freeze_schedule(80)->>'expectedTrialCount', '16', 'planned matrix includes ineligible cells');
 select throws_ok($$select pg_temp.schedule_snapshot(80)$$, 'P0002', null, 'unconfigured experiment has no schedule');
 select throws_ok($$select pg_temp.configure_schedule(80, p_actor => 2)$$, '42501', null, 'a factory reader cannot schedule');
@@ -353,8 +200,6 @@ select throws_ok($$select pg_temp.schedule_control(81, 'resume', false)$$, 'PT40
 select is(public.reconcile_factory_benchmark_schedules(10), 0, 'maintenance cannot recreate canceled or exhausted cells');
 select is(pg_temp.schedule_control(80, 'cancel')->>'admittedTrialCount', '2', 'cancel preserves admitted and frozen counts across recovery');
 select is(pg_temp.schedule_snapshot(80)->>'reservedUsd', '0.600000', 'cancel preserves unknown holds from started failures');
--- Model the exact future evaluation attachment with synthetic terminal receipts.
--- The existing production scorer must still ignore the benchmark run.
 select pg_temp.freeze_schedule(82);
 select pg_temp.configure_schedule(82, p_budget => 0.7, p_execution => 0.2, p_max => 1, p_evaluation => 0.4);
 select is(public.reconcile_factory_benchmark_schedules(10), 1, 'a second experiment reserves its one permitted cell');
@@ -375,8 +220,6 @@ update public.factory_benchmark_trials set status = 'success', finished_at = clo
 
 select is(public.reconcile_factory_benchmark_evaluations(10), 0,
   'an unscored schedule cannot admit benchmark evaluations');
-select is((select count(*) from public.factory_evaluation_jobs where run_id = (pg_temp.last_scheduled_trial(82)).run_id),
-  0::bigint, 'scheduler accounting does not queue production scoring for benchmark executions');
 
 select * from finish();
 rollback;

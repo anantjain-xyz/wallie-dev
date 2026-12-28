@@ -120,6 +120,10 @@ select is(pg_temp.factory_activation('foreign', '54000000-0003-4000-8000-0000000
 select throws_ok($$delete from public.factory_definition_revisions
 where id = '54000000-0003-4000-8000-000000000001'$$,
   '23514', null, 'an ordinary delete cannot erase a published revision');
+select throws_ok($$update public.factory_definition_revisions
+set definition_json = '{}', canonical_digest = encode(sha256(convert_to('{}', 'UTF8')), 'hex')
+where id = '54000000-0003-4000-8000-000000000001'$$,
+  '23514', 'Factory definition records are immutable.', 'a published revision cannot be rewritten');
 select throws_ok($$update public.factory_definition_drafts set base_activation_number = 3
 where id = '54000000-0002-4000-8000-000000000003'$$,
   '23514', null, 'saving a draft cannot rewrite an existing draft identity');

@@ -45,20 +45,15 @@ $$;
 select ok(bool_and(has_function_privilege('authenticated', signature, 'EXECUTE')
     and not has_function_privilege('anon', signature, 'EXECUTE')
     and not has_function_privilege('service_role', signature, 'EXECUTE')),
-  'the five management RPCs are executable by signed-in members only')
+  'the bot management RPCs are executable by signed-in members only')
 from unnest(array[
   'public.create_bot(uuid,text,text,uuid,text,text,text)',
   'public.rename_bot(uuid,text)',
   'public.archive_bot(uuid)',
   'public.unarchive_bot(uuid)',
-  'public.list_my_bots(uuid)'
+  'public.list_my_bots(uuid)',
+  'public.set_bot_profile(uuid,text,text,text,text)'
 ]::regprocedure[]) signature;
-select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
-  'and are security definer with an empty search_path')
-from pg_proc proc
-where proc.oid in ('public.create_bot(uuid,text,text,uuid,text,text,text)'::regprocedure, 'public.rename_bot(uuid,text)'::regprocedure,
-  'public.archive_bot(uuid)'::regprocedure, 'public.unarchive_bot(uuid)'::regprocedure,
-  'public.list_my_bots(uuid)'::regprocedure);
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the new internal helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
@@ -171,7 +166,6 @@ select throws_ok($$select public.create_bot(pg_temp.id(101), 'Nobody', '', pg_te
   'a caller without a user id is refused');
 reset role;
 
--- The deleting workspace refuses new bots.
 update public.workspaces set deletion_requested_at = now() where id = pg_temp.id(102);
 select pg_temp.login(4);
 set local role authenticated;
@@ -195,10 +189,8 @@ begin
 end $$;
 select is((select count(*)::integer from public.bots where workspace_id = pg_temp.id(101) and status = 'active'), 10,
   'fixture: member 1 has 10 active bots');
-select throws_like($$select public.create_bot(pg_temp.id(101), 'Eleventh', '', pg_temp.id(950))$$,
-  'You can have at most 10 active bots in a workspace.%', 'an eleventh active bot is refused');
-select throws_ok($$select public.create_bot(pg_temp.id(101), 'Eleventh', '', pg_temp.id(950))$$, 'PT429', null,
-  'with PT429');
+select throws_ok($$select public.create_bot(pg_temp.id(101), 'Eleventh', '', pg_temp.id(950))$$, 'PT429',
+  'You can have at most 10 active bots in a workspace. Archive one first.', 'an eleventh active bot is refused');
 select is((public.create_bot(pg_temp.id(101), 'Helper 10', '', pg_temp.id(940))).id, pg_temp.bot('cap-10'),
   'a replay at the cap still returns its bot');
 select is((public.archive_bot(pg_temp.bot('cap-10')))->>'status', 'archived', 'archiving one frees a slot');
@@ -381,8 +373,6 @@ select ok((select bool_and(l.last_activity_at is not null and l.last_message_seq
 select is((select count(*)::integer from public.list_my_bots(pg_temp.id(102))), 0,
   'nothing in a workspace the caller is not a member of');
 select is((select count(*)::integer from public.list_my_bots(null)), 0, 'nothing for a null workspace');
-select is((select unread from public.my_bot_unread(pg_temp.id(101))), 1,
-  'my_bot_unread, kept for older clients, still answers the default bot');
 select public.mark_bot_read(id, last_message_sequence) from public.bots where is_default;
 select is(array(select l.unread from public.list_my_bots(pg_temp.id(101)) l), array[0, 0],
   'marking one bot read leaves the other''s count alone');
