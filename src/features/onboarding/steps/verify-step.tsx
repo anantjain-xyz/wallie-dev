@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -16,8 +16,8 @@ import {
   getVerificationRecovery,
   onboardingWorkspaceActionError,
 } from "@/features/onboarding/verification-presentation";
+import { useSandboxCheckPolling } from "@/features/settings/use-sandbox-check-polling";
 import type {
-  SandboxCapabilityCheckLatestResponse,
   SandboxCapabilityCheckResponse,
   SandboxCapabilityCheckState,
 } from "@/lib/sandbox-capabilities/contracts";
@@ -170,47 +170,20 @@ export default function VerifyStep({
         ? "follow up on the verification result"
         : "verify the current setup");
 
-  useEffect(() => {
-    if (!data.canManage || !primaryRepositoryId || check?.status !== "running") return;
-
-    const controller = new AbortController();
-    let polling = false;
-    const timer = window.setInterval(async () => {
-      if (polling) return;
-      polling = true;
-      const fallback = "Couldn’t refresh verification status. Wallie will check again.";
-      try {
-        const response = await fetch(
-          `/api/workspaces/${data.workspace.id}/sandbox-capability-check?repositoryId=${encodeURIComponent(primaryRepositoryId)}`,
-          {
-            cache: "no-store",
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-          },
-        );
-        const body = (await response.json().catch(() => null)) as
-          | (SandboxCapabilityCheckLatestResponse & { error?: string })
-          | null;
-        if (!response.ok || !body?.check) {
-          if (!controller.signal.aborted)
-            setVerifyError(onboardingWorkspaceActionError(response.status, body) ?? fallback);
-          return;
-        }
-        if (controller.signal.aborted) return;
-        const nextCheck = body.check;
-        setVerifyError(null);
-        onDataChange((currentData) => updateSandboxCapabilityCheckInData(currentData, nextCheck));
-      } catch {
-        if (!controller.signal.aborted) setVerifyError(fallback);
-      } finally {
-        polling = false;
-      }
-    }, 2000);
-
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [check?.status, data.canManage, data.workspace.id, onDataChange, primaryRepositoryId]);
+  useSandboxCheckPolling({
+    checkId: check?.id,
+    describeError: onboardingWorkspaceActionError,
+    errorText: "Couldn’t refresh verification status. Wallie will check again.",
+    onCheck: (nextCheck) => {
+      setVerifyError(null);
+      onDataChange((currentData) => updateSandboxCapabilityCheckInData(currentData, nextCheck));
+    },
+    onError: setVerifyError,
+    url:
+      data.canManage && primaryRepositoryId && check?.status === "running"
+        ? `/api/workspaces/${data.workspace.id}/sandbox-capability-check?repositoryId=${encodeURIComponent(primaryRepositoryId)}`
+        : null,
+  });
 
   async function runCapabilityCheck() {
     if (!canRunCapabilityCheck || !primaryRepositoryId || startingRef.current) return;
