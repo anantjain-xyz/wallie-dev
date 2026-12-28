@@ -111,7 +111,7 @@ private final class SameSiteWindowController: UIViewController, WKUIDelegate, WK
         decisionHandler(leavesPage && openInSafari(navigationAction.request.url) ? .cancel : .allow)
     }
 
-    // A new-window link inside the sheet loads in place.
+    // A new-window link inside the sheet loads in place, unless it points at another site.
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,

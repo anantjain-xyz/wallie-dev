@@ -49,7 +49,7 @@ describe("interaction RUM", () => {
     expect(chooseSessionSample(excludedStorage, () => 0.1)).toBe(false);
   });
 
-  it("builds the exact privacy allowlist for every named actions", () => {
+  it("builds the exact privacy allowlist for every named action", () => {
     expect(interactionActions).toEqual([
       "pipeline_to_sessions",
       "sessions_to_detail",
