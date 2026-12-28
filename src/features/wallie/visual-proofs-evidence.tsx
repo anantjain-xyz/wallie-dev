@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { TimeDisplay } from "@/components/shared/time-display";
@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { cn } from "@/lib/utils";
 
-import { fetchBrowserEvidenceAsset, useBrowserEvidenceHash } from "./browser-evidence-client";
+import { loadEvidencePng, useBrowserEvidenceHash } from "./browser-evidence-client";
 import type { SessionEvidenceScope } from "./browser-evidence-contracts";
-import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
+import { EvidenceSection } from "./evidence-section";
 import { useVisualProofs, visualProofPath } from "./visual-proof-evidence-client";
 import {
   isVisualProofHash,
@@ -34,34 +34,18 @@ async function loadPng(
   expected: { bytes: number; width: number; height: number },
   signal: AbortSignal,
 ) {
-  const response = await fetchBrowserEvidenceAsset(path, signal);
-  if (typeof response === "string") return response;
-  if (!response.ok || response.headers.get("content-type") !== "image/png") return null;
-  const blob = await response.blob();
-  if (blob.size !== expected.bytes || blob.size < 24 || blob.size > MAX_VISUAL_PROOF_BYTES)
-    return null;
-  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
-  if (
-    header.getUint32(0) !== 0x89504e47 ||
-    header.getUint32(4) !== 0x0d0a1a0a ||
-    header.getUint32(8) !== 13 ||
-    header.getUint32(12) !== 0x49484452
-  )
-    return null;
-  const width = header.getUint32(16);
-  const height = header.getUint32(20);
-  return width === expected.width &&
-    height === expected.height &&
-    width > 0 &&
-    width <= MAX_VISUAL_PROOF_WIDTH &&
-    height > 0 &&
-    height <= MAX_VISUAL_PROOF_HEIGHT
-    ? { blob, width, height }
+  const png = await loadEvidencePng(path, expected.bytes, signal);
+  if (!png || typeof png === "string") return png;
+  return png.blob.size <= MAX_VISUAL_PROOF_BYTES &&
+    png.width === expected.width &&
+    png.height === expected.height &&
+    png.width <= MAX_VISUAL_PROOF_WIDTH &&
+    png.height <= MAX_VISUAL_PROOF_HEIGHT
+    ? png
     : null;
 }
 
 export function VisualProofsInspector(scope: VisualProofsScope) {
-  const sectionId = useId();
   const hash = useBrowserEvidenceHash();
   // Proofs are the evidence reviewers come for, so the section starts open.
   const [open, setOpen] = useState(true);
@@ -85,56 +69,29 @@ export function VisualProofsInspector(scope: VisualProofsScope) {
     !proofs.some((proof) => `#${visualProofAnchor(proof.id)}` === hash);
 
   return (
-    <section className="@container min-w-0">
-      <EvidenceDisclosureButton
-        controls={sectionId}
-        expanded={expanded}
-        onClick={() => {
-          setOpen(!expanded);
-          if (expanded) setDismissedHash(hash);
-          reset();
-        }}
-      >
-        Visual proofs
-      </EvidenceDisclosureButton>
-      <div id={sectionId} hidden={!expanded} className="min-w-0 px-1.5 pt-1 pb-3">
-        {expanded && result === null ? (
-          <p role="status" className="text-sm text-muted">
-            Loading visual proofs…
-          </p>
-        ) : null}
-        {expanded && result === "unavailable" ? (
-          <div className="space-y-2">
-            <p role="status" className="text-sm text-muted">
-              Visual proof evidence is unavailable.
-            </p>
-            <Button type="button" className="ui-button min-h-11" onClick={retry}>
-              Retry visual proofs
-            </Button>
-          </div>
-        ) : null}
-        {linkedProofMissing ? (
-          <p role="status" className="text-sm text-muted">
-            The linked visual proof is unavailable.
-          </p>
-        ) : null}
-        {expanded && Array.isArray(result) && !proofs.length ? (
-          <p role="status" className="text-sm text-muted">
-            No visual proofs were captured for this checkpoint.
-          </p>
-        ) : null}
-        {expanded && proofs.length ? (
-          <ul
-            aria-label="Harness-captured visual proofs"
-            className="ui-sheet min-w-0 divide-y divide-border px-3"
-          >
-            {proofs.map((proof) => (
-              <VisualProofRecord key={proof.id} proof={proof} scope={scope} />
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </section>
+    <EvidenceSection
+      expanded={expanded}
+      listLabel="Harness-captured visual proofs"
+      loadingText="Loading visual proofs…"
+      messages={[
+        linkedProofMissing && "The linked visual proof is unavailable.",
+        !proofs.length && "No visual proofs were captured for this checkpoint.",
+      ]}
+      onRetry={retry}
+      onToggle={() => {
+        setOpen(!expanded);
+        if (expanded) setDismissedHash(hash);
+        reset();
+      }}
+      result={result}
+      retryText="Retry visual proofs"
+      title="Visual proofs"
+      unavailableText="Visual proof evidence is unavailable."
+    >
+      {proofs.length
+        ? proofs.map((proof) => <VisualProofRecord key={proof.id} proof={proof} scope={scope} />)
+        : null}
+    </EvidenceSection>
   );
 }
 
