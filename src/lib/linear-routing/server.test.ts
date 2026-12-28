@@ -5,6 +5,7 @@ import {
   linearRoutingForFactory,
   loadLinearRoutingSnapshot,
   readFactoryLinearStageRouting,
+  recordObservedLinearStatuses,
   saveFactoryLinearStageRouting,
   saveLinearStatusMappings,
 } from "@/lib/linear-routing/server";
@@ -16,9 +17,11 @@ function buildAdmin(
   workspaceRow: Record<string, unknown> | null,
   factoryRows: Array<Record<string, unknown>> = [],
   rpcData: unknown = workspaceRow,
+  statuses: { data: unknown; error: unknown } = { data: [], error: null },
 ) {
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const reads: string[] = [];
+  const upserts: unknown[][] = [];
   const admin = {
     rpc(name: string, args: Record<string, unknown>) {
       calls.push({ name, args });
@@ -38,10 +41,19 @@ function buildAdmin(
           select: () => ({ eq: async () => ({ data: factoryRows, error: null }) }),
         };
       }
+      if (table === "linear_observed_statuses") {
+        return {
+          select: () => ({ eq: async () => statuses }),
+          upsert: async (rows: unknown[]) => {
+            upserts.push(rows);
+            return { error: null };
+          },
+        };
+      }
       throw new Error(`unexpected table: ${table}`);
     },
   };
-  return { admin, calls, reads };
+  return { admin, calls, reads, upserts };
 }
 
 describe("loadLinearRoutingSnapshot", () => {
@@ -70,7 +82,11 @@ describe("loadLinearRoutingSnapshot", () => {
       ],
     );
     const snapshot = await loadLinearRoutingSnapshot(admin as never, "workspace");
-    expect(reads).toEqual(["workspace_linear_routing", "factory_linear_stage_routing"]);
+    expect(reads).toEqual([
+      "workspace_linear_routing",
+      "factory_linear_stage_routing",
+      "linear_observed_statuses",
+    ]);
     expect(snapshot.updatedAt).toBe(updatedAt);
 
     expect(linearRoutingForFactory(snapshot, factoryA)).toEqual({
@@ -92,6 +108,79 @@ describe("loadLinearRoutingSnapshot", () => {
   it("rejects malformed persisted mappings instead of routing with defaults", async () => {
     const { admin } = buildAdmin({ status_mappings: {}, updated_at: updatedAt });
     await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow();
+  });
+  it("rejects an unreadable status history, which would drop the action of a renamed status", async () => {
+    const { admin } = buildAdmin(
+      { status_mappings: statusMappings, updated_at: updatedAt },
+      [],
+      null,
+      {
+        data: null,
+        error: new Error("statuses unavailable"),
+      },
+    );
+    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow(
+      "statuses unavailable",
+    );
+  });
+});
+
+describe("recordObservedLinearStatuses", () => {
+  it("records new, renamed and day-old statuses once each, and keeps the last mapped name", async () => {
+    const recently = new Date().toISOString();
+    const row = (id: string, name: string | null, mapped: string[], observedAt = recently) => ({
+      linear_state_id: id,
+      mapped_names: mapped,
+      observed_at: observedAt,
+      status_name: name,
+    });
+    const { admin, upserts } = buildAdmin(
+      { status_mappings: statusMappings, updated_at: updatedAt },
+      [],
+      null,
+      {
+        data: [
+          row("same", "Todo", ["Todo"]),
+          row("old", "Rework", ["Rework"], updatedAt),
+          row("renamed", "Done", ["Done"]),
+          row("remapped", "Shipped", ["Done"]),
+          row("from-receipt", null, ["Canceled", "Duplicate"]),
+        ],
+        error: null,
+      },
+    );
+    const snapshot = await loadLinearRoutingSnapshot(admin as never, "workspace");
+    const seen = (stateId: string, statusName: string) => ({ stateId, statusName });
+    await recordObservedLinearStatuses(admin as never, "workspace", snapshot, [
+      seen("same", "Todo"),
+      null,
+      seen("renamed", "Shipped"),
+      seen("renamed", "Shipped"),
+      seen("remapped", "in  progress"),
+      seen("old", "Rework"),
+      seen("new", "Triage"),
+      seen("from-receipt", "Dropped"),
+    ]);
+    const written = (id: string, name: string, mapped: string[]) =>
+      expect.objectContaining({
+        linear_state_id: id,
+        mapped_names: mapped,
+        status_name: name,
+        workspace_id: "workspace",
+      });
+    expect(upserts).toEqual([
+      [
+        written("from-receipt", "Dropped", ["Canceled", "Duplicate"]),
+        written("new", "Triage", []),
+        written("old", "Rework", ["Rework"]),
+        written("remapped", "in  progress", ["in  progress"]),
+        written("renamed", "Shipped", ["Done"]),
+      ],
+    ]);
+    await recordObservedLinearStatuses(admin as never, "workspace", snapshot, [
+      seen("same", "Todo"),
+    ]);
+    expect(upserts).toHaveLength(1);
   });
 });
 

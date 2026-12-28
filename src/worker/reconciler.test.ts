@@ -29,9 +29,16 @@ import { reconcileLinearState } from "./reconciler";
 import { LinearRateLimitedError } from "@/lib/linear-routing/observations";
 
 const updatedAt = "2026-10-02T00:00:00Z";
-function snapshot(factories: Record<string, FactoryLinearStageRouting> = {}) {
+function snapshot(
+  factories: Record<string, FactoryLinearStageRouting> = {},
+  observedStatuses: Record<
+    string,
+    { mappedNames: string[]; name: string | null; observedAt: string }
+  > = {},
+) {
   return {
     factories: new Map(Object.entries(factories)),
+    observedStatuses: new Map(Object.entries(observedStatuses)),
     statusMappings: DEFAULT_LINEAR_STATUS_MAPPINGS,
     updatedAt,
   };
@@ -111,6 +118,7 @@ function adminFor(
     data: [{ outcome: "archived", job_ids: [], run_ids: [] }],
     error: null,
   });
+  const recordStatuses = vi.fn().mockResolvedValue({ error: null });
   const admin = {
     rpc(name: string, input: never) {
       if (name === "read_linear_automation_span_cursor") return readCursor(name, input);
@@ -120,6 +128,7 @@ function adminFor(
       return rpc(name, input);
     },
     from(table: string) {
+      if (table === "linear_observed_statuses") return { upsert: recordStatuses };
       if (!["sessions", "workspace_secrets"].includes(table))
         throw new Error(`Unexpected direct read/write ${table}`);
       const filters: Record<string, unknown> = {};
@@ -177,7 +186,7 @@ function adminFor(
       return builder;
     },
   };
-  return { admin, rpc, reads, readCursor, commitPage, terminalRpc };
+  return { admin, rpc, reads, readCursor, commitPage, terminalRpc, recordStatuses };
 }
 
 beforeEach(() => {
@@ -304,6 +313,75 @@ describe("reconcileLinearState", () => {
       expect(mocks.runConfig).not.toHaveBeenCalled();
     },
   );
+  it.each([
+    ["Done", "Shipped"],
+    ["Canceled", "Dropped"],
+  ])("ends the session when Linear renames %s to %s", async (mapped, renamed) => {
+    const { admin, terminalRpc, recordStatuses } = adminFor();
+    mocks.observations.mockResolvedValue(
+      new Map([["ISSUE-session-1", { ...observation, statusName: mapped }]]),
+    );
+    await reconcileLinearState(admin as never);
+    const [[learned]] = recordStatuses.mock.calls;
+    expect(learned).toEqual([
+      expect.objectContaining({
+        linear_state_id: "state-1",
+        mapped_names: [mapped],
+        status_name: mapped,
+        workspace_id: "workspace-1",
+      }),
+    ]);
+
+    mocks.routing.mockResolvedValue(
+      snapshot(
+        {},
+        {
+          "state-1": {
+            mappedNames: learned[0].mapped_names,
+            name: learned[0].status_name,
+            observedAt: learned[0].observed_at,
+          },
+        },
+      ),
+    );
+    mocks.observations.mockResolvedValue(
+      new Map([["ISSUE-session-1", { ...observation, statusName: renamed }]]),
+    );
+    terminalRpc.mockClear();
+    const result = await reconcileLinearState(admin as never);
+    expect(terminalRpc).toHaveBeenCalledExactlyOnceWith(
+      "apply_observed_linear_session_transition",
+      // The database matches this name against the same mappings.
+      expect.objectContaining({ p_retain_terminal_span: true, p_status_name: mapped }),
+    );
+    expect(result.canceled).toBe(1);
+    expect(recordStatuses).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ mapped_names: [mapped], status_name: renamed })],
+      { onConflict: "workspace_id,linear_state_id" },
+    );
+  });
+  it("still routes sessions when the seen statuses cannot be recorded", async () => {
+    const { admin, rpc, recordStatuses } = adminFor();
+    recordStatuses.mockResolvedValue({ error: { message: "write refused" } });
+    await expect(reconcileLinearState(admin as never)).resolves.toMatchObject({
+      checked: 1,
+      incomplete: true,
+    });
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+  it("says which sessions lack the stage that a Linear route names", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { admin, rpc } = adminFor([session(), session("session-2")]);
+    rpc.mockResolvedValueOnce({
+      data: [{ outcome: "missing_stage", job_ids: [], run_ids: [], job_id: null, run_id: null }],
+      error: null,
+    });
+    await reconcileLinearState(admin as never);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "[reconciler] a Linear route names a stage that these sessions do not have",
+      { sessionIds: ["session-1"], workspaceId: "workspace-1" },
+    );
+  });
   it("continues after an individual transition fails", async () => {
     const { admin, rpc } = adminFor([session(), session("session-2")]);
     rpc.mockResolvedValueOnce({ data: null, error: { message: "temporary failure" } });

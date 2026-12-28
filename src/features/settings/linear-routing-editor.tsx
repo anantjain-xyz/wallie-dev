@@ -8,10 +8,13 @@ import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsMinorHeadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
+  classifyLinearStatus,
   LINEAR_ROUTE_KEYS,
   LINEAR_ROUTE_LABELS,
+  linearStatusRoutingName,
   type LinearRouteKey,
   type LinearRoutingConfig,
+  type ObservedLinearStatus,
 } from "@/lib/linear-routing/contracts";
 
 /**
@@ -20,6 +23,7 @@ import {
  */
 type LinearStatusMappingsEditorProps = {
   canManage: boolean;
+  observedStatuses?: ObservedLinearStatus[];
   onSaved?: (routing: LinearRoutingConfig) => Promise<void> | void;
   routing: LinearRoutingConfig;
   workspaceId: string;
@@ -56,8 +60,40 @@ function draftFromConfig(routing: LinearRoutingConfig): LinearStatusMappingsDraf
   ) as LinearStatusMappingsDraft;
 }
 
+/** The statuses on linked issues whose names the saved mappings do not cover. */
+function UncoveredStatuses({
+  routing,
+  statuses,
+}: {
+  routing: LinearRoutingConfig;
+  statuses: ObservedLinearStatus[];
+}) {
+  const renamed = new Set<string>();
+  const unmapped = new Set<string>();
+  for (const { mappedNames, name } of statuses) {
+    if (!name || classifyLinearStatus(name, routing).route) continue;
+    const earlier = linearStatusRoutingName(name, mappedNames, routing);
+    const { route } = classifyLinearStatus(earlier, routing);
+    if (route) renamed.add(`“${name}” still counts as ${LINEAR_ROUTE_LABELS[route]}.`);
+    else unmapped.add(`“${name}”`);
+  }
+  if (!renamed.size && !unmapped.size) return null;
+  return (
+    <div className="space-y-1 rounded-content border border-warning/25 bg-warning-soft px-3 py-2 text-[13px] leading-5 text-foreground">
+      {unmapped.size ? (
+        <p>
+          Linked issues use Linear statuses with no action here: {[...unmapped].join(", ")}. Wallie
+          leaves their sessions as they are. To give a status an action, add its name above.
+        </p>
+      ) : null}
+      {renamed.size ? <p>Renamed in Linear: {[...renamed].join(" ")}</p> : null}
+    </div>
+  );
+}
+
 export function LinearStatusMappingsEditor({
   canManage,
+  observedStatuses = [],
   onSaved,
   routing,
   workspaceId,
@@ -154,6 +190,7 @@ export function LinearStatusMappingsEditor({
             ))}
           </div>
         </div>
+        <UncoveredStatuses routing={routing} statuses={observedStatuses} />
       </section>
 
       {canManage ? (

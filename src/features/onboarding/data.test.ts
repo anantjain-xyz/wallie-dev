@@ -63,6 +63,7 @@ function query(
       onEqual?.(column, value);
       return builder;
     }),
+    gte: vi.fn(() => builder),
     in: vi.fn(() => builder),
     limit: vi.fn(() => builder),
     maybeSingle: vi.fn(() => promise),
@@ -150,6 +151,7 @@ function createFixture(options: {
     workspace_agent_config: options.agentConfig ?? [],
     workspace_linear_routing: options.routing ?? null,
     factory_linear_stage_routing: null,
+    linear_observed_statuses: [{ mapped_names: ["Done"], status_name: "Shipped" }],
   };
   const rpcRows: Record<string, unknown> = {
     load_workspace_onboarding_sandbox_checks: options.sandboxChecks ?? [],
@@ -260,6 +262,7 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.canManage).toBe(true);
     expect(result.data.linearSecret?.valuePreview).toBe("lin_…1234");
     expect(result.data.workspaceSecrets).toHaveLength(1);
+    expect(result.data.linearStatuses).toEqual([{ mappedNames: ["Done"], name: "Shipped" }]);
     expect(result.data.setupHealth.agentConfig.configured).toBe(true);
     expect(result.data.setupHealth.defaultPipeline.configured).toBe(true);
     expect(result.data.pipeline?.stages[0]?.approversLeft).toBe(true);
@@ -278,6 +281,7 @@ describe("canonical onboarding snapshot", () => {
       "workspace_members",
       "workspace_linear_routing",
       "factory_linear_stage_routing",
+      "linear_observed_statuses",
       "workspace_agent_config",
       "user_codex_credentials",
       "user_claude_code_credentials",
@@ -633,6 +637,7 @@ describe("canonical onboarding snapshot", () => {
         "snapshot.pipeline",
         "snapshot.stages",
         "snapshot.secrets",
+        "snapshot.linear-statuses",
         "snapshot.routing",
         "snapshot.agent-config",
         "snapshot.providers",

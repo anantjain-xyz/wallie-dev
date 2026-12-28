@@ -22,6 +22,7 @@ import {
   coerceLinearRoutingConfig,
   DEFAULT_LINEAR_ROUTING_CONFIG,
   type LinearRoutingConfig,
+  type ObservedLinearStatus,
 } from "@/lib/linear-routing/contracts";
 import { credentialExpired, isCodexCredentialType } from "@/lib/codex/contracts";
 import { REPOSITORY_ONBOARDING_STATUSES } from "@/lib/repo-onboarding/contracts";
@@ -72,6 +73,8 @@ export type WorkspaceOnboardingData = {
   github: WorkspaceGitHubData;
   linearRouting: LinearRoutingConfig;
   linearSecret: WorkspaceSecretPreview | null;
+  /** Statuses that the reconciler saw on linked issues in the last week. */
+  linearStatuses?: ObservedLinearStatus[];
   onboarding: WorkspaceOnboardingState;
   pipeline: PipelineConfiguration | null;
   setupHealth: OnboardingSetupHealth;
@@ -346,6 +349,7 @@ type OnboardingSnapshot = {
   github: WorkspaceGitHubData;
   linearConnector: OnboardingSetupHealth["linearConnector"];
   linearRoutingRow: LinearRoutingRow | null;
+  linearStatuses: ObservedLinearStatus[];
   onboardingRow: Tables<"workspace_onboarding">;
   pipelineRow: PipelineRow | null;
   sandboxRows: SandboxCapabilityCheckRow[];
@@ -400,6 +404,7 @@ function createOnboardingSnapshot(
       stageResult,
       secretResult,
       linearConnectorResult,
+      linearStatusResult,
       routingResult,
       agentConfigResult,
       providerResults,
@@ -427,6 +432,14 @@ function createOnboardingSnapshot(
       ),
       timing.segment("snapshot.linear-connector", () =>
         admin.rpc("read_workspace_linear_connector_status", { p_workspace_id: workspaceId }),
+      ),
+      timing.segment("snapshot.linear-statuses", () =>
+        admin
+          .from("linear_observed_statuses")
+          .select("status_name, mapped_names")
+          .eq("workspace_id", workspaceId)
+          .gte("observed_at", new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString())
+          .order("status_name", { ascending: true }),
       ),
       timing.segment("snapshot.routing", async () => {
         const [mappings, stages] = await Promise.all([
@@ -550,6 +563,13 @@ function createOnboardingSnapshot(
         workspaceId,
       });
     }
+    // Likewise only a hint beside the status mappings.
+    if (linearStatusResult.error) {
+      console.error("[onboarding] could not read the observed Linear statuses", {
+        error: linearStatusResult.error.message,
+        workspaceId,
+      });
+    }
 
     return {
       agentConfigRows: (agentConfigResult.data ?? []) as AgentConfigRow[],
@@ -570,6 +590,10 @@ function createOnboardingSnapshot(
       github,
       linearConnector: linearConnectorResult.data as OnboardingSetupHealth["linearConnector"],
       linearRoutingRow: routingResult.data as LinearRoutingRow | null,
+      linearStatuses: (linearStatusResult.data ?? []).map((row) => ({
+        mappedNames: row.mapped_names,
+        name: row.status_name,
+      })),
       onboardingRow,
       pipelineRow: pipelineResult.data as PipelineRow | null,
       sandboxRows: snapshotRows<SandboxCapabilityCheckRow>(
@@ -712,6 +736,7 @@ function mapWorkspaceOnboardingData(
     linearSecret: canManage
       ? (workspaceSecrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null)
       : null,
+    linearStatuses: snapshot.linearStatuses,
     onboarding,
     pipeline: derivePipeline(snapshot),
     setupHealth,

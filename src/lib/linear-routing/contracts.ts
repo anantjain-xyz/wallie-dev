@@ -205,3 +205,21 @@ export function classifyLinearStatus(
 
   return { action: "unmapped", route: null, statusName };
 }
+
+/** A Linear status as last seen, with the name that a status mapping matched last. */
+export type ObservedLinearStatus = { mappedNames: string[]; name: string | null };
+
+/**
+ * The name to route a Linear status by. Linear keeps a status's ID when someone renames it, so a
+ * status whose new name matches nothing follows the name that matched before. A name that matches
+ * always wins, and the earlier names must still agree on one action in the current mappings.
+ */
+export function linearStatusRoutingName(
+  statusName: string,
+  mappedNames: string[],
+  config: LinearRoutingConfig,
+): string {
+  if (classifyLinearStatus(statusName, config).route) return statusName;
+  const [route, ...others] = mappedNames.map((name) => classifyLinearStatus(name, config).route);
+  return route && others.every((other) => other === route) ? mappedNames[0]! : statusName;
+}

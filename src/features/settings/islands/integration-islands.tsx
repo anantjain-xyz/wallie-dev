@@ -227,6 +227,7 @@ export function LinearIntegrationIsland({
       canManage={initialData.canManage}
       connectorsHref={linearNeedsReconnect(setupHealth) ? connectorsHref : undefined}
       linearSecret={linearSecret}
+      observedStatuses={initialData.linearStatuses}
       onRoutingSaved={(nextRouting) => {
         setRouting(nextRouting);
         // No other section shows routing, so only the router's kept pages are out of date.

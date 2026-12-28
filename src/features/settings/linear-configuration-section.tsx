@@ -16,6 +16,7 @@ type LinearConfigurationSectionProps = {
   /** Factory → Connectors, passed while the Linear connector must be reconnected there. */
   connectorsHref?: string;
   linearSecret: WorkspaceSecretPreview | null;
+  observedStatuses?: SettingsPageData["linearStatuses"];
   onRoutingSaved?: (routing: SettingsPageData["linearRouting"]) => void;
   routing: SettingsPageData["linearRouting"];
   setSecrets: Dispatch<SetStateAction<WorkspaceSecretPreview[]>>;
@@ -28,6 +29,7 @@ export function LinearConfigurationSection({
   canManage,
   connectorsHref,
   linearSecret,
+  observedStatuses,
   onRoutingSaved,
   routing,
   setSecrets,
@@ -88,6 +90,7 @@ export function LinearConfigurationSection({
           </div>
           <LinearStatusMappingsEditor
             canManage={canManage}
+            observedStatuses={observedStatuses}
             onSaved={onRoutingSaved}
             routing={routing}
             workspaceId={workspaceId}

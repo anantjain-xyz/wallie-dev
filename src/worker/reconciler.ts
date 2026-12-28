@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { classifyLinearStatus } from "@/lib/linear-routing/contracts";
+import { classifyLinearStatus, linearStatusRoutingName } from "@/lib/linear-routing/contracts";
 import {
   fetchLinearStateObservations,
   LinearRateLimitedError,
@@ -9,6 +9,7 @@ import {
 import {
   linearRoutingForFactory,
   loadLinearRoutingSnapshot,
+  recordObservedLinearStatuses,
   type LinearRoutingSnapshot,
 } from "@/lib/linear-routing/server";
 import { cleanupSessionWorkReceipt } from "@/lib/pipeline/cancel";
@@ -126,6 +127,17 @@ async function routeLinkedSessions(
   result: ReconcileResult,
   requireCleanup: boolean,
 ) {
+  try {
+    await recordObservedLinearStatuses(admin, workspaceId, routing, observations.values());
+  } catch (error) {
+    // The next sweep records them. Sessions still follow their current status.
+    result.incomplete = true;
+    console.error("[reconciler] failed to record Linear statuses", {
+      error: redactedLogError(error),
+      workspaceId,
+    });
+  }
+  const missingStage: string[] = [];
   for (const session of sessions) {
     const observation = session.linear_issue_id
       ? observations.get(session.linear_issue_id)
@@ -139,7 +151,13 @@ async function routeLinkedSessions(
       // Status mappings are workspace-level; rework/landing targets belong to
       // the session's factory.
       const factoryRouting = linearRoutingForFactory(routing, session.factory_id);
-      const classification = classifyLinearStatus(observation.statusName, factoryRouting.config);
+      // A status renamed in Linear keeps the action of its earlier name.
+      const statusName = linearStatusRoutingName(
+        observation.statusName,
+        routing.observedStatuses.get(observation.stateId)?.mappedNames ?? [],
+        factoryRouting.config,
+      );
+      const classification = classifyLinearStatus(statusName, factoryRouting.config);
       const repairRequired =
         classification.action === "rework" ||
         (classification.action === "start_or_continue" &&
@@ -169,7 +187,7 @@ async function routeLinkedSessions(
         p_observation: linearSpanPayload(session.id, session.linear_issue_id, observation),
         p_expected_session_updated_at: session.updated_at,
         p_expected_routing_updated_at: routing.updatedAt,
-        p_status_name: observation.statusName,
+        p_status_name: statusName,
         p_retain_terminal_span: canArchiveLinearSession(classification.route),
         p_agent_model_provider: run?.modelProvider,
         p_agent_model_name: run?.modelName,
@@ -180,6 +198,7 @@ async function routeLinkedSessions(
       if (!receipt) throw new Error("Linear transition returned no receipt.");
       if (receipt.outcome === "stale") continue;
       if (receipt.outcome === "archived") result.canceled++;
+      if (receipt.outcome === "missing_stage") missingStage.push(session.id);
       await cleanupSessionWorkReceipt(admin, {
         receipt,
         workspaceId,
@@ -193,6 +212,12 @@ async function routeLinkedSessions(
         sessionId: session.id,
       });
     }
+  }
+  if (missingStage.length) {
+    console.warn("[reconciler] a Linear route names a stage that these sessions do not have", {
+      sessionIds: missingStage,
+      workspaceId,
+    });
   }
 }
 
