@@ -14,4 +14,6 @@ Validation compares an exact proposal revision with its recorded base in two imm
 | Inconclusive | The results have insufficient support, unavailable evidence, incomplete required measurements, or no observed improvement. |
 | Stale        | A newer proposal or factory activation superseded the validated inputs.                                                    |
 
+A receipt also has the status `inconclusive`, with the reason `pending_work`, while trials are unfinished. The proposal page shows these comparisons as **Qualifying** when the schedule is active and **Paused** when it is paused. The qualification shows **Paused** when a comparison needs a resume and the finished evidence can still qualify. A comparison with a canceled schedule stays inconclusive.
+
 Read a validation through its exact proposal revision. The historical comparison IDs and measurements remain available when the proposal changes. Publication and adoption require current qualification for the revision being reviewed.

@@ -15,6 +15,7 @@ import type { FactoryImprovementValidationReceipt } from "@/lib/factory-proposal
 import { workspaceBenchmarkComparisonPath } from "@/lib/routes";
 
 import {
+  comparisonState,
   qualificationReason,
   qualificationState,
   qualificationStates,
@@ -22,12 +23,6 @@ import {
 import type { SuiteLabel } from "./improvement-receipts";
 
 type Comparison = FactoryImprovementValidationReceipt["targeted"];
-
-const comparisonResults = {
-  qualified: { label: "Qualified", value: "complete" },
-  failed: { label: "Failed", value: "failed" },
-  inconclusive: { label: "Inconclusive", value: "needs_attention" },
-} as const;
 
 // Thresholds are stored in basis points: show both decimals they can hold.
 const precise = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
@@ -164,7 +159,7 @@ function ComparisonRow({
         {formatCount(comparison.resolvedPairs)} of {formatCount(comparison.plannedPairs)}
       </td>
       <td className="px-3 py-3 sm:pr-5">
-        <Status compact {...comparisonResults[comparison.status]} />
+        <Status compact {...qualificationStates[comparisonState(comparison)]} />
       </td>
     </tr>
   );
@@ -227,7 +222,7 @@ export function ImprovementQualification({
         </p>
       ) : (
         <div className="ui-sheet min-w-0">
-          {reason && state !== "qualified" && state !== "active" ? (
+          {reason && !["qualified", "active", "paused"].includes(state) ? (
             <p className="type-secondary border-b border-border px-4 py-3 sm:px-5">
               {reason.charAt(0).toUpperCase()}
               {reason.slice(1)}.
