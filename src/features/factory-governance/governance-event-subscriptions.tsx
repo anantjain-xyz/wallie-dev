@@ -480,9 +480,10 @@ function DeliveryHistory({
     onSuccess: async ({ queued }) => {
       if (queued !== true) throw new Error(retryUnavailable);
       setReplayId(null);
+      // Shown before the list reloads, so a failed reload can report itself.
+      setFeedback({ kind: "success", text: "Delivery queued." });
       await read.run(cursor);
     },
-    successText: "Delivery queued.",
     setFlashMessage: setFeedback,
   });
 

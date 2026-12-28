@@ -45,7 +45,7 @@ export function GovernanceResourceLink({
   );
 }
 
-const auditTime = new Intl.DateTimeFormat(undefined, {
+const auditTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "UTC",
@@ -55,7 +55,7 @@ export function GovernanceTime({ value }: { value: string }) {
   return <time dateTime={value}>{auditTime.format(new Date(value))} UTC</time>;
 }
 
-const auditDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+const auditDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 
 /** A date without the time, for list rows. */
 export function GovernanceDate({ value }: { value: string }) {

@@ -111,20 +111,22 @@ it.each([
     grant: grant as GovernanceData["grantList"]["entries"][number],
     scope,
   };
+  const unread = data({
+    evidence: {
+      ...data().evidence,
+      dependencies: { [grant.id]: { entries: [], ...preview } },
+    },
+  });
   const { rerender } = render(
-    <GrantUsedBy
-      {...props}
-      data={data({
-        evidence: {
-          ...data().evidence,
-          dependencies: { [grant.id]: { entries: [], ...preview } },
-        },
-      })}
-      eventDependenciesUnavailable={eventsUnavailable}
-    />,
+    <GrantUsedBy {...props} data={unread} eventDependenciesUnavailable={eventsUnavailable} />,
   );
   expect(screen.queryByText(/No known uses/)).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Create a machine token" })).not.toBeInTheDocument();
+  const { unmount } = render(
+    <GrantRows data={unread} eventDependenciesUnavailable={eventsUnavailable} scope={scope} />,
+  );
+  expect(screen.getByText(/Uses couldn’t be checked/)).toBeVisible();
+  unmount();
 
   rerender(<GrantUsedBy {...props} data={data()} eventDependenciesUnavailable={false} />);
   expect(screen.getByText("No known uses. Service credentials aren’t checked here.")).toBeVisible();

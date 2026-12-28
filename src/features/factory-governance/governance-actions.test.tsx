@@ -6,10 +6,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { LONGEST_ROUTE_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
 import { ApproveGrant, CreateServicePrincipal, RevokeGrant } from "./governance-actions";
 import { GovernanceEventSubscriptions } from "./governance-event-subscriptions";
 import { GrantMachineTokens } from "./governance-machine-tokens";
-import { RevokeOAuthAccess } from "./governance-oauth-actions";
+import { RegisterOAuthClient, RevokeOAuthAccess } from "./governance-oauth-actions";
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
@@ -25,6 +26,7 @@ function mount(children: React.ReactNode) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   push.mockReset();
   refresh.mockReset();
@@ -117,6 +119,7 @@ it("searches beyond the principal display page and submits the exact reviewed pe
 it.each([
   ["while the approved grant is opening", () => Response.json({ grant: { id: id(6) } })],
   ["after an unconfirmed approval", () => new Response("Bad gateway", { status: 502 })],
+  ["after an approval that got no answer in time", () => new Promise<Response>(() => {})],
 ])("sends no second approval %s", async (_label, answer) => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => answer());
   vi.stubGlobal("fetch", fetch);
@@ -155,11 +158,46 @@ it.each([
   }
   fireEvent.change(screen.getByLabelText("Expires at"), { target: { value: expiry } });
 
+  vi.useFakeTimers();
   const form = container.querySelector("form")!;
-  await act(async () => fireEvent.submit(form));
-  await act(async () => fireEvent.submit(form));
+  fireEvent.submit(form);
+  await act(() => vi.advanceTimersByTimeAsync(LONGEST_ROUTE_TIMEOUT_MS));
+  fireEvent.submit(form);
   expect(fetch).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: /Approve grant|Approving/ })).toBeDisabled();
+});
+
+it("sends no second client registration when the first gets no answer in time", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(() => new Promise(() => {}));
+  vi.stubGlobal("fetch", fetch);
+  const { container } = mount(
+    <RegisterOAuthClient
+      options={[
+        {
+          id: id(1),
+          name: "Payments",
+          choices: [{ id: id(3), label: "Release grant", scopes: ["sessions:read"], version: 1 }],
+        },
+      ]}
+      workspaceId={id(2)}
+    />,
+  );
+  fireEvent.click(screen.getByText("Register OAuth client", { selector: "summary" }));
+  fireEvent.change(screen.getByLabelText("Client name"), { target: { value: "Release client" } });
+  fireEvent.change(screen.getByLabelText("Redirect URIs"), {
+    target: { value: "https://client.example.test/callback" },
+  });
+  fireEvent.click(screen.getByRole("combobox", { name: "Payments execution grant" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Release grant" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Read sessions" }));
+
+  vi.useFakeTimers();
+  const form = container.querySelector("form")!;
+  fireEvent.submit(form);
+  await act(() => vi.advanceTimersByTimeAsync(LONGEST_ROUTE_TIMEOUT_MS));
+  expect(screen.getByText(/Couldn’t confirm the result/)).toBeVisible();
+  fireEvent.submit(form);
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it("suggests an editable machine identifier and reports identifier collisions", async () => {
@@ -451,6 +489,27 @@ it.each([
     });
   },
 );
+
+it("reports a failed reload after a queued retry", async () => {
+  let queued = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: RequestInfo, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        queued = true;
+        return Response.json({ queued });
+      }
+      return queued ? Response.json({}, { status: 503 }) : Response.json(delivery("failed", false));
+    }),
+  );
+  mount(<GovernanceEventSubscriptions data={subscriptions(true)} endpoint="/mock-subscriptions" />);
+  await userEvent.click(screen.getByRole("button", { name: /View deliveries/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /Retry delivery/ }));
+  expect(
+    await screen.findByText("Couldn’t load deliveries. Try loading them again."),
+  ).toBeVisible();
+  expect(screen.queryByText("Delivery queued.")).not.toBeInTheDocument();
+});
 
 it("keeps a known failed retry direct and hides retries if the backing authority is unavailable", async () => {
   const fetch = vi.fn(async (_input: RequestInfo, init?: RequestInit) =>
