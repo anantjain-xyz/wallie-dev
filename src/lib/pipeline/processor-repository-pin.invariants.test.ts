@@ -50,6 +50,7 @@ const OTHER = { full_name: "acme/api", id: "repo-2" };
 /** What the job recorded: the pinned repository's name now, or the one it had before a rename. */
 const recordedNames = fc.constantFrom(PINNED.full_name, "acme/widgets-before-rename");
 const names = fc.constantFrom(null, PINNED.id, OTHER.id);
+const linked = fc.constantFrom(PINNED.id, OTHER.id);
 
 describe("a job with a recorded Git input, in a session without a pinned factory definition", () => {
   // Fix: dd976473 (#577)
@@ -111,6 +112,42 @@ describe("a job with a recorded Git input, in a session without a pinned factory
         },
       ),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe("a session without a repository and without a pinned factory definition", () => {
+  it("never asks for a token or a sandbox, whatever repositories its workspace has linked since", async () => {
+    await fc.assert(
+      fc.asyncProperty(names, linked, async (profile, onboarding) => {
+        const world = new PipelineWorld();
+        current.world = world;
+        current.sandboxes.length = 0;
+        current.tokens.length = 0;
+        const { tables } = world.database;
+        const scope = { workspace_id: "ws-1" };
+        tables.github_repositories.push({ ...tables.github_repositories[0], ...OTHER });
+        world.session.github_repository_id = null;
+        tables.workspace_repository_profiles = [
+          {
+            ...scope,
+            env_key_suggestions: [],
+            github_repository_id: profile,
+            is_primary: true,
+            setup_notes: "",
+          },
+        ];
+        tables.workspace_onboarding = [{ ...scope, selected_github_repository_id: onboarding }];
+        await processPipelineJob({ admin: world.database.client, job: world.job });
+        expect({ sandboxes: current.sandboxes, tokens: current.tokens }).toEqual({
+          sandboxes: [],
+          tokens: [],
+        });
+        expect(world.job.last_error).toBe(
+          "Session has no GitHub repository. Start a new session with one.",
+        );
+      }),
+      { numRuns: 20 },
     );
   });
 });

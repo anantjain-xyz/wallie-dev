@@ -71,58 +71,6 @@ async function loadRepository(
   return data ? mapRepository(data) : null;
 }
 
-async function loadCandidateRepositoryIds(input: {
-  sessionId: string;
-  supabase: SupabaseLike;
-  workspaceId: string;
-}) {
-  const [
-    { data: sessionRow, error: sessionError },
-    { data: prRow, error: prError },
-    { data: profileRow, error: profileError },
-    { data: onboardingRow, error: onboardingError },
-  ] = await Promise.all([
-    input.supabase
-      .from("sessions")
-      .select("github_repository_id")
-      .eq("workspace_id", input.workspaceId)
-      .eq("id", input.sessionId)
-      .maybeSingle(),
-    input.supabase
-      .from("session_pull_requests")
-      .select("github_repository_id")
-      .eq("workspace_id", input.workspaceId)
-      .eq("session_id", input.sessionId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    input.supabase
-      .from("workspace_repository_profiles")
-      .select("github_repository_id")
-      .eq("workspace_id", input.workspaceId)
-      .eq("is_primary", true)
-      .maybeSingle(),
-    input.supabase
-      .from("workspace_onboarding")
-      .select("selected_github_repository_id")
-      .eq("workspace_id", input.workspaceId)
-      .maybeSingle(),
-  ]);
-
-  if (sessionError) throw sessionError;
-  if (prError) throw prError;
-  if (profileError) throw profileError;
-  if (onboardingError) throw onboardingError;
-
-  return [
-    sessionRow?.github_repository_id,
-    prRow?.github_repository_id,
-    // Temporary compatibility: legacy is_primary profiles still contribute a session default.
-    profileRow?.github_repository_id,
-    onboardingRow?.selected_github_repository_id,
-  ];
-}
-
 export async function resolveEffectiveSessionRepository(input: {
   factoryId: string;
   pinnedRepositoryId?: string;
@@ -144,23 +92,22 @@ export async function resolveEffectiveSessionRepository(input: {
     );
     return { repository, repositoryId: input.pinnedRepositoryId };
   }
-  const candidates = await loadCandidateRepositoryIds(input);
+  // Only the repository the session records. A session without one never takes
+  // one that its workspace links or selects later.
+  const { data: session, error } = await input.supabase
+    .from("sessions")
+    .select("github_repository_id")
+    .eq("workspace_id", input.workspaceId)
+    .eq("id", input.sessionId)
+    .maybeSingle();
+  if (error) throw error;
 
-  for (const repositoryId of candidates) {
-    if (!repositoryId) {
-      continue;
-    }
-
-    const repository = await loadRepository(input.supabase, {
-      factoryId: input.factoryId,
-      repositoryId,
-      workspaceId: input.workspaceId,
-    });
-
-    if (repository) {
-      return { repository, repositoryId: repository.id };
-    }
-  }
-
-  return { repository: null, repositoryId: null };
+  const repository = session?.github_repository_id
+    ? await loadRepository(input.supabase, {
+        factoryId: input.factoryId,
+        repositoryId: session.github_repository_id,
+        workspaceId: input.workspaceId,
+      })
+    : null;
+  return { repository, repositoryId: repository?.id ?? null };
 }

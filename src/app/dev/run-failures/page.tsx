@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell/app-shell";
 import { isProductionDeploy } from "@/env/deploy";
 import { buildWallieSessionData } from "@/features/wallie/data";
 import { InspectorPreview } from "./inspector-preview";
+import { RetryPreview } from "./retry-preview";
 import { RunFailuresPreview } from "./preview-client";
 import { RunsListPreview } from "./runs-list-preview";
 
@@ -152,6 +153,15 @@ export default async function RunFailuresPage({
         <InspectorPreview />
       ) : view === "runs" ? (
         <RunsListPreview />
+      ) : view === "retry" ? (
+        <RetryPreview
+          data={{
+            ...data,
+            runs: data.runs.filter((run) => run.id === "agent-exit"),
+            loadedMessageRunIds: ["agent-exit"],
+          }}
+          initialNow={now}
+        />
       ) : (
         <RunFailuresPreview
           runs={data.runs}

@@ -78,7 +78,7 @@ How to read this: [README](README.md).
 ### 047cf51d-6: Disabled Retry described as if it would queue an attempt
 
 - Fix: [`047cf51d`](https://github.com/anantjain-xyz/wallie-dev/commit/047cf51dec773cdc583f4f36458f0d85cd5b9252) ([#973](https://github.com/anantjain-xyz/wallie-dev/pull/973))
-- Invariant: For every failed or canceled run, repository state, run mode and sandbox connection state, the Retry button's description states the effect of retrying when it is enabled, and otherwise says that retry is unavailable and names each missing repository or sandbox requirement instead.
+- Invariant: For every failed or canceled run, repository state, stored run mode and sandbox connection state, the Retry button's description states the effect of retrying when it is enabled, and otherwise says that retry is unavailable and names each missing repository or sandbox requirement instead.
 - Root cause: message-shown-in-wrong-state
 - Test: `src/features/wallie/session-wallie-panel.invariants.test.tsx`, “session run panel retry copy > describes Retry by its effect when it is enabled and by what blocks it when it is disabled”
   - With the bug back: `AssertionError: expected { unavailable: false, …(3) } to deeply equal { unavailable: true, …(3) }`
@@ -96,10 +96,10 @@ How to read this: [README](README.md).
 ### 06722b25-1: Session could run on the wrong repository
 
 - Fix: [`06722b25`](https://github.com/anantjain-xyz/wallie-dev/commit/06722b25265a062746f000674acecca379a74449) ([#122](https://github.com/anantjain-xyz/wallie-dev/pull/122))
-- Invariant: For every combination of repositories named by the session, its latest pull request, the primary profile and onboarding, each unset, deleted, of another workspace or factory, archived or active, an unpinned resolution returns the first that exists in the session's workspace and factory, in that order, and none when there is none, whatever other repositories or older pull requests there are.
+- Invariant: For every combination of repositories named by the session, its latest pull request, the primary profile and onboarding, each unset, deleted, of another workspace or factory, archived or active, an unpinned resolution returns the one the session records when it exists in the session's workspace and factory, and none otherwise, whatever the other sources name and whatever other repositories there are.
 - Root cause: arbitrary-fallback-choice
-- Test: `src/features/sessions/effective-repository.candidates.invariants.test.ts`, “resolveEffectiveSessionRepository > uses the first repository that exists in the session's workspace and factory among those named by the session, its latest pull request, the primary profile and onboarding, in that order, and none otherwise, whatever other repositories exist”
-  - With the bug back: `Counterexample: [{"candidates":["none","none","deleted","none"],"olderPullRequest":false,"unrelated":[]}]`
+- Test: `src/features/sessions/effective-repository.candidates.invariants.test.ts`, “resolveEffectiveSessionRepository > uses the repository the session records when it exists in the session's workspace and factory, and none otherwise, whatever its pull requests, the primary profile and onboarding name and whatever other repositories exist”
+  - With the bug back: `Counterexample: [{"candidates":["none","deleted","usable","usable"],"olderPullRequest":false,"unrelated":[]}]`
 
 ### 07e81610-1: Phone session header repeated the status shown directly below it
 
@@ -2746,10 +2746,10 @@ How to read this: [README](README.md).
 ### a9e0b14b-2: Retry setup checks used the page mode instead of the run
 
 - Fix: [`a9e0b14b`](https://github.com/anantjain-xyz/wallie-dev/commit/a9e0b14b1b281e49885b2f4530c318e40380a87b) ([#616](https://github.com/anantjain-xyz/wallie-dev/pull/616))
-- Invariant: For every repository and sandbox setup and either session mode, Retry on a run is enabled exactly when the setup needed by that run's own type is complete.
+- Invariant: For every repository and sandbox setup, and either mode of the run and of the session, Retry on a run is enabled exactly when the session has an active repository and the required sandbox is connected.
 - Root cause: wrong-entity-checked
-- Test: `src/features/wallie/session-wallie-panel.retry.invariants.test.tsx`, “SessionWalliePanel retries > enables Retry on each run by the setup its own type needs, whatever the session's mode”
-  - With the bug back: `AssertionError: expected { project: false, code: false, …(2) } to deeply equal { code: false, mode: 'code', …(2) }`
+- Test: `src/features/wallie/session-wallie-panel.retry.invariants.test.tsx`, “SessionWalliePanel retries > enables Retry on each run only when the session has a usable repository and sandbox, whatever mode the run or the session is in”
+  - With the bug back: `AssertionError: expected { project: true, code: false, …(2) } to deeply equal { code: false, mode: 'code', …(2) }`
 
 ### a9e0b14b-3: Two quick retry clicks sent two requests
 

@@ -20,7 +20,7 @@ import {
   sessionData,
   STAGE,
 } from "./session-wallie-panel.fixtures";
-import type { WallieRunMode, WallieSessionData } from "./types";
+import type { WallieSessionData } from "./types";
 
 type Status = Enums<"agent_run_status">;
 const { agent_run_status: STATUSES, pipeline_phase_status: PHASES } = Constants.public.Enums;
@@ -113,9 +113,8 @@ const SETUPS = [null, repository, { ...repository, isArchived: true }].flatMap((
     } satisfies Partial<WallieSessionData>,
   })),
 );
-const isSetUp = ({ repository, sandbox }: (typeof SETUPS)[number], mode: WallieRunMode) =>
-  (mode === "project" || repository?.isArchived === false) &&
-  (sandbox === "not required" || sandbox === "connected");
+const isSetUp = ({ repository, sandbox }: (typeof SETUPS)[number]) =>
+  repository?.isArchived === false && (sandbox === "not required" || sandbox === "connected");
 
 describe("SessionWalliePanel retries", () => {
   // Fix: a9e0b14b (#616)
@@ -143,7 +142,7 @@ describe("SessionWalliePanel retries", () => {
   });
 
   // Fix: a9e0b14b (#616)
-  it("enables Retry on each run by the setup its own type needs, whatever the session's mode", () => {
+  it("enables Retry on each run only when the session has a usable repository and sandbox, whatever mode the run or the session is in", () => {
     for (const setup of SETUPS)
       for (const mode of ["code", "project"] as const)
         for (const latest of ["code", "project"] as const) {
@@ -164,9 +163,9 @@ describe("SessionWalliePanel retries", () => {
             mode,
             setup,
           }).toEqual({
-            code: isSetUp(setup, "code"),
+            code: isSetUp(setup),
             mode,
-            project: isSetUp(setup, "project"),
+            project: isSetUp(setup),
             setup,
           });
         }
@@ -236,7 +235,7 @@ describe("SessionWalliePanel retries", () => {
             });
             const warned = screen.queryByText(/^Setup needed before/) !== null;
             const expected =
-              !archivedAt && phase !== "approved" && status === null && !isSetUp(setup, "code");
+              !archivedAt && phase !== "approved" && status === null && !isSetUp(setup);
             expect({ archivedAt, phase, setup, status, warned }).toEqual({
               archivedAt,
               phase,

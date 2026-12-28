@@ -18,7 +18,6 @@ import {
   getWallieSessionRunBlock,
   inferWallieRunMode,
   isWallieRunTerminalStatus,
-  parseWallieRunMode,
 } from "@/features/wallie/utils";
 import type {
   WallieActionErrorCode,
@@ -588,7 +587,6 @@ async function loadRunById(supabase: AdminClient, runId: string) {
 async function validateQueuedRunRequest(input: {
   admin: AdminClient;
   sessionId: string | null;
-  requestedRunType: WallieRunMode;
   supabase: SupabaseServerClient;
   workspace: WorkspaceAccessWorkspace;
 }) {
@@ -615,7 +613,7 @@ async function validateQueuedRunRequest(input: {
 
   const workspace = input.workspace;
   const activeRun = await loadActiveRunForSession(input.admin, session.id);
-  if (activeRun) return { activeRun, session, runType: input.requestedRunType };
+  if (activeRun) return { activeRun, session };
 
   const definition = await loadPinnedFactoryExecution(input.admin, session);
   const routing = definition?.modelRouting
@@ -633,7 +631,6 @@ async function validateQueuedRunRequest(input: {
   const pinnedRepositoryId = definition
     ? await loadPinnedFactoryRepositoryId(input.admin, session, definition)
     : undefined;
-  const runType = definition ? inferWallieRunMode(pinnedRepositoryId) : input.requestedRunType;
   const [repositoryResolution, vercelSandboxConnection] = await Promise.all([
     resolveEffectiveSessionRepository({
       factoryId: session.factory_id,
@@ -652,12 +649,16 @@ async function validateQueuedRunRequest(input: {
       statusCode: 422,
     });
   }
-  const { repository } = repositoryResolution;
+  // A queued run always needs the session's repository, whatever mode the
+  // retried run was recorded with.
+  const { repository, repositoryId } = repositoryResolution;
+  const runType = inferWallieRunMode(repositoryId);
 
   const blockingReasons = buildWallieBlockingReasons({
     hasActiveRun: false,
     mode: runType,
     repository,
+    requiresRepository: true,
     requiresVercelSandbox: resolveSandboxImplementation() !== "fake",
     vercelSandboxConnection,
   });
@@ -857,7 +858,6 @@ export async function retryWallieRun(input: {
   const validated = await validateQueuedRunRequest({
     admin,
     sessionId: existingRun.session_id,
-    requestedRunType: parseWallieRunMode(existingRun.run_type),
     supabase: input.supabase,
     workspace: input.workspace,
   });

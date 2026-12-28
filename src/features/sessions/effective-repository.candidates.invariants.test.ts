@@ -104,19 +104,17 @@ const request = { factoryId: "factory", sessionId: "session", workspaceId: "work
 
 describe("resolveEffectiveSessionRepository", () => {
   // Fix: 06722b25 (#122)
-  it("uses the first repository that exists in the session's workspace and factory among those named by the session, its latest pull request, the primary profile and onboarding, in that order, and none otherwise, whatever other repositories exist", async () => {
+  it("uses the repository the session records when it exists in the session's workspace and factory, and none otherwise, whatever its pull requests, the primary profile and onboarding name and whatever other repositories exist", async () => {
     await fc.assert(
       fc.asyncProperty(world, async (state) => {
         const { repositoryId, repository } = await resolveEffectiveSessionRepository({
           ...request,
           supabase: database(state),
         });
-        const first =
-          sources[state.candidates.findIndex((kind) => kind === "usable" || kind === "archived")] ??
-          null;
+        const recorded = ["usable", "archived"].includes(state.candidates[0]) ? "session" : null;
         expect({ loaded: repository?.id ?? null, repositoryId }).toEqual({
-          loaded: first,
-          repositoryId: first,
+          loaded: recorded,
+          repositoryId: recorded,
         });
       }),
       { numRuns: 300 },
