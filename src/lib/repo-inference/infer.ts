@@ -272,7 +272,7 @@ export function inferRepositoryProfileFromFiles(
     }
 
     const pytestInRequirements = requirements.some((content) =>
-      hasText(content, /(^|\n)\s*pytest(?:[<=>~! ]|$)/i),
+      hasText(content, /^\s*pytest(?![\w.-])/im),
     );
     const pytestInPyproject = hasText(pyproject, /pytest/i);
     testCommand = pytestInRequirements || pytestInPyproject ? "pytest" : null;
