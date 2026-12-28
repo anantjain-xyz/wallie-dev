@@ -161,5 +161,5 @@ export function getSandboxErrorMessage(error: unknown, fallback: string): string
 export function sandboxFailureText(error: unknown): string {
   if (error instanceof Error) return formatVercelSandboxError(error);
   if (typeof error === "string" && error.trim()) return redactPersistedText(error, []);
-  return "Vercel Sandbox request failed.";
+  return "Sandbox request failed.";
 }
