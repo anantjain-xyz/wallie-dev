@@ -9,6 +9,7 @@ const now = Date.parse("2026-09-26T20:00:00Z");
 const config = {
   account: "111614490109",
   region: "us-west-2",
+  vpcId: "vpc-0123456789abcdef0",
   expiresAt: "2026-09-26T22:00:00Z",
 };
 
@@ -36,7 +37,7 @@ describe("visible staging web deployment grants", () => {
       "wallie-staging-web-task-from-alb",
     ]);
     const createVpc = policy.Statement.find((item: { Sid: string }) => item.Sid === "InVpc");
-    expect(createVpc.Resource).toBe("arn:aws:ec2:us-west-2:111614490109:vpc/vpc-0c39dfdf1f090e4ff");
+    expect(createVpc.Resource).toBe("arn:aws:ec2:us-west-2:111614490109:vpc/vpc-0123456789abcdef0");
     const updateSg = policy.Statement.find((item: { Sid: string }) => item.Sid === "UpdateSG");
     expect(updateSg.Condition.StringEquals["aws:ResourceTag/Name"]).toEqual([
       "wallie-staging-web-alb",
@@ -105,13 +106,22 @@ describe("visible staging web deployment grants", () => {
     );
   });
 
-  it("rejects the wrong account, grant kind, and expiry", () => {
+  it("rejects the wrong account, grant kind, VPC, and expiry", () => {
     expect(() =>
       visibleWebGrant("infrastructure", { ...config, account: "999999999999" }, now),
     ).toThrow();
     expect(() => visibleWebGrant("worker", config, now)).toThrow();
+    for (const vpcId of [undefined, "vpc-*", "subnet-0123456789abcdef0"])
+      expect(() => visibleWebGrant("infrastructure", { ...config, vpcId }, now)).toThrow();
     expect(() =>
       visibleWebGrant("service", { ...config, expiresAt: "2026-09-26T20:05:00Z" }, now),
+    ).toThrow();
+    expect(() =>
+      visibleWebGrant(
+        "service",
+        { ...config, expiresAt: "2027-02-30T00:00:00Z" },
+        Date.parse("2027-03-01T12:00:00Z"),
+      ),
     ).toThrow();
   });
 });

@@ -5,7 +5,7 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-export function visibleWebGrant(kind, { account, region, expiresAt }, now = Date.now()) {
+export function visibleWebGrant(kind, { account, region, vpcId, expiresAt }, now = Date.now()) {
   check(
     account === "111614490109" && region === "us-west-2",
     "Expected the reviewed staging account and region",
@@ -14,6 +14,7 @@ export function visibleWebGrant(kind, { account, region, expiresAt }, now = Date
   check(
     /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(expiresAt ?? "") &&
       Number.isFinite(deadline) &&
+      new Date(deadline).toISOString() === expiresAt.replace(/Z$/, ".000Z") &&
       deadline > now + 5 * 60_000 &&
       deadline <= now + 24 * 60 * 60_000,
     "Expiry must be five minutes to 24 hours ahead in whole-second UTC",
@@ -60,13 +61,13 @@ export function visibleWebGrant(kind, { account, region, expiresAt }, now = Date
   };
   const sg = `arn:aws:ec2:${region}:${account}:security-group/*`;
   const sgRule = `arn:aws:ec2:${region}:${account}:security-group-rule/*`;
-  const stagingVpc = `arn:aws:ec2:${region}:${account}:vpc/vpc-0c39dfdf1f090e4ff`;
   const alb = `arn:aws:elasticloadbalancing:${region}:${account}:loadbalancer/app/wallie-staging-web/*`;
   const tg = `arn:aws:elasticloadbalancing:${region}:${account}:targetgroup/wallie-staging-web/*`;
   const listener = `arn:aws:elasticloadbalancing:${region}:${account}:listener/app/wallie-staging-web/*/*`;
   const certificate = `arn:aws:acm:${region}:${account}:certificate/*`;
   let statements;
   if (kind === "infrastructure") {
+    check(/^vpc-[0-9a-f]{8,17}$/.test(vpcId ?? ""), "Expected the staging network's VPC ID");
     statements = [
       {
         Sid: "Read",
@@ -98,7 +99,7 @@ export function visibleWebGrant(kind, { account, region, expiresAt }, now = Date
         Sid: "InVpc",
         Effect: "Allow",
         Action: "ec2:CreateSecurityGroup",
-        Resource: stagingVpc,
+        Resource: `arn:aws:ec2:${region}:${account}:vpc/${vpcId}`,
         Condition: condition,
       },
       {
@@ -304,18 +305,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       allowPositionals: true,
       tokens: true,
       options: Object.fromEntries(
-        ["account", "region", "expires-at"].map((name) => [name, { type: "string" }]),
+        ["account", "region", "vpc-id", "expires-at"].map((name) => [name, { type: "string" }]),
       ),
     });
+    const options = positionals[0] === "infrastructure" ? 4 : 3;
     check(
-      positionals.length === 1 && tokens.length === 3 && Object.keys(values).length === 3,
-      "Expected kind and three exact arguments",
+      positionals.length === 1 &&
+        tokens.length === options + 1 &&
+        Object.keys(values).length === options,
+      "Expected infrastructure with --account, --region, --vpc-id and --expires-at, or service without --vpc-id",
     );
     console.log(
       JSON.stringify(
         visibleWebGrant(positionals[0], {
           account: values.account,
           region: values.region,
+          vpcId: values["vpc-id"],
           expiresAt: values["expires-at"],
         }),
         null,

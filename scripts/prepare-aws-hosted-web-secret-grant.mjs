@@ -12,6 +12,7 @@ export function hostedWebSecretGrant(expiresAt, now = Date.now()) {
     typeof expiresAt !== "string" ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(expiresAt) ||
     !Number.isFinite(deadline) ||
+    new Date(deadline).toISOString() !== expiresAt.replace(/Z$/, ".000Z") ||
     deadline <= now + 5 * 60_000 ||
     deadline > now + 24 * 60 * 60_000
   )
