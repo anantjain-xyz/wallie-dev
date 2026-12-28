@@ -4,18 +4,6 @@ select no_plan();
 set local request.jwt.claim.role='service_role';
 
 \ir fixtures/canonical_pr.psql
-create function pg_temp.pr_fixture(label text,output_sha text default repeat('b',40))
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Synchronize accepted code','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',null);
-  started:=pg_temp.pr_start(fixture.job_id);
-  perform pg_temp.pr_publish(fixture.job_id,started,output_sha);
-  return fixture.session_id;
-end;
-$$;
 create function pg_temp.pr_revision(target_session uuid,output_sha text)
 returns uuid language plpgsql as $$
 declare owner public.sessions; queued record; started uuid;
