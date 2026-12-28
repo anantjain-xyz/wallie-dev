@@ -118,8 +118,12 @@ worker rechecks credential and mapping authority before processing the receipt.
 5. Each participant opens **Settings → Slack account** while signed
    in to Wallie and chooses **Link my Slack account**. Wallie binds the signed
    Slack user and team IDs to the current Wallie member. The list shows each
-   Slack workspace mapped to one of the participant's factories once, and the
-   participant can unlink it there.
+   Slack workspace mapped to one of the participant's factories once. Starting a
+   link needs one of those factories. An existing link belongs to the member and
+   the Wallie workspace, so the participant can always see and unlink it there,
+   also with no factory or after the Slack workspace is disconnected
+   (`list_own_slack_links` and `revoke_own_slack_link`, which take the member
+   from the session).
    Linking a Slack account that another member holds, or a second account, returns
    `slackResult=already_linked` and asks for the existing link to be removed first.
 

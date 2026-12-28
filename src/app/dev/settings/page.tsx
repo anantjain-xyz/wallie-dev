@@ -35,6 +35,7 @@ import type { WorkspaceInvitation } from "@/lib/workspace-invitations/contracts"
 
 import { WorkspaceBotModelFixture, WorkspaceBotModelFixtures } from "./bot-model-fixtures";
 import { BotSpendFixtures } from "./bot-spend-fixtures";
+import { PersonalSlackFixture } from "./personal-slack-fixture";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
 const pipelineId = "55555555-5555-4555-8555-555555555555";
@@ -336,6 +337,11 @@ export default async function SettingsPreviewPage({
               workspaceId={workspaceId}
               workspaceSlug={data.workspace.slug}
             />
+          }
+          personalSlack={
+            state === "slack-no-factory" ? (
+              <PersonalSlackFixture workspaceId={workspaceId} />
+            ) : undefined
           }
           workspaceId={workspaceId}
           workspaceProfile={Promise.resolve({

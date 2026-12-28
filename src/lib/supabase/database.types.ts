@@ -16717,6 +16717,16 @@ export type Database = {
           unread: number
         }[]
       }
+      list_own_slack_links: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          installation_id: string
+          link_id: string
+          slack_user_id: string
+          team_id: string
+          team_name: string
+        }[]
+      }
       list_provider_model_catalog: { Args: never; Returns: Json }
       list_run_artifacts: {
         Args: {
@@ -19590,6 +19600,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      revoke_own_slack_link: {
+        Args: { p_link_id: string; p_workspace_id: string }
+        Returns: boolean
       }
       revoke_slack_connector_installations: {
         Args: {
