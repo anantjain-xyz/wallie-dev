@@ -64,6 +64,7 @@ export type SettingsPageData = {
   github: WorkspaceOnboardingData["github"];
   linearRouting: WorkspaceOnboardingData["linearRouting"];
   linearSecret: WorkspaceOnboardingData["linearSecret"];
+  linearStatuses?: WorkspaceOnboardingData["linearStatuses"];
   onboarding: WorkspaceOnboardingData["onboarding"];
   sandboxSettings: WorkspaceOnboardingData["sandboxSettings"];
   setupHealth: WorkspaceOnboardingData["setupHealth"];
@@ -167,6 +168,7 @@ function mapSettingsSetupData(onboardingData: WorkspaceOnboardingData): Settings
     agentConfig: onboardingData.agentConfig,
     linearRouting: onboardingData.linearRouting,
     linearSecret: onboardingData.linearSecret,
+    linearStatuses: onboardingData.linearStatuses,
     onboarding: onboardingData.onboarding,
     pipeline: onboardingData.pipeline,
     sandboxSettings: onboardingData.sandboxSettings,

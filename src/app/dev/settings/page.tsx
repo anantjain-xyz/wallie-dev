@@ -229,6 +229,14 @@ export default async function SettingsPreviewPage({
       status: "missing",
     };
   }
+  if (state === "linear-renamed-status") {
+    data.linearStatuses = [
+      { mappedNames: ["Done"], name: "Shipped" },
+      { mappedNames: ["Todo"], name: "Todo" },
+      { mappedNames: [], name: "Triage" },
+      { mappedNames: [], name: "Waiting on customer" },
+    ];
+  }
   if (state === "linear-connected" || state === "linear-reconnect") {
     // A saved Linear key with only the default routing row that every workspace gets: Verify
     // setup counts Linear as connected, as onboarding's Verify step does.

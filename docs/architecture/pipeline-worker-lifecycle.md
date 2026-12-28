@@ -482,7 +482,8 @@ mean Rework, Merging, Done, …) are workspace-level, in
 `workspace_linear_routing`. The stage targets are per factory, in
 `factory_linear_stage_routing`: the rework stage (default `build`) and the
 optional stage for automated landing (null means manual merge), plus their
-stable stage IDs once the factory has a published definition.
+stable stage IDs once someone saves them against a published definition or a
+published definition renames the stage.
 
 - Every factory has a row: the migration copied each workspace's former targets
   to its default factory and started other factories from the defaults; new
@@ -502,6 +503,23 @@ stable stage IDs once the factory has a published definition.
   it, so a reconciler snapshot read before the change is refused as `stale`.
   The reconciler reads that version before the factory rows. Routing writers
   lock the workspace routing row before a factory row.
+- A route without a stage ID names its stage by slug. When an activated
+  definition gives that stage another slug, the trigger
+  `factory_definition_activations_follow_renamed_linear_stages` records the
+  stage's ID and new slug, also when another stage takes the old slug. A slug
+  that names no stage cannot be resolved: the transition returns
+  `missing_stage`, the reconciler logs the sessions, and the stage routing form
+  says that Rework or landing does nothing until someone chooses a stage.
+- Status mappings are names, and Linear keeps a status's ID when it is renamed.
+  Each sweep records the statuses of linked issues in
+  `linear_observed_statuses`: the ID, the current name, and the name a mapping
+  matched last. A name that a mapping matches always decides. A status whose name
+  matches nothing follows its earlier name through the current mappings, so
+  removing that name from the mappings ends it. The reconciler passes that name to
+  the transition. A sweep that cannot read these records routes nothing. Workspace
+  → Integrations → Linear lists the statuses seen in the last week that match
+  nothing, and the renamed ones. A status renamed before Wallie saw it under a
+  mapped name cannot be recognized and is listed as having no action.
 - Each factory's stage routing is edited on **Factory → Connectors → Linear
   stage routing** (`/w/<slug>/connectors?factory=<id>#linear-stage-routing`,
   built by `factoryLinearStageRoutingPath` in
@@ -623,9 +641,8 @@ exists. Sessions with an `analysis` delivery policy, sessions that include the
 land stage of their factory's Linear stage routing (the agent lands those), and
 evaluation sessions never merge. The test is on the session, not the factory: a
 session that left the land stage out, or whose pipeline or admitted definition
-has none, merges. A route slug that names no stage in the factory, such as one
-left behind by a rename, counts as included, so nothing merges until the route
-is saved again.
+has none, merges. A route slug that names no stage in the factory counts as
+included, so nothing merges until the route is saved again.
 
 - **Enqueue.** `internal.approve_session_stage` calls
   `internal.enqueue_session_pr_merge_request` after writing the approval

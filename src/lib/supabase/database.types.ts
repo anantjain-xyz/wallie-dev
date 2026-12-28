@@ -6224,6 +6224,38 @@ export type Database = {
           },
         ]
       }
+      linear_observed_statuses: {
+        Row: {
+          linear_state_id: string
+          mapped_names: string[]
+          observed_at: string
+          status_name: string | null
+          workspace_id: string
+        }
+        Insert: {
+          linear_state_id: string
+          mapped_names?: string[]
+          observed_at?: string
+          status_name?: string | null
+          workspace_id: string
+        }
+        Update: {
+          linear_state_id?: string
+          mapped_names?: string[]
+          observed_at?: string
+          status_name?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "linear_observed_statuses_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pipeline_merge_on_approval_settings: {
         Row: {
           merge_on_approval: boolean

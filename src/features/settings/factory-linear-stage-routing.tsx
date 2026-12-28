@@ -201,10 +201,21 @@ export function FactoryLinearStageRoutingControls({
       <div className="grid gap-4 md:grid-cols-2">
         {(
           [
-            { key: "reworkStageSlug", label: "Rework stage", optional: false },
-            { key: "landStageSlug", label: "Stage for automated landing", optional: true },
+            {
+              broken: "This pipeline does not have the saved stage, so Linear Rework does nothing.",
+              key: "reworkStageSlug",
+              label: "Rework stage",
+              optional: false,
+            },
+            {
+              broken:
+                "This pipeline does not have the saved stage, so Linear Merging and Done do not start a landing.",
+              key: "landStageSlug",
+              label: "Stage for automated landing",
+              optional: true,
+            },
           ] as const
-        ).map(({ key, label, optional }) => {
+        ).map(({ broken, key, label, optional }) => {
           const value = draft[key];
           const missing = (!optional || value !== "") && !labels.has(value);
           return (
@@ -228,7 +239,7 @@ export function FactoryLinearStageRoutingControls({
               />
               {missing ? (
                 <p className="text-xs leading-5 text-muted">
-                  Choose a stage from this factory’s current pipeline before saving.
+                  {broken} Choose a stage from this factory’s current pipeline before saving.
                 </p>
               ) : null}
             </div>

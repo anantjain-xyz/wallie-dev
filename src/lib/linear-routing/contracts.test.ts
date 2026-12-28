@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LINEAR_ROUTING_CONFIG,
   classifyLinearStatus,
+  linearStatusRoutingName,
 } from "@/lib/linear-routing/contracts";
 
 describe("linear routing contracts", () => {
@@ -67,5 +68,43 @@ describe("linear routing contracts", () => {
       route: null,
       statusName: "Triage",
     });
+  });
+});
+
+describe("linearStatusRoutingName", () => {
+  const { statusMappings } = DEFAULT_LINEAR_ROUTING_CONFIG;
+  const withMappings = (change: Partial<typeof statusMappings>) => ({
+    ...DEFAULT_LINEAR_ROUTING_CONFIG,
+    statusMappings: { ...statusMappings, ...change },
+  });
+
+  it.each([
+    ["follows the earlier name of a renamed status", "Shipped", ["Done"], {}, "Done"],
+    ["prefers a current name that is mapped", "Todo", ["Done"], {}, "Todo"],
+    ["stops when someone unmaps the earlier name", "Shipped", ["Done"], { done: ["Live"] }, null],
+    [
+      "follows the earlier name to its new action",
+      "Shipped",
+      ["Done"],
+      {
+        done: ["Live"],
+        backlog: ["Done"],
+      },
+      "Done",
+    ],
+    ["accepts several names with one action", "Dropped", ["Canceled", "Duplicate"], {}, "Canceled"],
+    [
+      "stops when several names no longer agree",
+      "Dropped",
+      ["Canceled", "Duplicate"],
+      {
+        canceled: ["Canceled"],
+      },
+      null,
+    ],
+    ["leaves a status that never matched alone", "Triage", [], {}, null],
+  ] as const)("%s", (_case, name, mappedNames, change, expected) => {
+    const config = withMappings(change as Partial<typeof statusMappings>);
+    expect(linearStatusRoutingName(name, [...mappedNames], config)).toBe(expected ?? name);
   });
 });

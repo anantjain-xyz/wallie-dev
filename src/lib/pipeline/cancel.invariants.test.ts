@@ -219,6 +219,12 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   mocks.routing.mockResolvedValue({
     factories: new Map(),
+    observedStatuses: new Map([
+      [
+        "state",
+        { mappedNames: ["Canceled"], name: "Canceled", observedAt: new Date().toISOString() },
+      ],
+    ]),
     statusMappings: DEFAULT_LINEAR_STATUS_MAPPINGS,
     updatedAt: at,
   });

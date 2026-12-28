@@ -3,7 +3,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  classifyLinearStatus,
   DEFAULT_FACTORY_LINEAR_STAGE_ROUTING,
+  DEFAULT_LINEAR_ROUTING_CONFIG,
   factoryLinearStageRoutingUpdateSchema,
   factoryLinearStageRoutingViewSchema,
   linearRoutingUpdateSchema,
@@ -13,8 +15,10 @@ import {
   type FactoryLinearStageRoutingUpdateInput,
   type FactoryLinearStageRoutingView,
   type LinearStatusMappings,
+  type ObservedLinearStatus,
 } from "@/lib/linear-routing/contracts";
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { LinearStateObservation } from "@/lib/linear-routing/observations";
+import type { Database, Tables, TablesInsert } from "@/lib/supabase/database.types";
 
 type AdminClient = SupabaseClient<Database>;
 type StageRoutingRow = Pick<
@@ -56,7 +60,19 @@ export async function loadLinearRoutingSnapshot(admin: AdminClient, workspaceId:
     .select(`factory_id, ${STAGE_ROUTING_COLUMNS}`)
     .eq("workspace_id", workspaceId);
   if (factoryError) throw factoryError;
+  const { data: statuses, error: statusError } = await admin
+    .from("linear_observed_statuses")
+    .select("linear_state_id, status_name, mapped_names, observed_at")
+    .eq("workspace_id", workspaceId);
+  if (statusError) throw statusError;
   return {
+    /** Earlier names by Linear status ID, so a renamed status keeps its action. */
+    observedStatuses: new Map(
+      (statuses ?? []).map((row): [string, ObservedLinearStatus & { observedAt: string }] => [
+        row.linear_state_id,
+        { mappedNames: row.mapped_names, name: row.status_name, observedAt: row.observed_at },
+      ]),
+    ),
     factories: new Map((rows ?? []).map((row) => [row.factory_id, mapStageRouting(row)] as const)),
     statusMappings,
     updatedAt: data.updated_at,
@@ -79,6 +95,57 @@ export function linearRoutingForFactory(snapshot: LinearRoutingSnapshot, factory
       ? { stageIds: { land: stageRouting.landStageId, rework: stageRouting.reworkStageId } }
       : {}),
   };
+}
+
+const observedStatusRefreshMs = 24 * 60 * 60_000;
+
+/**
+ * Remembers the Linear statuses a sweep saw, by ID. A name that a mapping matches replaces the
+ * earlier one. A name that matches nothing leaves the stored one out of the write: this snapshot
+ * may be older than what an overlapping sweep has just learned. Unchanged statuses are written
+ * once a day.
+ */
+export async function recordObservedLinearStatuses(
+  admin: AdminClient,
+  workspaceId: string,
+  snapshot: LinearRoutingSnapshot,
+  observations: Iterable<Pick<LinearStateObservation, "stateId" | "statusName"> | null>,
+): Promise<void> {
+  const config = { ...DEFAULT_LINEAR_ROUTING_CONFIG, statusMappings: snapshot.statusMappings };
+  const now = Date.now();
+  const matched = new Map<string, TablesInsert<"linear_observed_statuses">>();
+  const unmatched = new Map<string, TablesInsert<"linear_observed_statuses">>();
+  for (const observation of observations) {
+    if (!observation) continue;
+    const { stateId, statusName } = observation;
+    const known = snapshot.observedStatuses.get(stateId);
+    const isMatched = classifyLinearStatus(statusName, config).route !== null;
+    if (
+      known?.name === statusName &&
+      (!isMatched || known.mappedNames.join("\n") === statusName) &&
+      now - Date.parse(known.observedAt) < observedStatusRefreshMs
+    ) {
+      continue;
+    }
+    const row = {
+      linear_state_id: stateId,
+      observed_at: new Date(now).toISOString(),
+      status_name: statusName,
+      workspace_id: workspaceId,
+    };
+    if (isMatched) matched.set(stateId, { ...row, mapped_names: [statusName] });
+    else unmatched.set(stateId, row);
+  }
+  // An upsert updates only the columns that its rows carry, so the two kinds go separately.
+  for (const rows of [matched, unmatched]) {
+    if (rows.size === 0) continue;
+    // One order for every sweep, so two of them cannot wait on each other's rows.
+    const ordered = [...rows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row);
+    const { error } = await admin
+      .from("linear_observed_statuses")
+      .upsert(ordered, { onConflict: "workspace_id,linear_state_id" });
+    if (error) throw error;
+  }
 }
 
 export async function saveLinearStatusMappings(input: {

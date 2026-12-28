@@ -39,6 +39,7 @@ function adminWith(tables: Record<string, unknown[]>) {
       for (const filter of ["select", "neq", "is", "in", "order", "limit", "eq", "gt"]) {
         builder[filter] = () => builder;
       }
+      builder.upsert = async () => ({ error: null });
       return builder;
     },
     rpc: async (name: string) => ({
@@ -112,6 +113,7 @@ describe("the stage a Linear status starts", () => {
               updated_at: at,
               workspace_id: "workspace",
             })),
+            linear_observed_statuses: [],
             workspace_linear_routing: [
               { status_mappings: DEFAULT_LINEAR_STATUS_MAPPINGS, updated_at: at },
             ],

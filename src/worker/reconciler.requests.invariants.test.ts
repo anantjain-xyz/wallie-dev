@@ -13,6 +13,7 @@ vi.mock("@/lib/linear-routing/server", async (original) => ({
   ...(await original<typeof import("@/lib/linear-routing/server")>()),
   loadLinearRoutingSnapshot: async () => ({
     factories: new Map(),
+    observedStatuses: new Map(),
     statusMappings: DEFAULT_LINEAR_STATUS_MAPPINGS,
     updatedAt: STAMP,
   }),
@@ -98,6 +99,7 @@ async function sweep(world: World) {
         in: (key: string, values: unknown[]) => where((row) => values.includes(row[key])),
         order: (key: string) => (orders.push(key), query),
         limit: (count: number) => ((limit = count), query),
+        upsert: async () => ({ error: null }),
         then: (resolve: (value: unknown) => unknown) => {
           if (table === "workspace_secrets" && world.secretsReadable === false) {
             return Promise.resolve({ data: null, error: { message: "timeout" } }).then(resolve);

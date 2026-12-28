@@ -62,6 +62,7 @@ function sweepWorld(workspaces: Workspace[]) {
       byId.get(id)!.routing.kind === "factoryError"
         ? { data: null, error: new Error("stage routing unavailable") }
         : { data: [], error: null },
+    linear_observed_statuses: () => ({ data: [], error: null }),
   };
   const admin = {
     rpc: async (name: string, input: Record<string, unknown>) => {
@@ -81,6 +82,7 @@ function sweepWorld(workspaces: Workspace[]) {
       };
       for (const step of ["select", "neq", "is", "in", "order", "limit", "gt"])
         query[step] = () => query;
+      query.upsert = async () => ({ error: null });
       query.eq = (column: string, value: string) => {
         if (column === "workspace_id") workspaceId = value;
         return query;
