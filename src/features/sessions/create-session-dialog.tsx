@@ -967,7 +967,11 @@ function CreateSessionDialogBody({
   const firstSelectedStageName = stageOptions.find(
     (stage) => stage.id === selectedStageIds[0],
   )?.name;
-  const planStageOption = stageOptions.find((stage) => stage.slug === "plan");
+  const renamedPlanStageId = repositorySnapshot.data?.renamedPlanStageId;
+  const planStageOption = stageOptions.find((stage) =>
+    renamedPlanStageId ? stage.id === renamedPlanStageId : stage.slug === "plan",
+  );
+  const planStageName = planStageOption?.name ?? "Plan";
   const planStageSelected = Boolean(
     planStageOption && selectedStageIds.includes(planStageOption.id),
   );
@@ -1824,7 +1828,7 @@ function CreateSessionDialogBody({
         showWorkflowChoice ? (workflow?.label ?? defaultWorkflowOption.label) : null,
         stageOptions.length ? stagesSummary : null,
         draftSpecification ? "Draft a specification" : null,
-        autoApprovePlanStage ? "Auto-approve Plan" : null,
+        autoApprovePlanStage ? `Auto-approve ${planStageName}` : null,
         overrideTarget ? "Routing override" : null,
       ]
         .filter(Boolean)
@@ -2275,7 +2279,7 @@ function CreateSessionDialogBody({
                               Spec
                             </span>
                           ) : null}
-                          {stage.slug === "plan" && autoApprovePlanStage ? (
+                          {stage.id === planStageOption?.id && autoApprovePlanStage ? (
                             <span className="rounded-full bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Auto-approve
                             </span>
@@ -2372,7 +2376,9 @@ function CreateSessionDialogBody({
                     type="checkbox"
                   />
                   <span>
-                    <span id="session-auto-approve-plan-label">Auto-approve Plan stage</span>
+                    <span id="session-auto-approve-plan-label">
+                      Auto-approve {planStageName} stage
+                    </span>
                     <span
                       id="session-auto-approve-plan-description"
                       className={
@@ -2384,9 +2390,9 @@ function CreateSessionDialogBody({
                     >
                       {autoApprovePlanUnavailable
                         ? workflowActivationId
-                          ? "Use the default pipeline to auto-approve the Plan stage."
-                          : "Select the Plan stage or uncheck auto-approval."
-                        : `${planStageOption?.name ?? "Plan"} is approved automatically when it finishes.`}
+                          ? `Use the default pipeline to auto-approve the ${planStageName} stage.`
+                          : `Select the ${planStageName} stage or uncheck auto-approval.`
+                        : `${planStageName} is approved automatically when it finishes.`}
                     </span>
                   </span>
                 </label>

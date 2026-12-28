@@ -840,7 +840,10 @@ describe("CreateSessionDialog accessibility", () => {
     },
   );
 
-  it("adds a Plan auto-approval checkbox and submits it", async () => {
+  it.each([
+    { name: "Plan", renamed: false, slug: "plan" },
+    { name: "Spec", renamed: true, slug: "spec" },
+  ])("adds an auto-approval checkbox for the $name stage and submits it", async (plan) => {
     const user = userEvent.setup();
     const repositoryId = "00000000-0000-4000-8000-000000000022";
     const planId = "00000000-0000-4000-8000-000000000012";
@@ -852,9 +855,10 @@ describe("CreateSessionDialog accessibility", () => {
       defaultGithubRepositoryId: repositoryId,
       factoryDefinitionDigest,
       pipelineId: "00000000-0000-4000-8000-000000000010",
+      ...(plan.renamed ? { renamedPlanStageId: planId } : {}),
       repositoryOptions: [{ fullName: "acme/pinned", id: repositoryId }],
       stageOptions: [
-        { description: "Plan the work", id: planId, name: "Plan", position: 1, slug: "plan" },
+        { description: "Plan the work", id: planId, name: plan.name, position: 1, slug: plan.slug },
         { description: "Build it", id: buildId, name: "Build", position: 2, slug: "build" },
       ],
     });
@@ -867,17 +871,17 @@ describe("CreateSessionDialog accessibility", () => {
 
     await user.type(screen.getByLabelText("Prompt"), "Build this with the active factory");
     const autoApprove = await screen.findByRole("checkbox", {
-      name: "Auto-approve Plan stage",
+      name: `Auto-approve ${plan.name} stage`,
     });
     expect(autoApprove).not.toBeChecked();
     expect(autoApprove).toHaveAccessibleDescription(
-      "Plan is approved automatically when it finishes.",
+      `${plan.name} is approved automatically when it finishes.`,
     );
 
     await user.click(autoApprove);
     const stages = within(screen.getByRole("list", { name: "Stages" }));
     expect(stages.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "1PlanAuto-approve",
+      `1${plan.name}Auto-approve`,
       "2Build",
     ]);
 

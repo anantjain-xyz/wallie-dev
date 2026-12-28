@@ -142,6 +142,8 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 
 **State lives in** `sessions.auto_approve_plan_stage_id`, `auto_approve_plan_attempted_artifact_id`. **Owners**: `pin_session_auto_approve_plan_stage`, `src/lib/pipeline/auto-approve-plan.ts`.
 
+**Which stage is the plan**: the one with the slug `plan`. If a pipeline has none, it is the stage that last had that slug, recorded in `public.renamed_plan_stages` when a pipeline save or a definition activation renames it. A stage that takes the slug later becomes the plan and removes the record. A stage that never had the slug is never auto-approved.
+
 | From                      | Event                               | To                                               | Guard                               |
 | ------------------------- | ----------------------------------- | ------------------------------------------------ | ----------------------------------- |
 | off                       | creation with the option            | armed for the plan stage                         | creation transaction                |

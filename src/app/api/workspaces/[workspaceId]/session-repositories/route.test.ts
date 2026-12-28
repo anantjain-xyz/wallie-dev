@@ -195,6 +195,7 @@ describe("session repositories route", () => {
       eq: vi.fn(() => pinnedQuery),
       in: vi.fn(() => pinnedQuery),
       order: vi.fn(async () => ({ data: repositories, error: null })),
+      maybeSingle: vi.fn(async () => ({ data: null, error: null })),
     };
     supabase.from.mockReturnValue(pinnedQuery);
     mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
@@ -232,7 +233,7 @@ describe("session repositories route", () => {
     );
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).not.toHaveBeenCalled();
     expect(mocked.loadDefaultPipelineForWorkspace).not.toHaveBeenCalled();
-    expect(supabase.from).toHaveBeenCalledExactlyOnceWith("github_repositories");
+    expect(supabase.from.mock.calls).toEqual([["github_repositories"], ["renamed_plan_stages"]]);
     expect(pinnedQuery.in).toHaveBeenCalledWith("id", ["repo-pinned", "repo-alternate"]);
   });
 
@@ -268,6 +269,72 @@ describe("session repositories route", () => {
     },
   );
 
+  it.each(["live", "published"] as const)(
+    "offers auto-approval of a renamed plan stage of a %s pipeline",
+    async (source) => {
+      const stage = (id: string, name: string, position: number) => ({
+        anyoneCanApprove: true,
+        approverMemberIds: [],
+        description: "",
+        id,
+        name,
+        position,
+        slug: name.toLowerCase(),
+      });
+      const stages = [stage("stage-build", "Build", 1), stage("stage-spec", "Spec", 2)];
+      const options = async (recorded: { stage_id: string } | null) => {
+        const supabase = grantAccess();
+        const repositories = {
+          eq: () => repositories,
+          in: () => repositories,
+          order: async () => ({ data: [], error: null }),
+        };
+        const renamed = {
+          eq: vi.fn(() => renamed),
+          maybeSingle: async () => ({ data: recorded, error: null }),
+        };
+        const otherTables = supabase.from.getMockImplementation()!;
+        supabase.from.mockImplementation((table) => {
+          if (table === "renamed_plan_stages") return { select: () => renamed };
+          return table === "github_repositories"
+            ? { select: () => repositories }
+            : otherTables(table);
+        });
+        if (source === "published") {
+          mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
+            canonicalDigest: "a".repeat(64),
+            factoryId: "factory-1",
+            pipelineId: "pipeline-1",
+            repositoryId: "repo-pinned",
+            stages,
+          });
+        } else {
+          mocked.loadDefaultPipelineForWorkspace.mockResolvedValueOnce({
+            id: "pipeline-1",
+            stages,
+          });
+          mocked.loadSessionRepositoryOptionsWithPrimary.mockResolvedValueOnce({
+            primaryGithubRepositoryId: null,
+            repositoryOptions: [],
+          });
+        }
+        const response = await GET(new Request("http://localhost"), routeContext());
+        expect(renamed.eq).toHaveBeenCalledExactlyOnceWith("pipeline_id", "pipeline-1");
+        const { canAutoApprovePlanStage, renamedPlanStageId } = await response.json();
+        return { canAutoApprovePlanStage, renamedPlanStageId };
+      };
+
+      expect(await options({ stage_id: "stage-spec" })).toEqual({
+        canAutoApprovePlanStage: true,
+        renamedPlanStageId: "stage-spec",
+      });
+      // No other stage stands in for a plan stage that was removed or never existed.
+      const notOffered = { canAutoApprovePlanStage: undefined, renamedPlanStageId: undefined };
+      expect(await options({ stage_id: "stage-removed" })).toEqual(notOffered);
+      expect(await options(null)).toEqual(notOffered);
+    },
+  );
+
   it.each(["admin", "member"] as const)(
     "exposes reviewed stage choices only for an authorized %s",
     async (role) => {
@@ -289,6 +356,7 @@ describe("session repositories route", () => {
         eq: vi.fn(() => repos),
         in: vi.fn(() => repos),
         order: vi.fn(async () => ({ data: [], error: null })),
+        maybeSingle: vi.fn(async () => ({ data: null, error: null })),
       };
       const review = {
         select: vi.fn(() => review),

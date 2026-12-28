@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -22,6 +23,7 @@ import {
   browserSessionSetupHref,
   loadBrowserSessionFactories,
 } from "@/lib/sessions/browser-factory";
+import type { Database } from "@/lib/supabase/database.types";
 import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
@@ -48,6 +50,32 @@ function readFailure(source: string, error: { code: string; message: string }) {
     { error: "Couldn’t load the session options. Try again." },
     { status: 500, headers: responseHeaders },
   );
+}
+
+/**
+ * The stage `internal.pin_session_auto_approve_plan_stage` picks: the one with
+ * the slug "plan", or the one recorded as having had it before a rename.
+ */
+async function findPlanStage<Stage extends { id: string; slug: string }>(
+  supabase: SupabaseClient<Database>,
+  pipeline: { id: string; stages: readonly Stage[] },
+) {
+  const named = pipeline.stages.find((stage) => stage.slug === "plan");
+  if (named || !pipeline.stages.length) return named;
+  const { data, error } = await supabase
+    .from("renamed_plan_stages")
+    .select("stage_id")
+    .eq("pipeline_id", pipeline.id)
+    .maybeSingle();
+  if (error) throw error;
+  return pipeline.stages.find((stage) => stage.id.toLowerCase() === data?.stage_id);
+}
+
+function planApprovalOptions(planStage: { id: string; slug: string }) {
+  return {
+    canAutoApprovePlanStage: true,
+    ...(planStage.slug === "plan" ? {} : { renamedPlanStageId: planStage.id }),
+  };
 }
 
 export async function GET(request: Request, context: RouteContext) {
@@ -162,14 +190,17 @@ export async function GET(request: Request, context: RouteContext) {
         });
       }
     }
-    const pinnedPlanStage = pinned.stages.find((stage) => stage.slug === "plan");
+    const pinnedPlanStage = await findPlanStage(supabase, {
+      id: pinned.pipelineId,
+      stages: pinned.stages,
+    });
     const planStage =
       pinnedPlanStage && (await withActiveApprovers(supabase, workspace.id, pinnedPlanStage));
     return sessionOptions({
       ...target,
       ...(pinned.implementationAgent ? { canDraftSpecification: true } : {}),
       ...(planStage && canApproveSessionStage(planStage, currentMember)
-        ? { canAutoApprovePlanStage: true }
+        ? planApprovalOptions(planStage)
         : {}),
       ...(routingOverrideOptions ? { routingOverrideOptions } : {}),
       defaultGithubRepositoryId: pinned.repositoryId,
@@ -237,11 +268,11 @@ export async function GET(request: Request, context: RouteContext) {
     selectedGithubRepositoryId: onboardingResult.data?.selected_github_repository_id ?? null,
   });
 
-  const planStage = pipeline?.stages.find((stage) => stage.slug === "plan");
+  const planStage = pipeline ? await findPlanStage(supabase, pipeline) : undefined;
   return sessionOptions({
     ...target,
     ...(planStage && canApproveSessionStage(planStage, currentMember)
-      ? { canAutoApprovePlanStage: true }
+      ? planApprovalOptions(planStage)
       : {}),
     defaultGithubRepositoryId,
     pipelineId: pipeline?.id ?? null,

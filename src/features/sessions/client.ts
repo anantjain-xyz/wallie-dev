@@ -122,6 +122,8 @@ export type SessionRepositoryOptionsResult = {
   factoryId?: string;
   linearIssueLinking?: boolean;
   pipelineId: string | null;
+  /** The plan stage, once its slug is no longer "plan". */
+  renamedPlanStageId?: string;
   repositoryOptions: SessionRepositoryOption[];
   routingOverrideOptions?: RoutingOverrideOptions;
   stageOptions: SessionCreationStageOption[];
@@ -332,6 +334,9 @@ export async function loadSessionRepositoryOptionsFromClient(input: {
     factoryId: responsePayload.factoryId,
     linearIssueLinking: responsePayload.linearIssueLinking,
     pipelineId: responsePayload.pipelineId ?? null,
+    ...(typeof responsePayload.renamedPlanStageId === "string"
+      ? { renamedPlanStageId: responsePayload.renamedPlanStageId }
+      : {}),
     repositoryOptions: responsePayload.repositoryOptions,
     ...(factoryDefinitionDigest && overrideOptions.data
       ? { routingOverrideOptions: overrideOptions.data }

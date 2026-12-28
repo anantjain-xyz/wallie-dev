@@ -173,6 +173,9 @@ within that scope.
 - Stage ordering comes from `pipeline_stages.position`.
 - The generic runner executes the session's current stage. It must not branch on
   the seeded default stage names or slugs.
+- Plan auto-approval is the one option tied to the seeded `plan` slug. It follows
+  that stage by ID when the slug is renamed; see
+  [plan auto-approval](state-machines.md#plan-auto-approval).
 - A session remains pinned to its pipeline. Advancement finds the next greater
   stage position on that pipeline.
 
