@@ -151,6 +151,22 @@ async function recordWithoutMedia(
   return await (signal ? request.abortSignal(signal) : request);
 }
 
+/**
+ * The run's own approval for a capture, or undefined. The worker setting names one factory's tool
+ * revision, so other factories' runs match on its operation name. Only an ID the run pinned is ever
+ * returned, and the database rechecks it against that run's definition and live grant.
+ */
+export function runCaptureScope(
+  runtime: { approvalScopeId: string } | undefined,
+  approvedToolIds: readonly string[] | undefined,
+): string | undefined {
+  if (!runtime || !approvedToolIds) return undefined;
+  const configured = runtime.approvalScopeId;
+  if (approvedToolIds.includes(configured)) return configured;
+  const operation = /\/[^/]+$/.exec(configured)?.[0];
+  return operation && approvedToolIds.find((toolId) => toolId.endsWith(operation));
+}
+
 async function captureAvailability(input: {
   admin: AdminClient;
   identity: BrowserRunIdentity;
@@ -159,17 +175,11 @@ async function captureAvailability(input: {
   signal?: AbortSignal;
 }): Promise<"tool_not_approved" | "runtime_unavailable" | null> {
   const { admin, request, identity, approvedToolIds, signal } = input;
-  if (
-    approvedToolIds?.length === 0 ||
-    (request && !approvedToolIds?.includes(request.runtime.approvalScopeId))
-  ) {
-    return "tool_not_approved";
-  }
+  if (approvedToolIds?.length === 0) return "tool_not_approved";
   if (!request) return "runtime_unavailable";
-  const args = {
-    ...browserIdentityArgs(identity),
-    p_approval_scope_id: request.runtime.approvalScopeId,
-  };
+  const scopeId = runCaptureScope(request.runtime, approvedToolIds);
+  if (!scopeId) return "tool_not_approved";
+  const args = { ...browserIdentityArgs(identity), p_approval_scope_id: scopeId };
   const authorization =
     request.kind === "screenshot"
       ? admin.rpc("authorize_session_browser_screenshot", args)
@@ -317,8 +327,8 @@ export async function recordBrowserVerification(input: {
       ...browserIdentityArgs(identity),
       p_records: records,
       p_transfers: transfers,
-      p_screenshot_approval_scope_id: runtime?.approvalScopeId,
-      p_video_approval_scope_id: videoRuntime?.approvalScopeId,
+      p_screenshot_approval_scope_id: runCaptureScope(runtime, input.approvedToolIds),
+      p_video_approval_scope_id: runCaptureScope(videoRuntime, input.approvedToolIds),
     });
     return signal ? request.abortSignal(signal) : request;
   });

@@ -406,3 +406,73 @@ describe("exact video retention", () => {
     );
   });
 });
+
+describe("a worker shared by several factories", () => {
+  const otherRevision = "20000000-0000-4000-8000-000000000004";
+
+  async function captureWithApproval(approvedToolIds: string[]) {
+    const { rpc, input } = fixtures();
+    const captureVideo = vi.fn().mockResolvedValue(videoResult);
+    await recordBrowserVerification({
+      ...input,
+      approvedToolIds,
+      videoRuntime: { approvalScopeId: videoScope, captureVideo },
+    });
+    return { rpc, captureVideo };
+  }
+
+  it.each([
+    ["another factory's own revision", [], otherRevision],
+    ["the configured revision when both are pinned", [scope, videoScope], scope.split("/")[0]],
+  ])("captures under %s", async (_case, alsoPinned, expectedRevision) => {
+    const { rpc } = await captureWithApproval([
+      `${otherRevision}/read`,
+      `${otherRevision}/capture`,
+      `${otherRevision}/record_video`,
+      ...alsoPinned,
+    ]);
+    for (const [kind, operation] of [
+      ["screenshot", "capture"],
+      ["video", "record_video"],
+    ]) {
+      expect(rpc).toHaveBeenCalledWith(
+        `authorize_session_browser_${kind}`,
+        expect.objectContaining({ p_approval_scope_id: `${expectedRevision}/${operation}` }),
+      );
+    }
+    expect(rpc).toHaveBeenLastCalledWith(
+      "record_session_browser_media_verification",
+      expect.objectContaining({
+        p_screenshot_approval_scope_id: `${expectedRevision}/capture`,
+        p_video_approval_scope_id: `${expectedRevision}/record_video`,
+        p_records: [
+          expect.objectContaining({ kind: "screenshot", status: "captured" }),
+          expect.objectContaining({ kind: "video", status: "captured" }),
+        ],
+      }),
+    );
+  });
+
+  it("refuses a run whose factory approved no operation with the exact capture name", async () => {
+    const { rpc, captureVideo } = await captureWithApproval([
+      `${otherRevision}/read`,
+      `${otherRevision}/pre_capture`,
+      `${otherRevision}/capture.all`,
+      `${otherRevision}/Record_Video`,
+    ]);
+    expect(captureScreenshot).not.toHaveBeenCalled();
+    expect(captureVideo).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect(rpc.mock.calls).toEqual([
+      [
+        "record_session_browser_verification",
+        expect.objectContaining({
+          p_records: [
+            expect.objectContaining({ kind: "screenshot", reason: "tool_not_approved" }),
+            expect.objectContaining({ kind: "video", reason: "tool_not_approved" }),
+          ],
+        }),
+      ],
+    ]);
+  });
+});

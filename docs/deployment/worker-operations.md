@@ -434,12 +434,18 @@ Configure all four values in the Node worker environment.
 | `WALLIE_BROWSER_FIXTURE_BROKER_URL`     | Fixed HTTPS endpoint that resolves independently verified synthetic fixtures. |
 | `WALLIE_BROWSER_FIXTURE_BROKER_TOKEN`   | Dedicated bearer token sent only to the broker.                               |
 | `WALLIE_BROWSER_FIXTURE_ORIGIN`         | The exact HTTPS origin allowed to serve fixture documents.                    |
-| `WALLIE_BROWSER_FIXTURE_APPROVAL_SCOPE` | The exact MCP tool revision UUID and approved operation, separated by `/`.    |
+| `WALLIE_BROWSER_FIXTURE_APPROVAL_SCOPE` | An MCP tool revision UUID and its capture operation, separated by `/`.        |
 
 Local fixtures may use HTTP at `127.0.0.1`. The broker endpoint and preview
-origin cannot include user information, fragments, or queries. The approval
-scope must be pinned in the factory definition and allowed by its live execution
-grant before Wallie calls the broker.
+origin cannot include user information, fragments, or queries.
+
+One worker serves every factory. Before Wallie calls the broker, the run's own
+pinned definition and live execution grant must allow a capture operation. Wallie
+uses the exact configured scope if the run pins it. Otherwise it uses the run's
+own approved operation with the same name, so another factory or a newly
+published tool revision needs no worker change. A run that pins no operation with
+that exact name is refused. The name is what counts, so configure one that no
+unrelated MCP tool uses for something else.
 
 The JSON broker request is a `POST` with these fields.
 
@@ -492,6 +498,9 @@ binary on the Node worker. Point these settings to trusted executables.
 | `WALLIE_BROWSER_VIDEO_APPROVAL_SCOPE` | A factory-approved `<tool revision UUID>/record_video` operation. |
 | `WALLIE_BROWSER_FFMPEG_PATH`          | The absolute FFmpeg executable path.                              |
 | `WALLIE_BROWSER_FFPROBE_PATH`         | The absolute FFprobe executable path.                             |
+
+Runs of other factories need their own approved `record_video` operation, as
+for screenshots.
 
 Use the same trusted fixture broker, with explicit `video` requests in the
 frozen validation plan. The worker encodes only sanitized, clipped images

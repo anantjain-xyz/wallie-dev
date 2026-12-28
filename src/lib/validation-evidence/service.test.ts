@@ -216,9 +216,31 @@ describe("durable validation evidence", () => {
     },
   );
 
-  it("checks the checkout identity again before allowing browser capture", async () => {
+  it.each([
+    {
+      approval: "the configured revision",
+      approvedToolId: "11111111-1111-4111-8111-222222222222/capture",
+      outcome: {
+        code: "validation_incomplete",
+        diagnostic: { stage: "browser", failure: "checkpoint_changed" },
+      },
+    },
+    {
+      approval: "another factory's own revision",
+      approvedToolId: "11111111-1111-4111-8111-333333333333/capture",
+      outcome: {
+        code: "validation_incomplete",
+        diagnostic: { stage: "browser", failure: "checkpoint_changed" },
+      },
+    },
+    {
+      approval: "no capture operation",
+      approvedToolId: "11111111-1111-4111-8111-333333333333/read",
+      outcome: { code: "validation_unavailable" },
+    },
+  ])("checks the checkout again before capture, approved by $approval", async (approved) => {
     const runId = "11111111-1111-4111-8111-111111111111";
-    const approvedToolScope = "11111111-1111-4111-8111-222222222222/capture";
+    const configuredScope = "11111111-1111-4111-8111-222222222222/capture";
     const captureScreenshot = vi.fn();
     mocks.pinPlan.mockResolvedValue({
       plan: {
@@ -242,14 +264,11 @@ describe("durable validation evidence", () => {
     const admin = adminMock();
     await expect(
       validate(admin, {
-        approvedToolIds: [approvedToolScope],
-        browserRuntime: { approvalScopeId: approvedToolScope, captureScreenshot },
+        approvedToolIds: [approved.approvedToolId],
+        browserRuntime: { approvalScopeId: configuredScope, captureScreenshot },
         runId,
       }),
-    ).rejects.toMatchObject({
-      code: "validation_incomplete",
-      diagnostic: { stage: "browser", failure: "checkpoint_changed" },
-    });
+    ).rejects.toMatchObject(approved.outcome);
     expect(captureScreenshot).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });

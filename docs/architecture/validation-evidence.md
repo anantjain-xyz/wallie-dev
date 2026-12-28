@@ -249,12 +249,19 @@ verifies the checkout still matches the frozen plan. Install the pinned browser
 with `pnpm exec playwright-core install --with-deps chromium` on a Node worker
 that supports Chromium’s kernel sandbox. Set these deployment values together.
 
-| Setting                                 | Purpose                                                                                            |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `WALLIE_BROWSER_FIXTURE_BROKER_URL`     | The trusted HTTPS endpoint that supplies exact synthetic fixtures.                                 |
-| `WALLIE_BROWSER_FIXTURE_BROKER_TOKEN`   | A deployment credential for the broker request only.                                               |
-| `WALLIE_BROWSER_FIXTURE_ORIGIN`         | The one HTTPS origin from which the worker can fetch the broker’s preview document.                |
-| `WALLIE_BROWSER_FIXTURE_APPROVAL_SCOPE` | The exact `<tool revision UUID>/<operation>` approved in the factory and its live execution grant. |
+| Setting                                 | Purpose                                                                                 |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `WALLIE_BROWSER_FIXTURE_BROKER_URL`     | The trusted HTTPS endpoint that supplies exact synthetic fixtures.                      |
+| `WALLIE_BROWSER_FIXTURE_BROKER_TOKEN`   | A deployment credential for the broker request only.                                    |
+| `WALLIE_BROWSER_FIXTURE_ORIGIN`         | The one HTTPS origin from which the worker can fetch the broker’s preview document.     |
+| `WALLIE_BROWSER_FIXTURE_APPROVAL_SCOPE` | A `<tool revision UUID>/<operation>` whose operation name identifies approved captures. |
+
+Approval always comes from the run, not from the worker setting. Wallie uses the
+configured scope if the run's pinned definition contains it. Otherwise it uses
+that definition's own operation with the same name. The database checks the
+selected scope against the run's pinned definition and live execution grant
+before capture and again at settlement, and the stored asset records that scope. A
+run without an approved operation of that name is refused.
 
 The broker response echoes the request nonce, run, attempt, commit, tree,
 requested path, target region, and capture policy. It includes a short-lived
@@ -300,7 +307,8 @@ contain up to 13 frames and 8 MiB. It stays within the check's time budget.
 FFprobe verifies the complete decoded frame sequence before the worker can
 publish the private object.
 
-Video requires a separate live `<tool revision UUID>/record_video` approval.
+Video requires a separate live `<tool revision UUID>/record_video` approval from
+the run's own definition.
 The worker rechecks approval at settlement. A mixed plan can settle verified
 screenshots and recordings in the same exact run receipt. Unavailable
 recordings and upload failures remain nonpassing. The browser evidence
