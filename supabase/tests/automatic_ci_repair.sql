@@ -9,105 +9,7 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role='service_role';
 
-do $$
-declare current_state record;
-begin
-  select * into strict current_state from public.get_git_continuity_release_state();
-  if not current_state.enabled then
-    perform public.set_git_continuity_release(true, current_state.revision, 'Enable for automatic CI repair tests');
-  end if;
-end;
-$$;
-
-create function pg_temp.cr_pipeline(pipeline_id uuid, label text)
-returns uuid language plpgsql as $$
-begin
-  insert into public.pipelines(id,workspace_id,name)
-    values(pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',label);
-  insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',1,'build','Build'),
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',2,'land','Land');
-  perform public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',pipeline_id,
-    'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',
-    'requiredChecks',jsonb_build_array('CI'),'minimumApprovals',1,'requireCodeOwnerReview',false,
-    'requireResolvedThreads',true,'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,
-    'requireArtifactApprovalForDelivery',false));
-  return pipeline_id;
-end;
-$$;
-
-create function pg_temp.cr_start(target_job uuid)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs
-    set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-        status='running', attempt_count=attempt_count+1
-    where id=target_job;
-  started:=public.start_session_job_attempt(target_job,(select attempt_count from public.agent_jobs where id=target_job),
-    owner.current_stage_id,owner.current_artifact_version,'codex','gpt-5.5','project','wallie/cr-'||target_job::text);
-  if started is null then raise exception 'Attempt start refused for %', target_job; end if;
-  select * into selected from public.session_job_git_inputs where job_id=target_job;
-  perform public.pin_session_job_git_input(target_job,(select attempt_count from public.agent_jobs where id=target_job),
-    started,'12b2c3d4-0001-4000-8000-000000000001',
-    coalesce(selected.base_branch,'main'),coalesce(selected.input_sha,repeat('a',40)));
-  return started;
-end;
-$$;
-
-create function pg_temp.cr_publish(target_job uuid, target_run uuid, output_sha text)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; claim uuid; retained text; adopted boolean;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  select * into strict selected from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
-    selected.base_branch,selected.input_sha,output_sha,'',
-    case when selected.input_sha<>output_sha then encode(extensions.digest(('cr-'||target_run::text)::bytea,'sha256'),'hex') else '' end,
-    case when selected.input_sha<>output_sha then encode(('cr-'||target_run::text)::bytea,'base64') else '' end,
-    owner.current_artifact_version,'Review artifact for '||target_run::text) then
-    raise exception 'Checkpoint preparation failed';
-  end if;
-  claim:=public.claim_session_checkpoint_publication(target_run);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
-  set local role service_role;
-  adopted:=public.adopt_session_checkpoint_publication(target_run,claim,retained,
-    case when retained is not null then output_sha end);
-  reset role;
-  if claim is null or not adopted then raise exception 'Checkpoint adoption failed'; end if;
-  return target_run;
-end;
-$$;
-
-create function pg_temp.cr_fixture(label text, pipeline_id uuid, head text)
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Repair failing CI automatically','codex','gpt-5.5',null,null,
-    '12b2c3d4-0001-4000-8000-000000000001',pipeline_id);
-  started:=pg_temp.cr_start(fixture.job_id);
-  perform pg_temp.cr_publish(fixture.job_id,started,head);
-  return fixture.session_id;
-end;
-$$;
-
-create function pg_temp.cr_sync(target_session uuid, pr_number integer)
-returns boolean language plpgsql as $$
-declare claim uuid; op public.session_pr_operations; epoch public.session_pr_epochs; receipt uuid; url text;
-begin
-  claim:=public.claim_session_pr_sync(target_session);
-  if claim is null then raise exception 'Expected canonical PR claim for %', target_session; end if;
-  select * into strict op from public.session_pr_operations where claim_id=claim;
-  select * into strict epoch from public.session_pr_epochs where id=op.epoch_id;
-  url:='https://github.com/'||epoch.repository_full_name||'/pull/'||pr_number;
-  receipt:=public.begin_session_pr_sync_observation(op.id,op.claim_id,pr_number,url);
-  return public.finish_session_pr_sync(op.id,op.claim_id,op.desired_sha,op.desired_fence_sha,pr_number,
-    url,'open',false,op.desired_sha,clock_timestamp(),receipt);
-end;
-$$;
+\ir fixtures/review_hold.psql
 
 -- One authoritative GitHub collection of `head` with the given failed and
 -- pending check names. Other sessions' due refreshes are parked as failed so
@@ -208,10 +110,8 @@ select ok(not exists (
   'automatic repair functions pin an empty search_path');
 
 -- Setting ---------------------------------------------------------------------------
-select is(pg_temp.cr_pipeline('5e5e0000-0000-4000-8000-0000000000a1','Automatic repair on'),
-  '5e5e0000-0000-4000-8000-0000000000a1'::uuid,'repairing pipeline created');
-select is(pg_temp.cr_pipeline('5e5e0000-0000-4000-8000-0000000000a2','Hold without repair'),
-  '5e5e0000-0000-4000-8000-0000000000a2'::uuid,'hold-only pipeline created');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-0000000000a1','Automatic repair on');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-0000000000a2','Hold without repair');
 select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000a1',
   'a1b2c3d4-0001-4000-8000-000000000001',0,false,1800,true)$$,'22023',null,
@@ -241,9 +141,9 @@ select throws_ok($$update public.pipeline_review_ready_settings set hold_until_r
   where pipeline_id='5e5e0000-0000-4000-8000-0000000000a1'$$,'23514',null,'the table forbids repair without the hold');
 
 -- Setting off: the hold behaves exactly as before ------------------------------------
-create temp table cr_off as select pg_temp.cr_fixture('Hold without repair',
+create temp table cr_off as select pg_temp.hold_fixture('Hold without repair',
   '5e5e0000-0000-4000-8000-0000000000a2',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7201) from cr_off),'off: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7201) from cr_off),'off: canonical PR synchronizes');
 create temp table cr_off_observation as
   select pg_temp.cr_refresh((select session_id from cr_off),repeat('b',40),array['Unit tests']) as observation_id;
 select is((select pg_temp.cr_repair(session_id,repeat('b',40),(select observation_id from cr_off_observation))->>'outcome'
@@ -263,9 +163,9 @@ select ok((select s.phase_status='awaiting_review' and sync.review_hold_outcome=
   'not_waiting release unchanged');
 
 -- Input validation ---------------------------------------------------------------------
-create temp table cr_main as select pg_temp.cr_fixture('Automatic repair happy path',
+create temp table cr_main as select pg_temp.hold_fixture('Automatic repair happy path',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7202) from cr_main),'main: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7202) from cr_main),'main: canonical PR synchronizes');
 select ok((select sync.review_hold_released_at is null and sync.review_hold_started_at is not null
   from cr_main f join public.session_pr_sync sync on sync.session_id=f.session_id),'main: the review gate is held');
 select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
@@ -371,11 +271,11 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from cr_main_started;
-  started := pg_temp.cr_start(repair_job);
-  perform pg_temp.cr_publish(repair_job, started, repeat('c',40));
+  started := pg_temp.hold_start(repair_job);
+  perform pg_temp.hold_publish(repair_job, started, repeat('c',40));
 end;
 $$;
-select ok((select pg_temp.cr_sync(session_id,7202) from cr_main),'main: the repaired head synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7202) from cr_main),'main: the repaired head synchronizes');
 select ok((
   select s.phase_status='in_progress' and s.current_artifact_id<>b.current_artifact_id
     and sync.review_hold_artifact_id=s.current_artifact_id and sync.review_hold_released_at is null
@@ -399,12 +299,12 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from cr_main_second_started;
-  started := pg_temp.cr_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   -- The agent changed nothing: the checkpoint keeps the same head.
-  perform pg_temp.cr_publish(repair_job, started, repeat('c',40));
+  perform pg_temp.hold_publish(repair_job, started, repeat('c',40));
 end;
 $$;
-select ok((select pg_temp.cr_sync(session_id,7202) from cr_main),'main: the unchanged head synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7202) from cr_main),'main: the unchanged head synchronizes');
 create temp table cr_main_third as select pg_temp.cr_refresh((select session_id from cr_main),repeat('c',40),
   array['Unit tests']) as observation_id;
 select is((select pg_temp.cr_repair(session_id,repeat('c',40),(select observation_id from cr_main_third))->>'outcome'
@@ -421,16 +321,16 @@ select is((select outcome from public.session_review_repairs r cross join cr_mai
   where r.id=(c.result->>'repairId')::uuid),'completed','a run that published the same head still completed');
 
 -- A repair run that fails returns the held artifact to review -------------------------
-create temp table cr_fail as select pg_temp.cr_fixture('Automatic repair fails',
+create temp table cr_fail as select pg_temp.hold_fixture('Automatic repair fails',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7203) from cr_fail),'fail: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7203) from cr_fail),'fail: canonical PR synchronizes');
 create temp table cr_fail_started as select pg_temp.cr_repair(session_id,repeat('b',40),
   pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests'])) as result from cr_fail;
 do $$
 declare repair_job uuid; started uuid; outcome text;
 begin
   select (result->>'jobId')::uuid into strict repair_job from cr_fail_started;
-  started := pg_temp.cr_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   outcome := public.fail_session_job_attempt(repair_job,
     (select attempt_count from public.agent_jobs where id=repair_job),'Agent crashed',false,0,started);
   if outcome <> 'error' then raise exception 'Expected terminal failure, got %', outcome; end if;
@@ -448,9 +348,9 @@ select ok((
 select is(public.settle_session_review_repairs(),0,'settling is exactly once');
 
 -- A canceled repair run also returns to review ---------------------------------------
-create temp table cr_cancel as select pg_temp.cr_fixture('Automatic repair canceled',
+create temp table cr_cancel as select pg_temp.hold_fixture('Automatic repair canceled',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7204) from cr_cancel),'cancel: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7204) from cr_cancel),'cancel: canonical PR synchronizes');
 select is((select pg_temp.cr_repair(session_id,repeat('b',40),
   pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests']))->>'outcome' from cr_cancel),'started',
   'cancel: repair started');
@@ -470,9 +370,9 @@ select ok((
 ),'a canceled repair opens human review');
 
 -- Races before start ------------------------------------------------------------------
-create temp table cr_human_cancel as select pg_temp.cr_fixture('Canceled during hold',
+create temp table cr_human_cancel as select pg_temp.hold_fixture('Canceled during hold',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7205) from cr_human_cancel),'human cancel: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7205) from cr_human_cancel),'human cancel: canonical PR synchronizes');
 create temp table cr_human_cancel_observation as select pg_temp.cr_refresh((select session_id from cr_human_cancel),
   repeat('b',40),array['Unit tests']) as observation_id;
 create temp table cr_human_cancel_artifact as select current_artifact_id from public.sessions
@@ -492,9 +392,9 @@ select is((select public.start_session_review_repair(f.session_id,a.current_arti
   from cr_human_cancel f cross join cr_human_cancel_artifact a cross join cr_human_cancel_observation o),'not_held',
   'a canceled session cannot be repaired');
 
-create temp table cr_archive as select pg_temp.cr_fixture('Archived during hold',
+create temp table cr_archive as select pg_temp.hold_fixture('Archived during hold',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7206) from cr_archive),'archive: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7206) from cr_archive),'archive: canonical PR synchronizes');
 create temp table cr_archive_observation as select pg_temp.cr_refresh((select session_id from cr_archive),
   repeat('b',40),array['Unit tests']) as observation_id;
 create temp table cr_archive_artifact as select current_artifact_id from public.sessions
@@ -514,9 +414,9 @@ select is((select public.start_session_review_repair(f.session_id,a.current_arti
   from cr_archive f cross join cr_archive_artifact a cross join cr_archive_observation o),'not_held',
   'an archived session cannot be repaired');
 
-create temp table cr_expired as select pg_temp.cr_fixture('Deadline passed',
+create temp table cr_expired as select pg_temp.hold_fixture('Deadline passed',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7207) from cr_expired),'deadline: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7207) from cr_expired),'deadline: canonical PR synchronizes');
 create temp table cr_expired_observation as select pg_temp.cr_refresh((select session_id from cr_expired),
   repeat('b',40),array['Unit tests']) as observation_id;
 update public.session_pr_sync set review_hold_deadline_at=clock_timestamp()-interval '1 second'
@@ -528,9 +428,9 @@ select ok((select s.phase_status='awaiting_review' and sync.review_hold_outcome=
   from cr_expired f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id),
   'the expired hold fails open as timed out');
 
-create temp table cr_opt_out as select pg_temp.cr_fixture('Setting turned off mid-hold',
+create temp table cr_opt_out as select pg_temp.hold_fixture('Setting turned off mid-hold',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7208) from cr_opt_out),'opt-out: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7208) from cr_opt_out),'opt-out: canonical PR synchronizes');
 create temp table cr_opt_out_observation as select pg_temp.cr_refresh((select session_id from cr_opt_out),
   repeat('b',40),array['Unit tests']) as observation_id;
 select ok(pg_temp.cr_enable('5e5e0000-0000-4000-8000-0000000000a1',false)>0,'a manager turns automatic repair off');
@@ -541,9 +441,9 @@ select ok((select sync.review_hold_released_at is null from public.session_pr_sy
 select ok(pg_temp.cr_enable('5e5e0000-0000-4000-8000-0000000000a1',true)>0,'automatic repair turned back on');
 
 -- Per-stage repair limit ----------------------------------------------------------------
-create temp table cr_limit as select pg_temp.cr_fixture('Repair limit',
+create temp table cr_limit as select pg_temp.hold_fixture('Repair limit',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7209) from cr_limit),'limit: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7209) from cr_limit),'limit: canonical PR synchronizes');
 insert into public.session_review_repairs(workspace_id,session_id,reason,artifact_id,stage_id,artifact_version,
   source_run_id,checkpoint_run_id,pr_epoch_id,pr_number,head_sha,observation_id,failed_checks,evidence,
   rendered_feedback_text,outcome,repair_number,job_id,run_id,finished_at)
@@ -574,9 +474,9 @@ select ok((
 ),'the skipped repair is recorded and no job is queued');
 
 -- Paused continuity never starts new work --------------------------------------------
-create temp table cr_paused as select pg_temp.cr_fixture('Continuity paused during hold',
+create temp table cr_paused as select pg_temp.hold_fixture('Continuity paused during hold',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7211) from cr_paused),'paused: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7211) from cr_paused),'paused: canonical PR synchronizes');
 create temp table cr_paused_observation as select pg_temp.cr_refresh((select session_id from cr_paused),
   repeat('b',40),array['Unit tests']) as observation_id;
 do $$
@@ -602,9 +502,9 @@ end;
 $$;
 
 -- A specification-stage artifact is never repaired by a same-stage rerun ----------
-create temp table cr_spec as select pg_temp.cr_fixture('Specification stage held',
+create temp table cr_spec as select pg_temp.hold_fixture('Specification stage held',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7212) from cr_spec),'spec: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7212) from cr_spec),'spec: canonical PR synchronizes');
 -- Specification stages exist only on pinned factory sessions; relax that
 -- unrelated shape rule (rolled back) to exercise the start RPC's own refusal.
 alter table public.sessions drop constraint specification_requires_pinned_definition;
@@ -622,9 +522,9 @@ select ok((
 ),'the specification-stage hold opens human review with the reason and spends nothing');
 
 -- Retrying a failed repair never replays already-addressed human feedback ----------
-create temp table cr_retry as select pg_temp.cr_fixture('Retry after failed repair',
+create temp table cr_retry as select pg_temp.hold_fixture('Retry after failed repair',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7213) from cr_retry),'retry: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7213) from cr_retry),'retry: canonical PR synchronizes');
 select is(public.settle_session_review_hold((select session_id from cr_retry),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_retry)),'not_waiting',
   '[]'::jsonb,null),'released','retry: version one opens for review');
@@ -638,11 +538,11 @@ do $$
 declare revision_job uuid; started uuid;
 begin
   select (value->>'job_id')::uuid into strict revision_job from cr_retry_batch;
-  started := pg_temp.cr_start(revision_job);
-  perform pg_temp.cr_publish(revision_job, started, repeat('c',40));
+  started := pg_temp.hold_start(revision_job);
+  perform pg_temp.hold_publish(revision_job, started, repeat('c',40));
 end;
 $$;
-select ok((select pg_temp.cr_sync(session_id,7213) from cr_retry),'retry: the revision synchronizes and is held');
+select ok((select pg_temp.hold_sync(session_id,7213) from cr_retry),'retry: the revision synchronizes and is held');
 create temp table cr_retry_started as select pg_temp.cr_repair(session_id,repeat('c',40),
   pg_temp.cr_refresh(session_id,repeat('c',40),array['Unit tests'])) as result from cr_retry;
 select is((select result->>'outcome' from cr_retry_started),'started','retry: CI on the revision starts a repair');
@@ -650,7 +550,7 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from cr_retry_started;
-  started := pg_temp.cr_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   perform public.fail_session_job_attempt(repair_job,
     (select attempt_count from public.agent_jobs where id=repair_job),'Agent crashed',false,0,started);
 end;
@@ -660,21 +560,21 @@ create temp table cr_retry_job as select receipt.job_id from public.sessions s
     'c1b2c3d4-0001-4000-8000-000000000001','manual_retry','codex','gpt-5.5','project') receipt
   where s.id=(select session_id from cr_retry);
 select ok((select job_id is not null from cr_retry_job),'retry: a person retries the failed repair');
-select ok(pg_temp.cr_start((select job_id from cr_retry_job)) is not null,'retry: the manual retry starts');
+select ok(pg_temp.hold_start((select job_id from cr_retry_job)) is not null,'retry: the manual retry starts');
 select is((select count(*) from public.artifact_feedback_batch_jobs where job_id=(select job_id from cr_retry_job)),0::bigint,
   'the retried repair does not replay the version-one feedback the revision already addressed');
 
 -- An older repair that is still running never starves a finished one ------------
-create temp table cr_starve as select pg_temp.cr_fixture('Finished behind a running repair',
+create temp table cr_starve as select pg_temp.hold_fixture('Finished behind a running repair',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
-select ok((select pg_temp.cr_sync(session_id,7214) from cr_starve),'starve: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7214) from cr_starve),'starve: canonical PR synchronizes');
 create temp table cr_starve_started as select pg_temp.cr_repair(session_id,repeat('b',40),
   pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests'])) as result from cr_starve;
 do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from cr_starve_started;
-  started := pg_temp.cr_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   perform public.fail_session_job_attempt(repair_job,
     (select attempt_count from public.agent_jobs where id=repair_job),'Agent crashed',false,0,started);
 end;
@@ -692,11 +592,11 @@ create temp table cr_budget_policy as select * from public.save_execution_policy
   'b1b2c3d4-0001-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',
   coalesce((select revision from public.execution_policies where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'),0),
   jsonb_build_object('version',1,'maxRepairAttempts',0,'maxExecutionMs',3600000,'maxTotalTokens',null,'maxCostUsd',null));
-create temp table cr_budget as select pg_temp.cr_fixture('Repair budget exhausted',
+create temp table cr_budget as select pg_temp.hold_fixture('Repair budget exhausted',
   '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
 select ok((select execution_policy_revision_id=(select id from cr_budget_policy) from public.sessions
   where id=(select session_id from cr_budget)),'budget: the session pins a zero-repair policy');
-select ok((select pg_temp.cr_sync(session_id,7210) from cr_budget),'budget: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7210) from cr_budget),'budget: canonical PR synchronizes');
 select is((select pg_temp.cr_repair(session_id,repeat('b',40),
   pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests']))->>'outcome' from cr_budget),'skipped',
   'an exhausted repair budget does not repair');
@@ -713,29 +613,14 @@ select ok((
 
 -- The audit record is session scoped: a member reads it only with access to
 -- the session's factory, not through workspace membership alone.
-create function pg_temp.cr_member_rows(target regclass, target_session uuid, member uuid)
-returns bigint language plpgsql as $$
-declare visible bigint;
-begin
-  perform set_config('request.jwt.claim.sub',
-    (select user_id::text from public.workspace_members where id=member),true);
-  perform set_config('request.jwt.claim.role','authenticated',true);
-  set local role authenticated;
-  execute format('select count(id) from %s where session_id=$1',target) into visible using target_session;
-  reset role;
-  perform set_config('request.jwt.claim.sub','',true);
-  perform set_config('request.jwt.claim.role','service_role',true);
-  return visible;
-end;
-$$;
-select is(pg_temp.cr_member_rows('public.session_review_repairs',(select session_id from cr_budget),
+select is(pg_temp.hold_member_rows('public.session_review_repairs',(select session_id from cr_budget),
   'c1b2c3d4-0002-4000-8000-000000000002'),1::bigint,'a member with access to the session''s factory reads its repairs');
 update public.factory_members set revoked_at=now()
   where member_id='c1b2c3d4-0002-4000-8000-000000000002'
     and factory_id=(select factory_id from public.sessions where id=(select session_id from cr_budget));
-select is(pg_temp.cr_member_rows('public.session_review_repairs',(select session_id from cr_budget),
+select is(pg_temp.hold_member_rows('public.session_review_repairs',(select session_id from cr_budget),
   'c1b2c3d4-0002-4000-8000-000000000002'),0::bigint,'a member without access to the session''s factory reads no repair');
-select is(pg_temp.cr_member_rows('public.session_review_repairs',(select session_id from cr_budget),
+select is(pg_temp.hold_member_rows('public.session_review_repairs',(select session_id from cr_budget),
   'c1b2c3d4-0001-4000-8000-000000000001'),1::bigint,'the workspace owner still reads the repairs');
 
 select * from finish();

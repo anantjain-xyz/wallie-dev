@@ -10,105 +10,7 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role='service_role';
 
-do $$
-declare current_state record;
-begin
-  select * into strict current_state from public.get_git_continuity_release_state();
-  if not current_state.enabled then
-    perform public.set_git_continuity_release(true, current_state.revision, 'Enable for comment repair tests');
-  end if;
-end;
-$$;
-
-create function pg_temp.rc_pipeline(pipeline_id uuid, label text)
-returns uuid language plpgsql as $$
-begin
-  insert into public.pipelines(id,workspace_id,name)
-    values(pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',label);
-  insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',1,'build','Build'),
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',2,'land','Land');
-  perform public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',pipeline_id,
-    'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',
-    'requiredChecks',jsonb_build_array('CI'),'minimumApprovals',1,'requireCodeOwnerReview',false,
-    'requireResolvedThreads',false,'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,
-    'requireArtifactApprovalForDelivery',false));
-  return pipeline_id;
-end;
-$$;
-
-create function pg_temp.rc_start(target_job uuid)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs
-    set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-        status='running', attempt_count=attempt_count+1
-    where id=target_job;
-  started:=public.start_session_job_attempt(target_job,(select attempt_count from public.agent_jobs where id=target_job),
-    owner.current_stage_id,owner.current_artifact_version,'codex','gpt-5.5','project','wallie/rc-'||target_job::text);
-  if started is null then raise exception 'Attempt start refused for %', target_job; end if;
-  select * into selected from public.session_job_git_inputs where job_id=target_job;
-  perform public.pin_session_job_git_input(target_job,(select attempt_count from public.agent_jobs where id=target_job),
-    started,'12b2c3d4-0001-4000-8000-000000000001',
-    coalesce(selected.base_branch,'main'),coalesce(selected.input_sha,repeat('a',40)));
-  return started;
-end;
-$$;
-
-create function pg_temp.rc_publish(target_job uuid, target_run uuid, output_sha text)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; claim uuid; retained text; adopted boolean;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  select * into strict selected from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
-    selected.base_branch,selected.input_sha,output_sha,'',
-    case when selected.input_sha<>output_sha then encode(extensions.digest(('rc-'||target_run::text)::bytea,'sha256'),'hex') else '' end,
-    case when selected.input_sha<>output_sha then encode(('rc-'||target_run::text)::bytea,'base64') else '' end,
-    owner.current_artifact_version,'Review artifact for '||target_run::text) then
-    raise exception 'Checkpoint preparation failed';
-  end if;
-  claim:=public.claim_session_checkpoint_publication(target_run);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
-  set local role service_role;
-  adopted:=public.adopt_session_checkpoint_publication(target_run,claim,retained,
-    case when retained is not null then output_sha end);
-  reset role;
-  if claim is null or not adopted then raise exception 'Checkpoint adoption failed'; end if;
-  return target_run;
-end;
-$$;
-
-create function pg_temp.rc_fixture(label text, pipeline_id uuid, head text)
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Address automated review comments','codex','gpt-5.5',null,null,
-    '12b2c3d4-0001-4000-8000-000000000001',pipeline_id);
-  started:=pg_temp.rc_start(fixture.job_id);
-  perform pg_temp.rc_publish(fixture.job_id,started,head);
-  return fixture.session_id;
-end;
-$$;
-
-create function pg_temp.rc_sync(target_session uuid, pr_number integer)
-returns boolean language plpgsql as $$
-declare claim uuid; op public.session_pr_operations; epoch public.session_pr_epochs; receipt uuid; url text;
-begin
-  claim:=public.claim_session_pr_sync(target_session);
-  if claim is null then raise exception 'Expected canonical PR claim for %', target_session; end if;
-  select * into strict op from public.session_pr_operations where claim_id=claim;
-  select * into strict epoch from public.session_pr_epochs where id=op.epoch_id;
-  url:='https://github.com/'||epoch.repository_full_name||'/pull/'||pr_number;
-  receipt:=public.begin_session_pr_sync_observation(op.id,op.claim_id,pr_number,url);
-  return public.finish_session_pr_sync(op.id,op.claim_id,op.desired_sha,op.desired_fence_sha,pr_number,
-    url,'open',false,op.desired_sha,clock_timestamp(),receipt);
-end;
-$$;
+\ir fixtures/review_hold.psql
 
 -- One authoritative GitHub collection of `head` with the given failed and
 -- pending checks and unresolved review threads (`threads` is the stored
@@ -187,22 +89,6 @@ returns bigint language sql as $$
     coalesce((select revision from public.pipeline_review_ready_settings where pipeline_id=$1),0),true,1800,ci,comments);
 $$;
 
-create function pg_temp.rc_member_rows(target regclass, target_session uuid, member uuid)
-returns bigint language plpgsql as $$
-declare visible bigint;
-begin
-  perform set_config('request.jwt.claim.sub',
-    (select user_id::text from public.workspace_members where id=member),true);
-  perform set_config('request.jwt.claim.role','authenticated',true);
-  set local role authenticated;
-  execute format('select count(id) from %s where session_id=$1',target) into visible using target_session;
-  reset role;
-  perform set_config('request.jwt.claim.sub','',true);
-  perform set_config('request.jwt.claim.role','service_role',true);
-  return visible;
-end;
-$$;
-
 -- Grants, RLS, and authorization ------------------------------------------------
 select ok(has_column_privilege('authenticated','public.session_review_thread_dispositions','disposition','SELECT')
   and has_column_privilege('authenticated','public.session_review_thread_dispositions','reason','SELECT')
@@ -235,12 +121,9 @@ select is((select count(*) from pg_proc where proname='start_session_review_repa
   'exactly one start_session_review_repair overload remains');
 
 -- Setting ---------------------------------------------------------------------------
-select is(pg_temp.rc_pipeline('5e5e0000-0000-4000-8000-0000000000c1','Comment repair only'),
-  '5e5e0000-0000-4000-8000-0000000000c1'::uuid,'comment-repair pipeline created');
-select is(pg_temp.rc_pipeline('5e5e0000-0000-4000-8000-0000000000c2','CI repair only'),
-  '5e5e0000-0000-4000-8000-0000000000c2'::uuid,'CI-repair pipeline created');
-select is(pg_temp.rc_pipeline('5e5e0000-0000-4000-8000-0000000000c3','Both repairs'),
-  '5e5e0000-0000-4000-8000-0000000000c3'::uuid,'combined pipeline created');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-0000000000c1','Comment repair only');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-0000000000c2','CI repair only');
+select pg_temp.hold_pipeline('5e5e0000-0000-4000-8000-0000000000c3','Both repairs');
 select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000c1',
   'a1b2c3d4-0001-4000-8000-000000000001',0,false,1800,false,true)$$,'22023',null,
@@ -276,9 +159,9 @@ select is(pg_temp.rc_enable('5e5e0000-0000-4000-8000-0000000000c2',true,false),1
 select is(pg_temp.rc_enable('5e5e0000-0000-4000-8000-0000000000c3',true,true),1::bigint,'combined pipeline saved');
 
 -- Comment repair: validation and refusals ---------------------------------------------
-create temp table rc_main as select pg_temp.rc_fixture('Comment repair happy path',
+create temp table rc_main as select pg_temp.hold_fixture('Comment repair happy path',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7301) from rc_main),'main: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7301) from rc_main),'main: canonical PR synchronizes');
 create temp table rc_threads as select jsonb_build_array(
   pg_temp.rc_thread('PRRT_bot1',1001,'Bot'),pg_temp.rc_thread('PRRT_bot2',1002,'Bot'),
   pg_temp.rc_thread('PRRT_bot3',1003,'Bot'),pg_temp.rc_thread('PRRT_person',1004,'User'),
@@ -380,8 +263,8 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from rc_main_started;
-  started := pg_temp.rc_start(repair_job);
-  perform pg_temp.rc_publish(repair_job, started, repeat('c',40));
+  started := pg_temp.hold_start(repair_job);
+  perform pg_temp.hold_publish(repair_job, started, repeat('c',40));
 end;
 $$;
 select is(public.settle_session_review_repairs(),1,'the published comment repair settles');
@@ -389,7 +272,7 @@ select is((select outcome from public.session_review_repairs r cross join rc_mai
   where r.id=(c.result->>'repairId')::uuid),'completed','the comment repair completed');
 select is(public.claim_session_review_thread_write_backs(),'[]'::jsonb,
   'no write-back before the pull request shows the repaired commit');
-select ok((select pg_temp.rc_sync(session_id,7301) from rc_main),'main: the repaired head synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7301) from rc_main),'main: the repaired head synchronizes');
 savepoint before_rename;
 update public.github_repositories set full_name='renamed-org/new-name' where id='12b2c3d4-0001-4000-8000-000000000001';
 select is(public.claim_session_review_thread_write_backs()#>>'{0,repositoryFullName}','renamed-org/new-name',
@@ -448,9 +331,9 @@ select ok((select write_back_status='failed' and write_back_attempts=5 and reply
   'a write-back that keeps failing stops at the attempt limit and is recorded as failed');
 
 -- Combined CI and comment repair ---------------------------------------------------------
-create temp table rc_both as select pg_temp.rc_fixture('Combined repair',
+create temp table rc_both as select pg_temp.hold_fixture('Combined repair',
   '5e5e0000-0000-4000-8000-0000000000c3',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7302) from rc_both),'both: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7302) from rc_both),'both: canonical PR synchronizes');
 create temp table rc_both_observation as select pg_temp.rc_refresh((select session_id from rc_both),repeat('b',40),
   array['Unit tests'],'{}'::text[],jsonb_build_array(pg_temp.rc_thread('PRRT_both1',2001,'Bot'))) as observation_id;
 create temp table rc_both_started as select pg_temp.rc_repair(session_id,repeat('b',40),
@@ -464,9 +347,9 @@ select ok((select r.reason='ci_failure' and jsonb_array_length(r.failed_checks)=
   'the one repair carries both kinds of evidence');
 
 -- Each included kind needs its own opt-in.
-create temp table rc_ci_only as select pg_temp.rc_fixture('CI-only pipeline with a bot thread',
+create temp table rc_ci_only as select pg_temp.hold_fixture('CI-only pipeline with a bot thread',
   '5e5e0000-0000-4000-8000-0000000000c2',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7303) from rc_ci_only),'ci-only: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7303) from rc_ci_only),'ci-only: canonical PR synchronizes');
 create temp table rc_ci_only_observation as select pg_temp.rc_refresh((select session_id from rc_ci_only),repeat('b',40),
   array['Unit tests'],'{}'::text[],jsonb_build_array(pg_temp.rc_thread('PRRT_ci1',3001,'Bot'))) as observation_id;
 select is((select pg_temp.rc_repair(session_id,repeat('b',40),(select observation_id from rc_ci_only_observation),
@@ -478,9 +361,9 @@ select is((select pg_temp.rc_repair(session_id,repeat('b',40),(select observatio
   'the same head still repairs CI alone');
 
 -- The fence and the per-stage limit are shared with CI repair ----------------------------
-create temp table rc_fence as select pg_temp.rc_fixture('Comment repair fence',
+create temp table rc_fence as select pg_temp.hold_fixture('Comment repair fence',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7304) from rc_fence),'fence: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7304) from rc_fence),'fence: canonical PR synchronizes');
 create temp table rc_fence_started as select pg_temp.rc_repair(session_id,repeat('b',40),
   pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
     jsonb_build_array(pg_temp.rc_thread('PRRT_f1',4001,'Bot'))),'review_comments','[]'::jsonb,
@@ -490,12 +373,12 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from rc_fence_started;
-  started := pg_temp.rc_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   -- The agent changed nothing and reported nothing.
-  perform pg_temp.rc_publish(repair_job, started, repeat('b',40));
+  perform pg_temp.hold_publish(repair_job, started, repeat('b',40));
 end;
 $$;
-select ok((select pg_temp.rc_sync(session_id,7304) from rc_fence),'fence: the unchanged head synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7304) from rc_fence),'fence: the unchanged head synchronizes');
 select is((select pg_temp.rc_repair(session_id,repeat('b',40),
   pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
     jsonb_build_array(pg_temp.rc_thread('PRRT_f1',4001,'Bot'))),'review_comments','[]'::jsonb,
@@ -513,10 +396,10 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from rc_both_started;
-  started := pg_temp.rc_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   perform public.record_session_review_repair_dispositions((select (result->>'repairId')::uuid from rc_both_started),
     started,'[{"key":"t1","disposition":"fixed"}]'::jsonb);
-  perform pg_temp.rc_publish(repair_job, started, repeat('c',40));
+  perform pg_temp.hold_publish(repair_job, started, repeat('c',40));
 end;
 $$;
 select is(public.settle_session_review_repairs(),1,'the combined repair settles');
@@ -529,8 +412,8 @@ begin
     cross join lateral public.enqueue_session_job_with_run(s.id,s.workspace_id,s.current_stage_id,
       'c1b2c3d4-0001-4000-8000-000000000001','manual_retry','codex','gpt-5.5','project') receipt
     where s.id=fixture_session;
-  started := pg_temp.rc_start(batch.job_id);
-  perform pg_temp.rc_publish(batch.job_id, started, repeat('e',40));
+  started := pg_temp.hold_start(batch.job_id);
+  perform pg_temp.hold_publish(batch.job_id, started, repeat('e',40));
 end;
 $$;
 select is(public.claim_session_review_thread_write_backs(),'[]'::jsonb,'a superseded repaired head is never written back');
@@ -539,9 +422,9 @@ select ok((select d.write_back_status='skipped' and d.write_back_error='head_sup
   'the superseded write-back is recorded as skipped');
 
 -- A repair whose run never published skips its write-backs -----------------------------
-create temp table rc_fail as select pg_temp.rc_fixture('Comment repair fails',
+create temp table rc_fail as select pg_temp.hold_fixture('Comment repair fails',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7305) from rc_fail),'fail: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7305) from rc_fail),'fail: canonical PR synchronizes');
 create temp table rc_fail_started as select pg_temp.rc_repair(session_id,repeat('b',40),
   pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
     jsonb_build_array(pg_temp.rc_thread('PRRT_x1',5001,'Bot'))),'review_comments','[]'::jsonb,
@@ -550,7 +433,7 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from rc_fail_started;
-  started := pg_temp.rc_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   perform public.record_session_review_repair_dispositions((select (result->>'repairId')::uuid from rc_fail_started),
     started,'[{"key":"t1","disposition":"fixed"}]'::jsonb);
   perform public.fail_session_job_attempt(repair_job,
@@ -564,9 +447,9 @@ select ok((select d.write_back_status='skipped' and d.write_back_error='repair_n
   'the unpublished write-back is recorded as skipped');
 
 -- A retried attempt of the repair's job reports for itself ----------------------------
-create temp table rc_retry as select pg_temp.rc_fixture('Comment repair retries',
+create temp table rc_retry as select pg_temp.hold_fixture('Comment repair retries',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7312) from rc_retry),'retry: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7312) from rc_retry),'retry: canonical PR synchronizes');
 create temp table rc_retry_started as select pg_temp.rc_repair(session_id,repeat('b',40),
   pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
     jsonb_build_array(pg_temp.rc_thread('PRRT_r1',6001,'Bot'),pg_temp.rc_thread('PRRT_r2',6002,'Bot'))),
@@ -577,7 +460,7 @@ do $$
 declare repair_job uuid; repair uuid; first_run uuid; second_run uuid;
 begin
   select (result->>'jobId')::uuid,(result->>'repairId')::uuid into strict repair_job,repair from rc_retry_started;
-  first_run := pg_temp.rc_start(repair_job);
+  first_run := pg_temp.hold_start(repair_job);
   perform public.record_session_review_repair_dispositions(repair,first_run,
     '[{"key":"t1","disposition":"fixed"},{"key":"t2","disposition":"fixed"}]'::jsonb);
   perform public.fail_session_job_attempt(repair_job,
@@ -586,7 +469,7 @@ begin
   -- to before the retry starts, where a real one always is.
   update public.session_review_thread_dispositions set recorded_at=recorded_at - interval '1 hour'
     where repair_id=repair;
-  second_run := pg_temp.rc_start(repair_job);
+  second_run := pg_temp.hold_start(repair_job);
   insert into rc_retry_runs values(repair,repair_job,first_run,second_run);
 end;
 $$;
@@ -616,7 +499,7 @@ do $$
 declare target record;
 begin
   select * into strict target from rc_retry_runs;
-  perform pg_temp.rc_publish(target.job_id,target.second_run,repeat('d',40));
+  perform pg_temp.hold_publish(target.job_id,target.second_run,repeat('d',40));
 end;
 $$;
 select is(public.settle_session_review_repairs(),1,'the retried comment repair settles');
@@ -624,9 +507,9 @@ select is((select outcome from public.session_review_repairs r join rc_retry_run
   'completed','the retried comment repair completed');
 
 -- A discarded attempt's report is never written back --------------------------------
-create temp table rc_stale as select pg_temp.rc_fixture('Comment repair retries without a report',
+create temp table rc_stale as select pg_temp.hold_fixture('Comment repair retries without a report',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7313) from rc_stale),'stale: canonical PR synchronizes');
+select ok((select pg_temp.hold_sync(session_id,7313) from rc_stale),'stale: canonical PR synchronizes');
 create temp table rc_stale_started as select pg_temp.rc_repair(session_id,repeat('b',40),
   pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
     jsonb_build_array(pg_temp.rc_thread('PRRT_q1',6101,'Bot'),pg_temp.rc_thread('PRRT_q2',6102,'Bot'))),
@@ -636,14 +519,14 @@ do $$
 declare repair_job uuid; repair uuid; first_run uuid; second_run uuid;
 begin
   select (result->>'jobId')::uuid,(result->>'repairId')::uuid into strict repair_job,repair from rc_stale_started;
-  first_run := pg_temp.rc_start(repair_job);
+  first_run := pg_temp.hold_start(repair_job);
   perform public.record_session_review_repair_dispositions(repair,first_run,
     '[{"key":"t1","disposition":"fixed"},{"key":"t2","disposition":"fixed"}]'::jsonb);
   perform public.fail_session_job_attempt(repair_job,
     (select attempt_count from public.agent_jobs where id=repair_job),'Worker lost',true,3,first_run);
   update public.session_review_thread_dispositions set recorded_at=recorded_at - interval '1 hour'
     where repair_id=repair;
-  second_run := pg_temp.rc_start(repair_job);
+  second_run := pg_temp.hold_start(repair_job);
   -- The retried attempt reported on no thread: the worker records an empty report.
   if public.record_session_review_repair_dispositions(repair,second_run,'[]'::jsonb) <> 0 then
     raise exception 'An empty report records nothing.';
@@ -652,7 +535,7 @@ begin
   update public.session_review_thread_dispositions set disposition='fixed',
     recorded_at=clock_timestamp() - interval '1 hour',write_back_status='pending'
     where repair_id=repair and thread_key='t2';
-  perform pg_temp.rc_publish(repair_job,second_run,repeat('e',40));
+  perform pg_temp.hold_publish(repair_job,second_run,repeat('e',40));
 end;
 $$;
 select ok((select d.disposition is null and d.write_back_status is null
@@ -667,22 +550,22 @@ select ok((select d.disposition is null and d.recorded_at is null and d.write_ba
   'the discarded attempt''s report is withdrawn, leaving the thread unaddressed');
 
 -- Session-scoped reads ----------------------------------------------------------------
-select is(pg_temp.rc_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
+select is(pg_temp.hold_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
   'c1b2c3d4-0002-4000-8000-000000000002'),3::bigint,'a member with access to the session''s factory reads its dispositions');
 update public.factory_members set revoked_at=now()
   where member_id='c1b2c3d4-0002-4000-8000-000000000002'
     and factory_id=(select factory_id from public.sessions where id=(select session_id from rc_main));
-select is(pg_temp.rc_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
+select is(pg_temp.hold_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
   'c1b2c3d4-0002-4000-8000-000000000002'),0::bigint,'a member without access to the session''s factory reads none');
-select is(pg_temp.rc_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
+select is(pg_temp.hold_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
   'c1b2c3d4-0001-4000-8000-000000000001'),3::bigint,'the workspace owner still reads the dispositions');
 
 -- Settling is per row: one failing repair never blocks the batch ---------------------
-create temp table rc_settle_a as select pg_temp.rc_fixture('Settle survives a bad row A',
+create temp table rc_settle_a as select pg_temp.hold_fixture('Settle survives a bad row A',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-create temp table rc_settle_b as select pg_temp.rc_fixture('Settle survives a bad row B',
+create temp table rc_settle_b as select pg_temp.hold_fixture('Settle survives a bad row B',
   '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
-select ok((select pg_temp.rc_sync(session_id,7306) from rc_settle_a) and (select pg_temp.rc_sync(session_id,7307) from rc_settle_b),
+select ok((select pg_temp.hold_sync(session_id,7306) from rc_settle_a) and (select pg_temp.hold_sync(session_id,7307) from rc_settle_b),
   'settle: both PRs synchronize');
 create temp table rc_settle_started as
   select 'a' as label, pg_temp.rc_repair(session_id,repeat('b',40),
@@ -699,7 +582,7 @@ do $$
 declare row record; started uuid;
 begin
   for row in select (result->>'jobId')::uuid as job_id from rc_settle_started order by label loop
-    started := pg_temp.rc_start(row.job_id);
+    started := pg_temp.hold_start(row.job_id);
     perform public.fail_session_job_attempt(row.job_id,
       (select attempt_count from public.agent_jobs where id=row.job_id),'Agent crashed',false,0,started);
   end loop;
@@ -736,20 +619,20 @@ create function pg_temp.rc_published(label text, pr integer, thread text, root_i
 returns uuid language plpgsql as $$
 declare fixture uuid; started_result jsonb; repair_job uuid; started uuid;
 begin
-  fixture := pg_temp.rc_fixture(label,'5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40));
-  perform pg_temp.rc_sync(fixture,pr);
+  fixture := pg_temp.hold_fixture(label,'5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40));
+  perform pg_temp.hold_sync(fixture,pr);
   started_result := pg_temp.rc_repair(fixture,repeat('b',40),
     pg_temp.rc_refresh(fixture,repeat('b',40),'{}'::text[],'{}'::text[],
       jsonb_build_array(pg_temp.rc_thread(thread,root_id,'Bot'))),'review_comments','[]'::jsonb,
     jsonb_build_array(pg_temp.rc_ref('t1',thread,root_id)));
   if started_result->>'outcome' <> 'started' then raise exception 'Expected a started repair: %', started_result; end if;
   repair_job := (started_result->>'jobId')::uuid;
-  started := pg_temp.rc_start(repair_job);
+  started := pg_temp.hold_start(repair_job);
   perform public.record_session_review_repair_dispositions((started_result->>'repairId')::uuid,started,
     '[{"key":"t1","disposition":"fixed"}]'::jsonb);
-  perform pg_temp.rc_publish(repair_job,started,repeat('c',40));
+  perform pg_temp.hold_publish(repair_job,started,repeat('c',40));
   perform public.settle_session_review_repairs();
-  if synced then perform pg_temp.rc_sync(fixture,pr); end if;
+  if synced then perform pg_temp.hold_sync(fixture,pr); end if;
   return fixture;
 end;
 $$;
