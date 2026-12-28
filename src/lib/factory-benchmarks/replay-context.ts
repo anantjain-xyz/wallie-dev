@@ -4,7 +4,12 @@ import { formatRunContextMessage } from "@/lib/run-context/conversation";
 import type { RunContextManifest } from "@/lib/run-context/contracts";
 import { fingerprintRunContextInput } from "@/lib/run-context/packing";
 
-import { listBenchmarkContextSourceAccess, type BenchmarkSourceScope } from "./capture-evidence";
+import {
+  listBenchmarkContextSourceAccess,
+  readBenchmarkMemories,
+  readBenchmarkMessages,
+  type BenchmarkSourceScope,
+} from "./capture-evidence";
 import { BenchmarkReplayUnavailable, replaySha256 } from "./replay-contracts";
 
 type Scope = BenchmarkSourceScope;
@@ -97,11 +102,7 @@ async function restoreMemories(scope: Scope, manifest: RunContextManifest) {
       ? manifest.memories.filter((memory) => memory.status === "selected")
       : [];
   if (!memories.length) return [];
-  const { data, error } = await scope.admin.rpc("read_factory_memory_context", {
-    p_workspace_id: scope.access.workspace.id,
-    p_factory_id: scope.factoryId,
-    p_revision_ids: memories.map(({ revisionId }) => revisionId),
-  });
+  const { data, error } = await readBenchmarkMemories(scope, memories);
   if (error) throw error;
   return memories.map((memory) => {
     const row = data.find(({ revision_id }) => revision_id === memory.revisionId);
@@ -120,17 +121,7 @@ async function restoreMemories(scope: Scope, manifest: RunContextManifest) {
 async function restoreConversation(scope: Scope, manifest: RunContextManifest) {
   const messages = manifest.conversation.messages.filter((message) => "sha256" in message);
   if (!messages.length) return [];
-  const { data, error } = await scope.admin
-    .from("session_conversation_messages")
-    .select("sequence, author_label, body_md, body_truncated")
-    .eq("workspace_id", scope.access.workspace.id)
-    .eq("factory_id", scope.factoryId)
-    .eq("session_id", scope.run.session_id)
-    .eq("kind", "message")
-    .in(
-      "sequence",
-      messages.map(({ sequence }) => sequence),
-    );
+  const { data, error } = await readBenchmarkMessages(scope, messages);
   if (error) throw error;
   return messages.map((message) => {
     const row = data.find(({ sequence }) => sequence === message.sequence);
