@@ -10,7 +10,7 @@ import {
   WorkerAttemptDeadlineError,
 } from "@/lib/pipeline/worker-attempt-deadline";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 

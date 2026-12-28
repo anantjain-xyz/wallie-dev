@@ -16,7 +16,7 @@ import {
 } from "@/lib/pipeline/worker-attempt-deadline";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";

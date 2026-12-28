@@ -7,7 +7,8 @@ import { Daytona, DaytonaNotFoundError } from "@daytona/sdk";
 import { SandboxLogBuffer, shellEnvPrefix, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { confirmKill, deferred, finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
+import { confirmKill, deferred, finalizeSandboxAcquisition } from "./lifecycle";
 import {
   outboundWebSocketTrace,
   type OutboundWebSocketFailure,

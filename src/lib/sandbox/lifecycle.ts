@@ -1,3 +1,5 @@
+import { observeUntilAbort } from "@/lib/observe-until-abort";
+
 import { prepareSessionSandbox } from "./setup";
 import {
   getSandboxProviderContract,
@@ -48,27 +50,6 @@ export async function finalizeSandboxAcquisition(input: {
     throw error;
   } finally {
     input.request.signal?.removeEventListener("abort", onAbort);
-  }
-}
-
-export async function observeUntilAbort<T>(signal: AbortSignal, operation: () => Promise<T>) {
-  signal.throwIfAborted();
-  let onAbort: () => void;
-  const abort = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-  const work = Promise.resolve().then(() => {
-    signal.throwIfAborted();
-    return operation();
-  });
-
-  try {
-    const result = await Promise.race([work, abort]);
-    signal.throwIfAborted();
-    return result;
-  } finally {
-    signal.removeEventListener("abort", onAbort!);
   }
 }
 

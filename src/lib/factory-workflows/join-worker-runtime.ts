@@ -17,7 +17,7 @@ import {
 import { captureCommittedSourceCheckpoint } from "@/lib/pipeline/source-checkpoint";
 import { prepareSourceDelivery } from "@/lib/pipeline/source-delivery";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
-import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import type {

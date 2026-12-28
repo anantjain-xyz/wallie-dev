@@ -8,7 +8,8 @@ import {
 } from "@/lib/vercel-sandbox/errors";
 
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
-import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
+import { observeUntilAbort } from "@/lib/observe-until-abort";
+import { finalizeSandboxAcquisition } from "./lifecycle";
 import type {
   CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
