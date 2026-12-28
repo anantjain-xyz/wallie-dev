@@ -148,6 +148,17 @@ describe("onboarding pipeline step", () => {
     expect(screen.getByRole("button", { name: "Exit setup" })).toBeEnabled();
   });
 
+  it("shows the summary, not a refused editor, when a stage's listed approvers all left", () => {
+    const pipeline = planBuildPipeline();
+    pipeline.stages[1] = { ...pipeline.stages[1]!, anyoneCanApprove: false, approversLeft: true };
+    renderSetup(onboardingData({ pipeline }));
+
+    expect(screen.getByRole("button", { name: "Customize stages" })).toBeEnabled();
+    expect(
+      screen.getByText(/because everyone chosen for this stage left the workspace/),
+    ).toBeVisible();
+  });
+
   it("lets the in-step Save only save", async () => {
     const pipeline = planBuildPipeline();
     const saved = structuredClone(pipeline);

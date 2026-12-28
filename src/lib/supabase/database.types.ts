@@ -6321,6 +6321,7 @@ export type Database = {
         Row: {
           anyone_can_approve: boolean
           approver_member_ids: string[]
+          approvers_left_at: string | null
           archived_at: string | null
           created_at: string
           description: string
@@ -6336,6 +6337,7 @@ export type Database = {
         Insert: {
           anyone_can_approve?: boolean
           approver_member_ids?: string[]
+          approvers_left_at?: string | null
           archived_at?: string | null
           created_at?: string
           description?: string
@@ -6351,6 +6353,7 @@ export type Database = {
         Update: {
           anyone_can_approve?: boolean
           approver_member_ids?: string[]
+          approvers_left_at?: string | null
           archived_at?: string | null
           created_at?: string
           description?: string

@@ -344,4 +344,54 @@ describe("OnboardingPipelineEditor", () => {
       expect(latest()).toMatchObject({ continueBlockedReason: "Add a stage to continue." });
     });
   });
+
+  describe("a saved stage whose listed approvers all left", () => {
+    const ada = {
+      avatarUrl: null,
+      email: "ada@example.com",
+      fullName: "Ada",
+      id: "member-1",
+      role: "member",
+    } as const;
+
+    function emptiedPipeline(): SessionPipeline {
+      const saved = pipeline();
+      saved.stages[0] = { ...saved.stages[0]!, anyoneCanApprove: false, approversLeft: true };
+      return saved;
+    }
+
+    it("saves an unrelated edit and says that owners and admins approve", async () => {
+      const saved = emptiedPipeline();
+      fetchMock.mockResolvedValue(Response.json({ pipeline: saved, success: true }));
+      renderEditor({ pipeline: saved, workspaceMembers: [ada] });
+      fireEvent.change(promptField(0), { target: { value: "Plan it differently." } });
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save pipeline" })));
+
+      expect(screen.queryByText("Plan needs at least one approver.")).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledOnce();
+      const { stages } = JSON.parse(String(fetchMock.mock.calls[0]![1]!.body));
+      expect(stages[0]).toMatchObject({
+        anyoneCanApprove: false,
+        approverMemberIds: [],
+        promptTemplateMd: "Plan it differently.",
+      });
+      expect(
+        screen.getByText(
+          "Owners and admins approve, because everyone chosen for this stage left the workspace.",
+          { exact: false },
+        ),
+      ).toBeVisible();
+    });
+
+    it("still asks for an approver on a stage the person switched to specific members", async () => {
+      renderEditor({ pipeline: emptiedPipeline(), workspaceMembers: [ada] });
+
+      fireEvent.click(screen.getAllByRole("radio", { name: "Specific members" })[1]!);
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save pipeline" })));
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(screen.getAllByText("Build needs at least one approver.")).not.toHaveLength(0);
+      expect(screen.queryByText("Plan needs at least one approver.")).not.toBeInTheDocument();
+    });
+  });
 });
