@@ -46,6 +46,7 @@ const UNRESOLVED: Record<string, string> = {
     SCRIPTED,
   "connector-settings.spec.ts › Linear statuses 1 selected": ADJACENT,
   "factory-qualification.spec.ts › Pipeline Completed": ADJACENT,
+  "factory-qualification.spec.ts › Pipeline Not finished": ADJACENT,
   "onboarding-mutation-requests.spec.ts › Pipeline Not finished": ADJACENT,
   "comment-access.spec.ts › Comment not confirmed.": COMPOSED,
   "connector-setup-flow.spec.ts › Choose a team or project to map to Product factory.": COMPOSED,
