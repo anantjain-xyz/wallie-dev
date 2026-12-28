@@ -22,7 +22,8 @@ export type BotStreamInline =
   | { kind: "strong" | "em"; children: BotStreamInline[] }
   | { kind: "code"; text: string };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
+// A backtick fence has no other backtick on its line; ```code``` in a line is inline code.
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/u;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u;
 const BULLET = /^ {0,3}[-*+][ \t]+(.*)$/u;
 const NUMBERED = /^ {0,3}(\d{1,9})[.)][ \t]+(.*)$/u;
@@ -203,6 +204,10 @@ function findCloser(source: string, from: number, marker: string) {
       continue;
     }
     if (marker === "_" && /[\p{L}\p{N}]/u.test(source[index + 1] ?? "")) continue;
+    // Of three or more, the last two close `**`; the ones before them end a span inside it.
+    if (marker.length === 2 && index > from) {
+      while (source[index + 2] === marker[0]) index++;
+    }
     return index;
   }
   return -1;

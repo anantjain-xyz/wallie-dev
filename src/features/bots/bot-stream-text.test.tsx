@@ -28,6 +28,11 @@ describe("botStreamBlocks", () => {
       { kind: "code", text: "line 1\nline 2" },
     ]);
   });
+
+  it("does not take a line that starts with an inline code span as a fence", () => {
+    const lines = ["```npm test``` runs the suite.", "Then push."];
+    expect(botStreamBlocks(lines.join("\n"))).toEqual([{ kind: "paragraph", lines }]);
+  });
 });
 
 describe("botStreamInline", () => {
@@ -42,6 +47,16 @@ describe("botStreamInline", () => {
       { kind: "code", text: "$0.84" },
       { kind: "text", text: ", see " },
       { kind: "text", text: "the run" },
+    ]);
+  });
+
+  it("closes emphasis inside strong when their markers end together", () => {
+    const em = (text: string) => ({ kind: "em", children: [{ kind: "text", text }] });
+    expect(botStreamInline("***Important***")).toEqual([
+      { kind: "strong", children: [em("Important")] },
+    ]);
+    expect(botStreamInline("**a *b***")).toEqual([
+      { kind: "strong", children: [{ kind: "text", text: "a " }, em("b")] },
     ]);
   });
 
