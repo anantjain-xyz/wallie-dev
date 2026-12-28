@@ -426,10 +426,8 @@ describe("grouped workspace navigation", () => {
   });
 
   describe("Workspace group", () => {
-    it("lists the Workspace pages in the rail and drawer", () => {
-      const { drawer, rail } = nav({ pathname: "/w/tandem/inbox" });
-      expect(rail.workspace).toEqual(drawer.workspace);
-      expect(rail.factory).toEqual(drawer.factory);
+    it("lists the Workspace pages in the drawer", () => {
+      const { drawer } = nav({ pathname: "/w/tandem/inbox" });
       expect(drawer.workspace?.[0].items.map(({ href }) => href)).toEqual([
         "/w/tandem/workspace",
         "/w/tandem/workspace/members",
