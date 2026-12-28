@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local request.jwt.claim.role = 'service_role';
-select plan(43);
+select plan(50);
 
 create function pg_temp.connector_delivery_fixture_id(slot integer) returns uuid
 language sql immutable as $$
@@ -135,6 +135,62 @@ select throws_ok($$select public.settle_connector_outbound_delivery(delivery_id,
   from edit_send$$, '22023', null, 'an edit receipt cannot replace the target reply identity');
 select ok((select public.settle_connector_outbound_delivery(delivery_id, lease_id, 'sent', edit_target) from edit_send),
   'the edit retains the provider reply identity without opening a new reply');
+
+-- A rate limit is a state of the installation, not a refusal of the message.
+create function pg_temp.make_outbound_due() returns void language sql as $$
+  update internal.connector_outbound_cooldowns set retry_at = clock_timestamp() - interval '1 second'
+  where installation_id = (select installation_id from outbound_scope);
+  update internal.connector_outbound_deliveries set next_action_at = clock_timestamp() - interval '1 second'
+  where installation_id = (select installation_id from outbound_scope) and next_action_at is not null;
+$$;
+create function pg_temp.limit_outbound(p_times integer, p_delay integer) returns integer[] language plpgsql as $$
+declare
+  permit record;
+  waits integer[] := '{}';
+begin
+  for ignored in 1..p_times loop
+    perform pg_temp.make_outbound_due();
+    select * into permit from public.claim_connector_outbound_delivery('linear');
+    exit when not found;
+    perform public.confirm_connector_outbound_authority(permit.delivery_id, permit.lease_id);
+    perform public.settle_connector_outbound_delivery(permit.delivery_id, permit.lease_id, 'rate_limited',
+      p_retry_after_seconds => p_delay);
+    waits := waits || (select round(extract(epoch from cooldown.retry_at - clock_timestamp()))::integer
+      from internal.connector_outbound_cooldowns cooldown
+      where cooldown.installation_id = (select installation_id from outbound_scope));
+  end loop;
+  return waits;
+end;
+$$;
+create temp table limited_delivery as select pg_temp.seed_outbound('reply:limited') as id;
+select is(pg_temp.limit_outbound(8, 5), array[5, 30, 60, 90, 120, 120, 120, 120],
+  'a message outlasts more than six rate limits, and each further limit in a row waits longer');
+select ok((select pg_temp.read_outbound(id) @> '{"status":"queued","uncertain":false,"last_result":"rate_limited","send_attempts":0}'
+  from limited_delivery), 'a rate limit gives the send attempt back to the message');
+select is(pg_temp.limit_outbound(1, 600), array[600], 'a longer provider delay wins over the growing wait');
+select pg_temp.make_outbound_due();
+create temp table limited_retry as select * from public.claim_connector_outbound_delivery('linear');
+select public.confirm_connector_outbound_authority(delivery_id, lease_id) from limited_retry;
+select public.settle_connector_outbound_delivery(delivery_id, lease_id, 'uncertain') from limited_retry;
+select is(pg_temp.limit_outbound(2, 5), array[5, 30], 'an answer that is not a rate limit starts the wait over');
+select ok((select pg_temp.read_outbound(id)
+    @> '{"status":"unknown","uncertain":true,"send_attempts":1,"observation_attempts":0}' from limited_delivery),
+  'a limited lookup keeps the uncertain write and its charged send, and gives the observation back');
+create temp table waiting_sibling as select pg_temp.seed_outbound('reply:waiting-behind-limit', p_slot => 2) as id;
+select count(*) from public.claim_connector_outbound_delivery('linear');
+select ok((select limited.next_action_at > sibling.next_action_at
+  from internal.connector_outbound_deliveries limited cross join internal.connector_outbound_deliveries sibling
+  where limited.id = (select id from limited_delivery) and sibling.id = (select id from waiting_sibling)),
+  'the limited message lets other waiting messages of the installation go first');
+update internal.connector_outbound_deliveries set deadline_at = clock_timestamp() + interval '5 seconds'
+where id = (select id from limited_delivery);
+delete from internal.connector_outbound_deliveries where id = (select id from waiting_sibling);
+select pg_temp.make_outbound_due();
+select count(*) from public.claim_connector_outbound_delivery('linear');
+select ok((select pg_temp.read_outbound(id) @> '{"next_action_at":null}' from limited_delivery),
+  'the deadline still ends a message that keeps meeting the rate limit');
+delete from internal.connector_outbound_deliveries where id = (select id from limited_delivery);
+delete from internal.connector_outbound_cooldowns where installation_id = (select installation_id from outbound_scope);
 
 create temp table never_scheduled as select pg_temp.seed_outbound('reply:never-authorized') as id;
 update internal.connector_outbound_deliveries set send_attempts = 5 where id = (select id from never_scheduled);

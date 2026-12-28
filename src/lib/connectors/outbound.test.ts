@@ -1,10 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
 import { drainConnectorOutboundDeliveries, type ConnectorOutboundAdapter } from "./outbound";
-import { rateLimitBackoff } from "./rate-limit-backoff";
 
 const id = (slot: number) => `67100000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
 
@@ -68,9 +67,6 @@ function adapter() {
   } satisfies ConnectorOutboundAdapter;
 }
 
-beforeEach(() => {
-  rateLimitBackoff(id(2), false);
-});
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -158,26 +154,18 @@ it("settles an observation rate limit without changing its unknown mode", async 
   ]);
 });
 
-it("spreads six attempts over five minutes when the provider keeps answering a short delay", async () => {
-  const leases = [10, 11, 12, 13, 14, 15];
-  const { admin, calls } = fixture(
-    [...leases, 16, 17, 18].map((lease) => permit("sending", lease)),
-  );
+it("reports the provider's own delay for every repeated limit and leaves the longer wait to the settlement", async () => {
+  const { admin, calls } = fixture([10, 11, 12].map((lease) => permit("sending", lease)));
   const provider = adapter();
-  const limited = { kind: "rate_limited", retryAfterSeconds: 5 } as const;
-  leases.forEach(() => provider.send.mockResolvedValueOnce(limited));
   provider.send
-    .mockResolvedValueOnce({ kind: "rate_limited", retryAfterSeconds: 600 })
-    .mockResolvedValueOnce({ kind: "sent", providerReplyId: "reply" })
-    .mockResolvedValueOnce(limited);
+    .mockResolvedValueOnce({ kind: "rate_limited", retryAfterSeconds: 5 })
+    .mockResolvedValueOnce({ kind: "rate_limited", retryAfterSeconds: 5 })
+    .mockResolvedValueOnce({ kind: "rate_limited" });
 
-  await expect(drainConnectorOutboundDeliveries(admin, provider)).resolves.toBe(9);
-  const delays = calls("settle_connector_outbound_delivery").map(
-    (args) => args.p_retry_after_seconds,
-  );
-  expect(delays.slice(0, 6)).toEqual([5, 30, 60, 90, 120, 120]);
-  // A longer provider delay wins, and an answer that is not a limit starts over.
-  expect(delays.slice(6)).toEqual([600, undefined, 5]);
+  await expect(drainConnectorOutboundDeliveries(admin, provider)).resolves.toBe(3);
+  expect(
+    calls("settle_connector_outbound_delivery").map((args) => args.p_retry_after_seconds),
+  ).toEqual([5, 5, undefined]);
 });
 
 it("asks again when another worker briefly holds the installation lock", async () => {
