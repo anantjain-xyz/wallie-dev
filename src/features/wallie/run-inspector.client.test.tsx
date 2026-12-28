@@ -166,8 +166,10 @@ function show(
   canOpenRoutingPolicy = false,
   options: {
     archivedFactory?: boolean;
+    credential?: "unavailable";
     executionProfileAttempt?: number;
     frozenContext?: RunInspectorContext;
+    mcp?: "unavailable";
     newerRunHref?: string;
     returnTo?: { href: string; label: string };
     budget?: RunInspectorBudget;

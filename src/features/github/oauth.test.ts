@@ -453,7 +453,7 @@ describe("GitHub installation ownership", () => {
     );
   });
 
-  it.each([{ "x-ratelimit-remaining": "0" }, { "retry-after": "60" }])(
+  it.each<Record<string, string>>([{ "x-ratelimit-remaining": "0" }, { "retry-after": "60" }])(
     "reports a rate limit sent as 403 with %j as an outage",
     async (headers) => {
       userThenInstallations([organizationInstallation()]);
