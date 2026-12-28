@@ -6,9 +6,7 @@ import { fetchLinearStateObservations, LinearRateLimitedError } from "./observat
 const STAMP = "2026-10-02T00:00:00Z";
 
 type Issue = { key: string; id: string; state: string; olderPages: number };
-type Answer =
-  | { limited: false }
-  | { limited: true; by: "status" | "GraphQL error"; retryAfter: string | null };
+type Answer = "issues" | "limited by status" | "limited by GraphQL error";
 
 /** Linear's side of the conversation: issues with paged state history, and a rate limiter. */
 function linearServer(issues: Issue[], answers: Answer[] = []) {
@@ -41,14 +39,14 @@ function linearServer(issues: Issue[], answers: Answer[] = []) {
       query: string;
       variables: Record<string, string>;
     };
-    const answer = answers[requests.length];
+    const answer = answers[requests.length] ?? "issues";
     requests.push(variables);
-    if (answer?.limited) {
+    if (answer !== "issues") {
       return new Response(
         JSON.stringify({ errors: [{ message: "slow", extensions: { code: "RATELIMITED" } }] }),
         {
-          status: answer.by === "status" ? 429 : 200,
-          headers: answer.retryAfter === null ? {} : { "Retry-After": answer.retryAfter },
+          status: answer === "limited by status" ? 429 : 200,
+          headers: { "Retry-After": "1" },
         },
       );
     }
@@ -70,17 +68,6 @@ const issuesOf = (olderPages: number[]): Issue[] =>
     state: `state-${index % 3}`,
     olderPages: count,
   }));
-
-const limited = fc.record({
-  limited: fc.constant(true as const),
-  by: fc.constantFrom("status" as const, "GraphQL error" as const),
-  retryAfter: fc.constantFrom(null, "", "soon", "-5", "0", "1", "7", "30", "31", "86400"),
-});
-
-/** The documented wait: Retry-After seconds, capped at 30, or one second without a usable value. */
-const waitFor = (retryAfter: string | null) =>
-  ({ "1": 1_000, "7": 7_000, "30": 30_000, "31": 30_000, "86400": 30_000 })[retryAfter ?? ""] ??
-  1_000;
 
 describe("Linear observation request invariants", () => {
   beforeEach(() => {
@@ -128,58 +115,32 @@ describe("Linear observation request invariants", () => {
   });
 
   // Fix: 8cf0e217 (#41)
-  it("a rate-limited request is repeated at most once, after the wait Linear asked for, and then nothing more is sent", async () => {
+  it("a rate-limited request is not repeated, and nothing more is sent", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(fc.nat(2), { minLength: 1, maxLength: 4 }),
         fc.array(
-          fc.oneof(
-            { weight: 1, arbitrary: limited },
-            { weight: 1, arbitrary: fc.constant<Answer>({ limited: false }) },
-          ),
-          { minLength: 1, maxLength: 8 },
+          fc.constantFrom<Answer>("issues", "limited by status", "limited by GraphQL error"),
+          { maxLength: 8 },
         ),
-        fc.boolean(),
-        async (olderPages, answers, canWait) => {
+        async (olderPages, answers) => {
           const issues = issuesOf(olderPages);
           const server = linearServer(issues, answers);
           vi.stubGlobal("fetch", server.fetch);
-          const events: string[] = [];
-          const sleep = async (ms: number) => {
-            events.push(`after ${server.requests.length} requests wait ${ms}`);
-          };
-
-          // Replay the answers: each needed request tolerates one limited answer when it can wait.
-          const expected: string[] = [];
-          let sent = 0;
-          let gaveUp = false;
-          const needed = 1 + olderPages.reduce((total, count) => total + count, 0);
-          for (let request = 0; request < needed && !gaveUp; request += 1) {
-            for (let attempt = 0; ; attempt += 1) {
-              const answer = answers[sent];
-              sent += 1;
-              if (!answer?.limited) break;
-              if (!canWait || attempt === 1) {
-                gaveUp = true;
-                break;
-              }
-              expected.push(`after ${sent} requests wait ${waitFor(answer.retryAfter)}`);
-            }
-          }
 
           const outcome = await fetchLinearStateObservations(
             "key",
             issues.map((issue) => issue.key),
-            canWait ? sleep : undefined,
           ).then(
             () => "observed",
             (error: unknown) =>
               error instanceof LinearRateLimitedError ? "rate limited" : String(error),
           );
 
-          expect(outcome).toBe(gaveUp ? "rate limited" : "observed");
-          expect(events).toEqual(expected);
-          expect(server.requests).toHaveLength(sent);
+          const needed = 1 + olderPages.reduce((total, count) => total + count, 0);
+          const refused = answers.slice(0, needed).findIndex((answer) => answer !== "issues");
+          expect(outcome).toBe(refused < 0 ? "observed" : "rate limited");
+          expect(server.requests).toHaveLength(refused < 0 ? needed : refused + 1);
         },
       ),
       { numRuns: 200 },

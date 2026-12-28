@@ -78,45 +78,33 @@ function unreadableIssueKey(apiKey: string, issueId: string) {
   return createHash("sha256").update(`${apiKey}\0${issueId}`).digest("hex");
 }
 
-async function request(
-  apiKey: string,
-  query: string,
-  variables: Record<string, unknown>,
-  sleep?: (ms: number) => Promise<void>,
-) {
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetch(LINEAR_GRAPHQL_ENDPOINT, {
-      body: JSON.stringify({ query, variables }),
-      headers: { Authorization: apiKey, "Content-Type": "application/json" },
-      method: "POST",
-      signal: AbortSignal.timeout(LINEAR_REQUEST_TIMEOUT_MS),
-    });
-    const payload = response.status === 429 ? null : responseSchema.parse(await response.json());
-    if (
-      response.status === 429 ||
-      payload?.errors?.some((error) => error.extensions?.code === "RATELIMITED")
-    ) {
-      if (!sleep || attempt >= 1) throw new LinearRateLimitedError();
-      const seconds = Number.parseInt(response.headers.get("Retry-After") ?? "", 10);
-      await sleep(
-        Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, 30_000) : 1_000,
-      );
-      continue;
-    }
-    const errors = payload?.errors ?? [];
-    const unreadable = errors.flatMap(({ message, path }) =>
-      message === "Entity not found: Issue" && path?.length === 1 ? [String(path[0])] : [],
-    );
-    if (errors.length > 0 && unreadable.length === errors.length) {
-      throw new LinearIssuesNotFoundError([...new Set(unreadable)]);
-    }
-    if (!response.ok || payload?.errors?.length || !payload?.data) {
-      throw new Error(
-        `Linear observation request failed: ${payload?.errors?.map((error) => error.message).join("; ") ?? response.status}`,
-      );
-    }
-    return payload.data;
+async function request(apiKey: string, query: string, variables: Record<string, unknown>) {
+  const response = await fetch(LINEAR_GRAPHQL_ENDPOINT, {
+    body: JSON.stringify({ query, variables }),
+    headers: { Authorization: apiKey, "Content-Type": "application/json" },
+    method: "POST",
+    signal: AbortSignal.timeout(LINEAR_REQUEST_TIMEOUT_MS),
+  });
+  const payload = response.status === 429 ? null : responseSchema.parse(await response.json());
+  if (
+    response.status === 429 ||
+    payload?.errors?.some((error) => error.extensions?.code === "RATELIMITED")
+  ) {
+    throw new LinearRateLimitedError();
   }
+  const errors = payload?.errors ?? [];
+  const unreadable = errors.flatMap(({ message, path }) =>
+    message === "Entity not found: Issue" && path?.length === 1 ? [String(path[0])] : [],
+  );
+  if (errors.length > 0 && unreadable.length === errors.length) {
+    throw new LinearIssuesNotFoundError([...new Set(unreadable)]);
+  }
+  if (!response.ok || payload?.errors?.length || !payload?.data) {
+    throw new Error(
+      `Linear observation request failed: ${payload?.errors?.map((error) => error.message).join("; ") ?? response.status}`,
+    );
+  }
+  return payload.data;
 }
 
 /** State-span identity survives unrelated edits and missed leave/return polls.
@@ -130,7 +118,6 @@ async function request(
 export async function fetchLinearStateObservations(
   apiKey: string,
   issueIds: string[],
-  sleep?: (ms: number) => Promise<void>,
 ): Promise<Map<string, LinearStateObservation>> {
   const result = new Map<string, LinearStateObservation>();
   const now = Date.now();
@@ -158,7 +145,6 @@ export async function fetchLinearStateObservations(
         Object.fromEntries(
           [...remaining].map(([alias, issueId]) => [alias.replace("issue", "id"), issueId]),
         ),
-        sleep,
       );
     } catch (error) {
       if (!(error instanceof LinearIssuesNotFoundError)) throw error;
@@ -212,7 +198,6 @@ export async function fetchLinearStateObservations(
         apiKey,
         `query IssueStateSpans($id: String!, $after: String) { issue(id: $id) { ${fields} } }`,
         { id: initial.id, after: cursor },
-        sleep,
       );
       const next = issueSchema.parse(nextData.issue);
       if (
