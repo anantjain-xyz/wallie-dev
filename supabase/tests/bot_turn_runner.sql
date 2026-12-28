@@ -274,6 +274,21 @@ select throws_ok($$select pg_temp.get('member', 1, 'b0710000-0000-4000-8000-0000
   'a session is named once');
 reset role;
 
+-- The runner tells a stopped run from a reviewer's rejection by the latest run.
+update public.sessions set phase_status = 'rejected' where id in (pg_temp.id(305), pg_temp.id(306));
+insert into public.agent_runs(workspace_id, session_id, run_type, model_provider, model_name, status, stage_slug)
+values (pg_temp.id(101), pg_temp.id(305), 'stage', 'codex', 'fixture', 'canceled', 'plan');
+select pg_temp.as_service();
+set local role service_role;
+select is((select jsonb_object_agg(item->>'number', item->'latest_run_status')
+    from jsonb_array_elements(pg_temp.list('member', status => 'rejected')->'sessions') item
+    where item->>'phase_status' = 'rejected'),
+  '{"5": "canceled", "6": null}'::jsonb, 'the rejected filter lists stopped sessions with their latest run status');
+select ok((select session->>'phase_status' = 'rejected' and session->'latest_run'->>'status' = 'canceled'
+    from (select pg_temp.get('member', 5) as session) s),
+  'a stopped session read alone carries its latest run status');
+reset role;
+
 -- ===========================================================================
 -- Lease fencing
 -- ===========================================================================
