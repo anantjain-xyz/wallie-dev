@@ -56,7 +56,6 @@ const UNRESOLVED: Record<string, string> = {
   "factory-qualification.spec.ts › 2 of 2": COMPOSED,
   "factory-qualification.spec.ts › 2. Build": COMPOSED,
   "factory-reference.spec.ts › Agent CLI didn’t pass.": COMPOSED,
-  "onboarding-mutation-requests.spec.ts › 1. Plan": COMPOSED,
   "session-optimistic-mutations.spec.ts › Review Plan v1": COMPOSED,
   "session-review-evidence.spec.ts › Review Land v1": COMPOSED,
   "session-sdk-deferral.spec.ts › Review Plan v1": COMPOSED,
