@@ -452,7 +452,24 @@ export function deliveryTile(
   };
 }
 
-const costBadges = { partial: "Partial", estimated: "Estimated" } as const;
+type CostMeasure = CostSummary["costs"]["delivery"];
+
+export const costBadges: Partial<Record<CostMeasure["ratioState"], string>> = {
+  partial: "Partial",
+  estimated: "Estimated",
+};
+
+/** Why a measure has no cost per merged PR. */
+export function missingCostReason(measure: CostMeasure) {
+  if (measure.ratioState === "no_observed_merges") {
+    return measure.knownCostUsd
+      ? `No PRs merged yet. ${formatUsd(measure.knownCostUsd, { precision: "cents" })} of agent spend so far.`
+      : "Appears after the first merged PR.";
+  }
+  return costAttempts(measure) === 0
+    ? "No agent attempts in this period."
+    : "Cost isn’t recorded for these attempts yet.";
+}
 
 /**
  * A cost per merged PR. A partial ratio leaves out attempts with no cost yet,
@@ -474,16 +491,7 @@ export function costTile(periods: Periods, query: AnalyticsQuery): OutcomeTile {
   const measure = current.costs.delivery;
   const value = measure.knownCostPerObservedMergeUsd;
   if (value === null) {
-    return {
-      ...base,
-      value: null,
-      note:
-        measure.ratioState === "no_observed_merges"
-          ? measure.knownCostUsd
-            ? `No PRs merged yet. ${formatUsd(measure.knownCostUsd, { precision: "cents" })} of agent spend so far.`
-            : "Appears after the first merged PR."
-          : "Cost isn’t recorded for these attempts.",
-    };
+    return { ...base, value: null, note: missingCostReason(measure) };
   }
   const comparison = compareCost(periods, "delivery");
   const previous = periods.comparison && costOf(periods.comparison);
@@ -497,11 +505,8 @@ export function costTile(periods: Periods, query: AnalyticsQuery): OutcomeTile {
     ...base,
     value: formatCostRatio(value, measure.ratioState),
     badge:
-      measure.ratioState === "partial" || measure.ratioState === "estimated"
-        ? costBadges[measure.ratioState]
-        : partialCostCoverage(periods.primary, current)
-          ? "Partial"
-          : undefined,
+      costBadges[measure.ratioState] ??
+      (partialCostCoverage(periods.primary, current) ? "Partial" : undefined),
     delta: change ? { ...change, versus: `vs ${previousLabel(query)}` } : undefined,
     note: joinNotes(
       missing > 0 && `${plural(missing, "attempt")} ${missing === 1 ? "has" : "have"} no cost yet.`,
