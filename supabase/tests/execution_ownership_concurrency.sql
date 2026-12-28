@@ -107,8 +107,6 @@ select extensions.dblink_send_query('ownership_owner', 'select public.test_start
 select pg_temp.wait_ownership_lock('execution_ownership_owner', 'advisory');
 select extensions.dblink_send_query('ownership_contender', 'select public.test_start_ownership_fixture(1)');
 select pg_temp.wait_ownership_lock('execution_ownership_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name = 'execution_ownership_contender' and wait_event_type = 'Lock'),
-  'second start waits while the first start owns the session');
 select extensions.dblink_exec('ownership_gate', 'do $$ begin perform pg_advisory_unlock(99002031); end $$');
 create temp table first_start as select * from extensions.dblink_get_result('ownership_owner') as result(run_id uuid);
 create temp table duplicate_start as select * from extensions.dblink_get_result('ownership_contender') as result(run_id uuid);

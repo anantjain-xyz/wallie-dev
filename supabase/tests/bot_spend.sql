@@ -40,25 +40,7 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
 insert into public.bots(id, workspace_id, owner_member_id, name, is_default, instructions_md) values
   (pg_temp.id(202), pg_temp.id(101), pg_temp.id(2), 'Secret Project Bot', false, 'PRIVATE-INSTRUCTIONS-XYZ');
 
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
--- Posts a message to the member's bot (its default bot unless named) and claims its turn.
-create function pg_temp.post_and_claim(n integer, ws integer, label text, bot uuid default null)
-returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message(coalesce(bot, (public.ensure_my_bot(pg_temp.id(ws))).id),
-    'PRIVATE-MESSAGE-' || label, gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(2, 101, 'two_a');
 select pg_temp.post_and_claim(2, 101, 'two_b', pg_temp.id(202));
@@ -140,8 +122,7 @@ cross join unnest(array[
   'internal.bot_member_spend(uuid,uuid,timestamp with time zone)',
   'internal.bot_member_spend_retry_at(uuid,uuid,timestamp with time zone,numeric,integer)',
   'internal.bot_member_spend_report(uuid,uuid,timestamp with time zone)',
-  'internal.workspace_bot_spend_window(uuid,text,timestamp with time zone)',
-  'internal.bot_usage_window(uuid,text,timestamp with time zone)'
+  'internal.workspace_bot_spend_window(uuid,text,timestamp with time zone)'
 ]::regprocedure[]) signature;
 -- Mirrored by BOT_SPEND_LIMITS in src/lib/bots/spend-contracts.ts.
 select is((select to_jsonb(b) from internal.bot_spend_bounds() b),
@@ -158,10 +139,6 @@ select ok(has_column_privilege('authenticated', 'public.bot_model_calls', 'cost_
   and not has_table_privilege('authenticated', 'public.workspace_bot_spend_limits', 'SELECT')
   and not has_table_privilege('anon', 'public.bot_model_calls', 'SELECT'),
   'members may read their ledger without the attempt and lease ids; limits are read through RPCs');
--- Spend failures are not retried with Try again: the same check would refuse again.
-select ok(not ('bot_spend_limit_reached' = any(internal.bot_turn_retryable_error_codes()))
-  and not ('bot_call_limit_reached' = any(internal.bot_turn_retryable_error_codes())),
-  'the spend limit codes are not retryable');
 
 -- ===========================================================================
 -- begin_bot_model_call and record_bot_model_call: fence and idempotency

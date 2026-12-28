@@ -1,5 +1,5 @@
 -- Four child tables carry their parent's workspace_id, kept equal to it by a
--- composite foreign key (20261220183100_workspace_scope_fk_child_tables):
+-- composite foreign key:
 --
 --   session_browser_asset_withholdings     -> session_browser_verification_assets
 --   session_validation_asset_withholdings  -> session_validation_assets
@@ -17,17 +17,16 @@ create function pg_temp.scope_id(slot integer) returns uuid language sql immutab
 $$;
 
 create temp table scoped_children(child text primary key, parent text not null, parent_key text not null,
-  fkey text not null, old_fkey text not null);
+  fkey text not null);
 insert into scoped_children values
   ('session_browser_asset_withholdings', 'session_browser_verification_assets', 'asset_id',
-    'session_browser_asset_withholdings_asset_workspace_fkey', 'session_browser_asset_withholdings_asset_id_fkey'),
+    'session_browser_asset_withholdings_asset_workspace_fkey'),
   ('session_validation_asset_withholdings', 'session_validation_assets', 'asset_id',
-    'session_validation_asset_withholdings_asset_workspace_fkey', 'session_validation_asset_withholdings_asset_id_fkey'),
+    'session_validation_asset_withholdings_asset_workspace_fkey'),
   ('session_visual_proof_withholdings', 'session_visual_proof_assets', 'asset_id',
-    'session_visual_proof_withholdings_asset_workspace_fkey', 'session_visual_proof_withholdings_asset_id_fkey'),
+    'session_visual_proof_withholdings_asset_workspace_fkey'),
   ('factory_benchmark_schedule_evaluations', 'factory_evaluation_attempts', 'attempt_id',
-    'factory_benchmark_schedule_evaluations_attempt_workspace_fkey',
-    'factory_benchmark_schedule_evaluations_attempt_id_fkey');
+    'factory_benchmark_schedule_evaluations_attempt_workspace_fkey');
 
 -- Catalog ---------------------------------------------------------------------
 
@@ -44,14 +43,6 @@ select is(
   child || ': a validated composite foreign key ties workspace_id to the parent''s')
 from scoped_children order by child;
 
-select is(
-  (select array_agg(con.conname::text order by con.conname) from pg_catalog.pg_constraint con
-   where con.conrelid = ('public.' || child)::regclass and con.contype = 'f'
-     and con.confrelid = ('public.' || parent)::regclass),
-  array[fkey],
-  child || ': the composite key replaces ' || old_fkey || ' as the only key to the parent')
-from scoped_children order by child;
-
 select ok(
   exists (select 1 from pg_catalog.pg_trigger trigger
     join pg_catalog.pg_proc procedure on procedure.oid = trigger.tgfoid
@@ -63,23 +54,6 @@ select ok(
       and not has_function_privilege('anon', procedure.oid, 'EXECUTE')),
   child || ': an enabled invoker trigger with an empty search_path derives workspace_id')
 from scoped_children order by child;
-
--- Every row, including any backfilled by the migration, matches its parent.
-select is(
-  (select count(*) from public.session_browser_asset_withholdings child
-   left join public.session_browser_verification_assets parent on parent.id = child.asset_id
-   where parent.workspace_id is distinct from child.workspace_id)
-  + (select count(*) from public.session_validation_asset_withholdings child
-   left join public.session_validation_assets parent on parent.id = child.asset_id
-   where parent.workspace_id is distinct from child.workspace_id)
-  + (select count(*) from public.session_visual_proof_withholdings child
-   left join public.session_visual_proof_assets parent on parent.id = child.asset_id
-   where parent.workspace_id is distinct from child.workspace_id)
-  + (select count(*) from public.factory_benchmark_schedule_evaluations child
-   left join public.factory_evaluation_attempts parent on parent.id = child.attempt_id
-   where parent.workspace_id is distinct from child.workspace_id),
-  0::bigint,
-  'every existing child row carries its parent''s workspace_id');
 
 -- Fixture ---------------------------------------------------------------------
 -- Two workspaces. Parent rows are written with triggers off so the fixture

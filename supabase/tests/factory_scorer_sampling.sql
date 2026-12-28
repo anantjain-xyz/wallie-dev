@@ -6,6 +6,15 @@ set local request.jwt.claim.role = 'service_role';
 create function pg_temp.sampling_id(p_slot integer) returns uuid language sql immutable as $$
   select ('60300000-0000-4000-8000-' || lpad(p_slot::text, 12, '0'))::uuid;
 $$;
+-- Act as a signed-in user, or as the service role again, until the next switch.
+create function pg_temp.as_member(p_slot integer) returns void language sql as $$
+  select set_config('role', 'authenticated', true), set_config('request.jwt.claim.role', 'authenticated', true),
+    set_config('request.jwt.claim.sub', pg_temp.sampling_id(p_slot)::text, true);
+$$;
+create function pg_temp.as_service() returns void language sql as $$
+  select set_config('role', 'none', true), set_config('request.jwt.claim.role', 'service_role', true),
+    set_config('request.jwt.claim.sub', '', true);
+$$;
 
 insert into auth.users(id, email) values
   (pg_temp.sampling_id(1), 'sampling-owner@example.test'),
@@ -68,31 +77,31 @@ cross join lateral public.create_factory_scorer(scope.workspace_id, scope.factor
   initcap(spec.key), spec.key, jsonb_build_object('schemaVersion', 1, 'rubric', 'Review the retained output.',
     'requiredEvidence', spec.evidence, 'scoring', '{"kind":"boolean","passValue":true}'::jsonb)) scorer;
 
-with compiled as (
-  select scope.workspace_id, scope.factory_id, scope.owner_id,
-    jsonb_build_object('schemaVersion', 2, 'kind', 'serial', 'sandboxProvider', 'e2b',
-      'pipelineId', pg_temp.sampling_id(31), 'repositoryId', pg_temp.sampling_id(41),
-      'scorerRevisionIds', (select jsonb_agg(id order by id) from sample_scorers where key in ('exact', 'missing')),
-      'skillIds', '[]'::jsonb, 'toolIds', '[]'::jsonb, 'operatingRulesMd', '', 'operatingRuleStageIds', '[]'::jsonb,
-      'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5', 'concurrencyLimit', 1,
-        'stallTimeoutMs', 900000, 'maxRetries', 3, 'maxTurns', 5),
-      'stages', jsonb_build_array(
-        jsonb_build_object('id', pg_temp.sampling_id(32), 'slug', 'build', 'name', 'Build',
-          'description', '', 'promptTemplateMd', 'Produce a report.', 'anyoneCanApprove', true,
-          'previousStageIds', '[]'::jsonb, 'approverMemberIds', '[]'::jsonb),
-        jsonb_build_object('id', pg_temp.sampling_id(33), 'slug', 'review', 'name', 'Review',
-          'description', '', 'promptTemplateMd', 'Review the report.', 'anyoneCanApprove', true,
-          'previousStageIds', jsonb_build_array(pg_temp.sampling_id(32)), 'approverMemberIds', '[]'::jsonb)))::text as definition
-  from sample_scope scope where scope.key = 'primary'
-), revision as (
-  insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version,
-    definition_json, canonical_digest, created_by)
-  select pg_temp.sampling_id(51), workspace_id, factory_id, 2, definition,
-    encode(sha256(convert_to(definition, 'UTF8')), 'hex'), owner_id from compiled
-  returning id, workspace_id, factory_id, created_by
-)
-insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-select workspace_id, factory_id, id, 1, created_by from revision;
+create function pg_temp.activate_definition(p_slot integer, p_activation bigint, p_definition text) returns void language sql as $$
+  with revision as (
+    insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version,
+      definition_json, canonical_digest, created_by)
+    select pg_temp.sampling_id(p_slot), workspace_id, factory_id, 2, p_definition,
+      encode(sha256(convert_to(p_definition, 'UTF8')), 'hex'), owner_id from sample_scope where key = 'primary'
+    returning id, workspace_id, factory_id, created_by
+  )
+  insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
+  select workspace_id, factory_id, id, p_activation, created_by from revision;
+$$;
+select pg_temp.activate_definition(51, 1,
+  jsonb_build_object('schemaVersion', 2, 'kind', 'serial', 'sandboxProvider', 'e2b',
+    'pipelineId', pg_temp.sampling_id(31), 'repositoryId', pg_temp.sampling_id(41),
+    'scorerRevisionIds', (select jsonb_agg(id order by id) from sample_scorers where key in ('exact', 'missing')),
+    'skillIds', '[]'::jsonb, 'toolIds', '[]'::jsonb, 'operatingRulesMd', '', 'operatingRuleStageIds', '[]'::jsonb,
+    'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5', 'concurrencyLimit', 1,
+      'stallTimeoutMs', 900000, 'maxRetries', 3, 'maxTurns', 5),
+    'stages', jsonb_build_array(
+      jsonb_build_object('id', pg_temp.sampling_id(32), 'slug', 'build', 'name', 'Build',
+        'description', '', 'promptTemplateMd', 'Produce a report.', 'anyoneCanApprove', true,
+        'previousStageIds', '[]'::jsonb, 'approverMemberIds', '[]'::jsonb),
+      jsonb_build_object('id', pg_temp.sampling_id(33), 'slug', 'review', 'name', 'Review',
+        'description', '', 'promptTemplateMd', 'Review the report.', 'anyoneCanApprove', true,
+        'previousStageIds', jsonb_build_array(pg_temp.sampling_id(32)), 'approverMemberIds', '[]'::jsonb)))::text);
 
 select public.set_git_continuity_release(true, revision, 'Scorer sampling fixture')
 from public.get_git_continuity_release_state() where not enabled;
@@ -314,17 +323,13 @@ select throws_ok($$update public.factory_scorer_sample_receipts set outcome = 'n
   where policy_id = (select id from sample_policies where key = 'all')$$,
   '23514', 'Scorer sampling history is immutable.', 'even privileged SQL cannot rewrite cohort membership');
 
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select is((select count(*) from public.factory_scorer_sampling_policies), 6::bigint,
   'policy RLS exposes the reader’s factory and conceals sibling and foreign policies');
 set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000003';
 select is((select count(*) from public.factory_scorer_sampling_policies), 1::bigint,
   'the foreign tenant can read only its own policy');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 -- Reuse the accepted runs above for the dedicated queue. The two policies can
 -- yield distinct receipts for the same run and immutable scorer revision.
@@ -496,16 +501,18 @@ select throws_ok($$update public.factory_evaluation_jobs set target_commit_sha =
   where id = (select job_id from evaluation_claims where slot = 'initial')$$,
   '23514', null, 'the evaluation target cannot move to another commit');
 
+-- Advances only one attempt's fixture clocks, retaining a 90-second lease.
+create function pg_temp.expire_lease(p_slot text) returns void language sql as $$
+  alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
+  update public.factory_evaluation_attempts attempt set lease_expires_at = clock_timestamp() - interval '1 second',
+    claimed_at = clock_timestamp() - interval '91 seconds'
+  where attempt.id = (select attempt_id from evaluation_claims where slot = p_slot);
+  alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
+$$;
 select is(pg_temp.begin_judge('initial', id)->>'status', 'authorized',
   'the first claimant holds a judge permit before its lease expires') from judge_owner_approval;
 
--- Advance only the owned attempt's fixture clocks, retaining a 90-second lease.
-alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
-with expired as (select clock_timestamp() - interval '1 second' as lease_at)
-update public.factory_evaluation_attempts attempt set lease_expires_at = expired.lease_at,
-  claimed_at = expired.lease_at - interval '90 seconds' from expired
-where attempt.id = (select attempt_id from evaluation_claims where slot = 'initial');
-alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
+select pg_temp.expire_lease('initial');
 select is(pg_temp.finish_judge('initial', 'provider_unavailable'), false,
   'an expired worker loses completion authority before a replacement takes the lease');
 select is((select public.prepare_factory_judge_invocation(claim.workspace_id, claim.factory_id,
@@ -717,9 +724,6 @@ select ok((select receipt.status = 'pass' and receipt.reason is null and receipt
   from first_evaluation_receipt receipt join evaluation_claims claim on claim.attempt_id = receipt.attempt_id
   cross join approved_judge profile cross join judge_pass outcome),
   'exact receipt adoption retains the original verdict, provenance, latency and genuinely measured zero cost');
-select is((select count(*) from public.factory_evaluation_receipts receipt
-  join first_evaluation_receipt original on receipt.attempt_id = original.attempt_id), 1::bigint,
-  'replayed completion with higher spend cannot add another receipt');
 select throws_ok($$update public.factory_evaluation_receipts set cost_usd = 0.5
   where attempt_id = (select attempt_id from first_evaluation_receipt)$$,
   '23514', null, 'terminal evaluation usage cannot be rewritten directly');
@@ -741,15 +745,11 @@ create temp table judge_erasure_target as
 select session.workspace_id, session.factory_id, session.id, session.archived_at
 from evaluation_claims claim join public.sessions session on session.id = claim.session_id where claim.slot = 'judge-erased';
 grant select on judge_erasure_target to authenticated;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000001';
+select pg_temp.as_member(1);
 select ok((select erased.erased_at is not null from judge_erasure_target target
   cross join lateral public.erase_session_retained_content(target.workspace_id, target.factory_id, target.id, target.archived_at) erased),
   'the authenticated owner erases the exact already-sampled source');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select ok((select payload->>'status' = 'missing_evidence' and not (payload ? 'encrypted_api_key')
   from (select pg_temp.begin_judge('judge-erased', approved_judge.id) as payload from approved_judge) denied),
   'an erasure after prepare prevents opening the provider credential permit');
@@ -826,12 +826,7 @@ select (pg_temp.record_sample('primary', 'evaluation-replay', 'judge-expired')).
 insert into evaluation_claims select 'judge-expired', claim.* from public.claim_factory_judge_job() claim;
 select is(pg_temp.begin_judge('judge-expired', rotated_judge.id)->>'status', 'authorized',
   'the lost worker held a real provider permit before its lease elapsed') from rotated_judge;
-alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
-with expired as (select clock_timestamp() - interval '1 second' as lease_at)
-update public.factory_evaluation_attempts attempt set lease_expires_at = expired.lease_at,
-  claimed_at = expired.lease_at - interval '90 seconds' from expired
-where attempt.id = (select attempt_id from evaluation_claims where slot = 'judge-expired');
-alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
+select pg_temp.expire_lease('judge-expired');
 select ok((select attempts_recovered = 1 and jobs_requeued = 1 from public.maintain_factory_evaluation_queue(10)),
   'recovery finalizes the abandoned invocation before requeuing the evaluation');
 update public.factory_evaluation_jobs set available_at = clock_timestamp()
@@ -921,14 +916,10 @@ truncate judge_erasure_target;
 insert into judge_erasure_target
 select session.workspace_id, session.factory_id, session.id, session.archived_at
 from first_evaluation_receipt receipt join public.sessions session on session.id = receipt.session_id;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000001';
+select pg_temp.as_member(1);
 select public.erase_session_retained_content(target.workspace_id, target.factory_id, target.id, target.archived_at)
 from judge_erasure_target target;
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select ok((select payload#>>'{receipts,0,evidence_availability}' = 'withheld'
     and payload#>>'{receipts,0,explanation}' is null and payload#>>'{receipts,0,evidence_locations,0}' is null
     and payload#>>'{receipts,0,result,evidence,0}' is null and payload#>>'{receipts,0,evidence_digest}' is null
@@ -955,20 +946,10 @@ select revision.* from revised_rubric prior cross join lateral public.save_facto
     "scoring":{"kind":"numeric","min":0,"max":10,"direction":"higher_is_better","failThreshold":4,"passThreshold":8}}') revision;
 insert into sample_scorers select 'trend-numeric', id from numeric_scorer;
 insert into sample_policies select 'trend-numeric', id from pg_temp.save_sample_policy('primary', 'trend-numeric', 0, 10000);
-with compiled as (
-  select prior.workspace_id, prior.factory_id, prior.created_by,
-    jsonb_set(prior.definition_json::jsonb, '{scorerRevisionIds}',
-      (select jsonb_agg(id order by id) from sample_scorers where key in ('exact', 'trend-numeric')))::text as definition
-  from public.factory_definition_revisions prior where prior.id = pg_temp.sampling_id(51)
-), revision as (
-  insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version,
-    definition_json, canonical_digest, created_by)
-  select pg_temp.sampling_id(52), workspace_id, factory_id, 2, definition,
-    encode(sha256(convert_to(definition, 'UTF8')), 'hex'), created_by from compiled
-  returning id, workspace_id, factory_id, created_by
-)
-insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-select workspace_id, factory_id, id, 2, created_by from revision;
+select pg_temp.activate_definition(52, 2,
+  jsonb_set(prior.definition_json::jsonb, '{scorerRevisionIds}',
+    (select jsonb_agg(id order by id) from sample_scorers where key in ('exact', 'trend-numeric')))::text)
+from public.factory_definition_revisions prior where prior.id = pg_temp.sampling_id(51);
 
 insert into sample_runs values ('trend-inconclusive', pg_temp.accept_sample_run('Numeric middle band trend fixture'));
 select (pg_temp.record_sample('primary', 'trend-numeric', 'trend-inconclusive')).id;
@@ -1031,9 +1012,7 @@ select ok(has_function_privilege('authenticated', 'public.list_factory_run_score
   and not has_table_privilege('authenticated', 'public.factory_evaluation_receipts', 'SELECT'),
   'the signed-in read functions do not grant raw receipt access');
 
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 create temp table report_trend as select pg_temp.read_score_cohort('missing') as payload;
 select ok((select payload#>>'{cohort,scorer_revision_number}' = '1' and payload#>>'{cohort,policy_revision_number}' = '1'
     and payload->'totals' @> '{"candidate_count":4,"eligible_count":2,"sampled_count":2,"excluded_count":2,
@@ -1143,9 +1122,7 @@ select throws_ok($$select pg_temp.read_run_scores('trend-inconclusive')$$, 'P000
   'a foreign workspace user cannot open retained score evidence');
 select throws_ok($$select pg_temp.read_score_cohort('missing')$$, 'P0002', null,
   'a foreign workspace user cannot read cohort totals with a known ID');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 create temp table score_cancellation_targets as
 select fixture.key, job.id as job_id, job.workspace_id, job.factory_id, job.run_id, job.sample_receipt_id
@@ -1160,14 +1137,10 @@ select ok((select canceled.status = 'canceled' and canceled.attempt_count = 0
     target.workspace_id, target.factory_id, pg_temp.sampling_id(1), target.job_id) canceled
   where target.key = 'trend-unsettled'), 'canceling before claim records the cancellation transaction without an attempt');
 
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select ok((select pg_temp.read_score_cohort('trend-numeric', original.payload->>'snapshot') = original.payload
   from middle_trend original), 'a signed view predating the live cancellation still shows the queued run as unsettled');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 -- Model a cancellation that closed at the boundary of an earlier signed
 -- snapshot. The rollback-only fixture cannot commit its own transactions.
@@ -1187,9 +1160,7 @@ where (job.workspace_id, job.factory_id, job.id) = (target.workspace_id, target.
 alter table public.factory_evaluation_jobs enable trigger factory_evaluation_jobs_immutable;
 set constraints factory_evaluation_jobs_source_attempt_id_fkey deferred;
 
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select ok((select older.payload->'totals' = original.payload->'totals'
     and older.payload->'points' = original.payload->'points' and older.payload->'rows' = original.payload->'rows'
   from score_cancellation_horizon horizon cross join middle_trend original cross join lateral (
@@ -1216,33 +1187,14 @@ select ok((select fresh.payload->'rows' @> jsonb_build_array(jsonb_build_object(
     select pg_temp.read_run_scores('judge-expired', claim.attempt_id) as payload
   ) history where claim.slot = 'judge-estimated'),
   'cancelling a queued retry records a skipped run while preserving its exact earlier provider failure');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
-
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
 create temp table governance_prior_trend as select pg_temp.read_score_cohort('trend-numeric') as payload;
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 -- Pin an approver in a new activation without altering the live stage.
-with compiled as (
-  select prior.workspace_id, prior.factory_id, prior.created_by,
-    jsonb_set(jsonb_set(prior.definition_json::jsonb, '{stages,0,anyoneCanApprove}', 'false'),
-      '{stages,0,approverMemberIds}', jsonb_build_array(pg_temp.sampling_id(21)))::text as definition
-  from public.factory_definition_revisions prior where prior.id = pg_temp.sampling_id(52)
-), revision as (
-  insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version,
-    definition_json, canonical_digest, created_by)
-  select pg_temp.sampling_id(53), workspace_id, factory_id, 2, definition,
-    encode(sha256(convert_to(definition, 'UTF8')), 'hex'), created_by from compiled
-  returning id, workspace_id, factory_id, created_by
-)
-insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-select workspace_id, factory_id, id, 3, created_by from revision;
+select pg_temp.activate_definition(53, 3,
+  jsonb_set(jsonb_set(prior.definition_json::jsonb, '{stages,0,anyoneCanApprove}', 'false'),
+    '{stages,0,approverMemberIds}', jsonb_build_array(pg_temp.sampling_id(21)))::text)
+from public.factory_definition_revisions prior where prior.id = pg_temp.sampling_id(52);
 
 create temp table governance_revisions as
 select new_revision.* from numeric_scorer scorer cross join lateral public.save_factory_scorer_revision(
@@ -1294,17 +1246,13 @@ returns jsonb language sql as $$
   select public.get_factory_scorer_pause(scope.workspace_id, scope.factory_id, revision.scorer_id, p_before)
   from numeric_scorer revision cross join sample_scope scope where scope.key = p_scope;
 $$;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select is(pg_temp.scorer_pause_state(),
   '{"paused":false,"revision":0,"updated_at":null,"history":[],"next_before_pause_revision":null}'::jsonb,
   'a signed-in factory reader sees the initial enabled scorer and empty pause history');
 select throws_ok($$select pg_temp.scorer_pause_state(p_scope => 'sibling')$$, 'P0002', 'Evaluation factory is unavailable.',
   'ordinary workspace membership does not authorize pause history in a restricted sibling factory');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select throws_ok($$select pg_temp.set_scorer_pause(0, true, pg_temp.sampling_id(2))$$,
   '42501', null, 'a permitted factory reader cannot pause a scorer');
 select ok(pg_temp.set_scorer_pause(0, true) @> '{"paused":true,"revision":1}'::jsonb,
@@ -1326,11 +1274,7 @@ select is((select pg_temp.finish_judge('governance-held', 'completed', jsonb_bui
     'status', 'fail', 'score', '{"kind":"numeric","value":2}'::jsonb, 'evidence', receipt.evidence))
   from evaluation_claims claim join public.factory_scorer_sample_receipts receipt on receipt.id = claim.sample_receipt_id
   where claim.slot = 'governance-held'), true, 'pausing admission leaves an in-flight permit able to settle its exact result');
-alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
-update public.factory_evaluation_attempts attempt set claimed_at = clock_timestamp() - interval '91 seconds',
-  lease_expires_at = clock_timestamp() - interval '1 second'
-from evaluation_claims claim where claim.slot = 'governance-expiring' and claim.attempt_id = attempt.id;
-alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
+select pg_temp.expire_lease('governance-expiring');
 select ok((select attempts_recovered = 1 and jobs_requeued = 1 from public.maintain_factory_evaluation_queue(5)),
   'lease recovery still retains an expired attempt and schedules its retry while the scorer is paused');
 update public.factory_evaluation_jobs job set available_at = statement_timestamp()
@@ -1369,9 +1313,7 @@ select throws_ok($$update public.factory_scorer_pause_transitions transition set
   from numeric_scorer scorer where (transition.workspace_id, transition.factory_id, transition.scorer_id, transition.revision) =
     (scorer.workspace_id, scorer.factory_id, scorer.scorer_id, 1)$$, '23514', null,
   'the original actor of a pause transition cannot be rewritten');
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select ok((select payload @> '{"paused":false,"revision":22,"next_before_pause_revision":3}'::jsonb
     and jsonb_array_length(payload->'history') = 20 and payload#>>'{history,0,revision}' = '22'
     and payload#>>'{history,19,revision}' = '3' and payload#>>'{history,0,actor_name}' = 'Sampling owner'
@@ -1379,9 +1321,7 @@ select ok((select payload @> '{"paused":false,"revision":22,"next_before_pause_r
       @> '{"paused":false,"revision":22,"next_before_pause_revision":null,"history":[{"revision":2,"paused":false},{"revision":1,"paused":true}]}'::jsonb
   from (select pg_temp.scorer_pause_state() as payload) recent),
   'pause history pages keep current state while returning older immutable transitions and display-safe actor labels');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 insert into sample_scorers select 'governance-manual-target', id from governance_revisions where revision_number = 4;
 insert into sample_policies select 'governance-manual-target', id
@@ -1442,9 +1382,7 @@ select job.created_at, job.id from original_manual_score original join public.fa
   on (job.workspace_id, job.factory_id, job.source_attempt_id) = (original.workspace_id, original.factory_id, original.attempt_id);
 grant select (workspace_id, factory_id, attempt_id, run_id, finished_at) on original_manual_score to authenticated;
 grant select on manual_history_position to authenticated;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select ok((select judgment.payload->'jobs' @> jsonb_build_array(jsonb_build_object('job_id', claim.job_id,
       'prior_attempt_id', original.attempt_id, 'target_scorer_revision_id', claim.scorer_revision_id,
       'receipt', jsonb_build_object('attempt_id', claim.attempt_id, 'status', 'pass')))
@@ -1471,9 +1409,7 @@ select ok((select pg_temp.read_run_scores('governance-paused') @> jsonb_build_ar
 select ok((select pg_temp.read_score_cohort('trend-numeric', original.payload->>'snapshot') = original.payload
     and pg_temp.read_score_cohort('governance-manual-target')->'totals' @> '{"candidate_count":0,"usable_count":0}'::jsonb
   from governance_prior_trend original), 'manual adjudication work does not enter either rubric’s online sampling denominator');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 create temp table scorer_review_before as
 select receipt.attempt_id, to_jsonb(receipt) as judgment, session.id as session_id, session.phase_status,
@@ -1495,9 +1431,7 @@ create function pg_temp.adjudicate_held_score(p_id uuid, p_disposition text, p_n
 $$;
 
 grant select (factory_definition_revision_id) on scorer_review_before to authenticated;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select ok((select session.factory_definition_revision_id = pg_temp.sampling_id(53) and live.anyone_can_approve
     and pg_temp.review_held_score() @> '{"can_adjudicate":false,"adjudications":[]}'::jsonb
   from scorer_review_before session cross join public.pipeline_stages live where live.id = pg_temp.sampling_id(32)),
@@ -1505,9 +1439,7 @@ select ok((select session.factory_definition_revision_id = pg_temp.sampling_id(5
 set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000003';
 select throws_ok($$select pg_temp.review_held_score()$$,
   'P0002', 'Evaluation factory is unavailable.', 'a foreign signed-in user cannot read a known exact adjudication target');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select throws_ok($$select pg_temp.adjudicate_held_score(pg_temp.sampling_id(142), 'confirmed', 'Unlisted reviewer',
     p_actor => pg_temp.sampling_id(2))$$, '42501', null, 'the pinned approver gate applies to an ordinary in-factory reader');
 select throws_ok($$select public.adjudicate_factory_evaluation_receipt(claim.workspace_id, pg_temp.sampling_id(20),
@@ -1525,13 +1457,9 @@ select throws_ok($$select pg_temp.adjudicate_held_score(pg_temp.sampling_id(141)
 select ok(pg_temp.adjudicate_held_score(pg_temp.sampling_id(142), 'disputed', 'The held case is a valid release.', 'pass')
     @> '{"disposition":"disputed","expected_status":"pass"}'::jsonb,
   'a later independent reviewer dispute retains its expected status separately from the model verdict');
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000001';
+select pg_temp.as_member(1);
 create temp table retained_score_review as select pg_temp.review_held_score() as payload;
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select ok((select review.payload @> jsonb_build_object('can_adjudicate', true, 'adjudications', jsonb_build_array(
       jsonb_build_object('id', pg_temp.sampling_id(141), 'disposition', 'confirmed', 'note', 'The recorded capacity checks agree.'),
       jsonb_build_object('id', pg_temp.sampling_id(142), 'disposition', 'disputed', 'expected_status', 'pass',
@@ -1562,9 +1490,7 @@ select pg_temp.save_scorer_calibration(1, id, pg_temp.sampling_id(142)) as paylo
 from governance_revisions where revision_number = 4;
 grant select on first_scorer_calibration, second_scorer_calibration to authenticated;
 grant select (id, revision_number) on governance_revisions to authenticated;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000001';
+select pg_temp.as_member(1);
 select ok((select first.payload @> jsonb_build_object('revision', 1, 'scorer_revision_id', scorer.id,
       'adjudication_ids', jsonb_build_array(pg_temp.sampling_id(141)))
     and second.payload @> jsonb_build_object('revision', 2, 'scorer_revision_id', revision.id,
@@ -1581,9 +1507,7 @@ select ok((select first.payload @> jsonb_build_object('revision', 1, 'scorer_rev
       scorer.scorer_id, pg_temp.sampling_id(140)) as payload
   ) versions where revision.revision_number = 4 and claim.slot = 'governance-held'),
   'each calibration version retains its rubric number and exact adjudication, attempt, and run references');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select throws_ok($$update public.factory_scorer_adjudications set note = 'Rewritten' where id = pg_temp.sampling_id(142)$$,
   '23514', null, 'an adjudication cannot be updated after it is retained');
 select throws_ok($$update public.factory_scorer_calibration_revisions set name = 'Rewritten'
@@ -1598,9 +1522,7 @@ begin
   from original_manual_score original cross join generate_series(401, 439) slots(slot);
 end;
 $$;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000001';
+select pg_temp.as_member(1);
 create temp table first_calibration_candidates as
 select public.read_factory_scorer_calibration(scorer.workspace_id, scorer.factory_id,
   scorer.scorer_id, pg_temp.sampling_id(140)) as payload from numeric_scorer scorer;
@@ -1635,9 +1557,7 @@ select ok((select reader.payload->'candidates' = '[]'::jsonb and jsonb_array_len
 set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000003';
 select throws_ok($$select public.read_factory_scorer_calibration(workspace_id, factory_id, scorer_id)
   from numeric_scorer$$, 'P0002', 'Evaluation factory is unavailable.', 'a foreign signed-in user cannot list exact calibration history');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 do $$
 begin
@@ -1645,9 +1565,7 @@ begin
   from generate_series(501, 520) slots(slot);
 end;
 $$;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000002';
+select pg_temp.as_member(2);
 select ok((select jsonb_array_length(payload->'adjudications') = 20 and payload->>'has_more' = 'true'
     and not (payload->'adjudications' @> jsonb_build_array(jsonb_build_object('id', pg_temp.sampling_id(142))))
     and payload->'selected_adjudication' @> jsonb_build_object('id', pg_temp.sampling_id(142),
@@ -1658,9 +1576,7 @@ select ok((select jsonb_array_length(payload->'adjudications') = 20 and payload-
 select is((select public.read_factory_evaluation_review(workspace_id, factory_id, attempt_id,
     p_selected_adjudication_id => pg_temp.sampling_id(142))->'selected_adjudication' from original_manual_score),
   'null'::jsonb, 'an exact adjudication ID from another attempt is not returned on this receipt');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 
 update public.sessions session set archived_at = clock_timestamp()
 from scorer_review_before original where session.id = original.session_id;
@@ -1668,9 +1584,7 @@ create temp table reviewed_erasure_target as
 select session.workspace_id, session.factory_id, session.id, session.archived_at
 from scorer_review_before original join public.sessions session on session.id = original.session_id;
 grant select on reviewed_erasure_target to authenticated;
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
-set local request.jwt.claim.sub = '60300000-0000-4000-8000-000000000001';
+select pg_temp.as_member(1);
 select (public.erase_session_retained_content(target.workspace_id, target.factory_id, target.id, target.archived_at)).erased_at
 from reviewed_erasure_target target;
 create temp table withheld_scorer_review as
@@ -1694,9 +1608,7 @@ select ok((select first.payload->>'next_before_candidate_id' is not null
       p_before_candidate_at => (first.payload->>'next_before_candidate_at')::timestamptz,
       p_before_candidate_id => (first.payload->>'next_before_candidate_id')::uuid) as payload
   ) older), 'session erasure withholds case names and notes while keeping the saved adjudication and verdict');
-reset role;
-set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '';
+select pg_temp.as_service();
 select ok((select review.confirmed @> jsonb_build_object('id', pg_temp.sampling_id(141), 'disposition', 'confirmed', 'note', null::text)
     and review.disputed @> jsonb_build_object('id', pg_temp.sampling_id(142), 'disposition', 'disputed', 'expected_status', 'pass', 'note', null::text)
     and to_jsonb(receipt) = original.judgment

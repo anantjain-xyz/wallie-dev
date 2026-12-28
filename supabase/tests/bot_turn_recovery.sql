@@ -23,11 +23,9 @@ from generate_series(1, 7) n;
 insert into public.bots(id, workspace_id, owner_member_id, name, is_default)
 select pg_temp.id(200 + n), pg_temp.id(101), pg_temp.id(n), 'Wallie', true from generate_series(1, 7) n;
 
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
+\ir fixtures/bot_claims.psql
 create temp table posted(label text primary key, turn_id uuid);
-grant all on claims, posted to service_role, authenticated;
+grant all on posted to service_role, authenticated;
 
 create function pg_temp.post(member integer, label text) returns uuid language plpgsql as $$
 declare message public.bot_messages;

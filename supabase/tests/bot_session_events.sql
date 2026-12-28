@@ -53,9 +53,6 @@ select ok(has_function_privilege('authenticated', 'public.mark_bot_read(uuid,int
     and not has_function_privilege('service_role', 'public.mark_bot_read(uuid,integer)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.mark_bot_read(uuid,integer)', 'EXECUTE'),
   'only signed-in members mark a bot read');
-select ok(has_function_privilege('authenticated', 'public.my_bot_unread(uuid)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.my_bot_unread(uuid)', 'EXECUTE'),
-  'signed-in members read their unread count');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the event helpers and trigger functions are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role

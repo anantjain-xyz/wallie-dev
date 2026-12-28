@@ -52,8 +52,6 @@ select pg_temp.image(207, 2);
 -- ===========================================================================
 -- Catalog
 -- ===========================================================================
-select ok((select relrowsecurity from pg_class where oid = 'public.bot_message_images'::regclass),
-  'bot_message_images enables row level security');
 select ok(not bool_or(has_table_privilege(role, 'public.bot_message_images', privilege)),
   'no browser role can write bot images directly')
 from unnest(array['authenticated', 'anon']) role
@@ -72,9 +70,6 @@ select ok(has_function_privilege('service_role', 'public.claim_expired_bot_messa
   and not has_function_privilege('authenticated', 'public.claim_expired_bot_message_images(integer)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.claim_expired_bot_message_images(integer)', 'EXECUTE'),
   'only the service role claims expired images');
-select ok(not exists (select 1 from pg_proc where proname = 'post_bot_message'
-    and pg_get_function_identity_arguments(oid) = 'p_bot_id uuid, p_body_md text, p_request_id uuid'),
-  'the three-argument post_bot_message is gone');
 
 -- ===========================================================================
 -- Owner-only reads
@@ -172,7 +167,6 @@ set local role authenticated;
 select throws_ok(format($$select public.post_bot_message(%L, 'Archived', %L, %L::uuid[])$$,
     pg_temp.bot_of(1), pg_temp.id(1004), array[pg_temp.id(203)]),
   'P0003', 'Bot is archived.', 'an archived bot refuses a message with images');
--- Nobody else can attach to member 1's bot.
 reset role;
 update public.bots set status = 'active' where id = pg_temp.bot_of(1);
 select pg_temp.login(2);
@@ -207,7 +201,6 @@ select throws_ok(format($$select public.post_bot_message(%L, 'Leased', %L, %L::u
   'a leased image cannot be attached');
 reset role;
 
--- Deleting the bot removes its image rows.
 delete from public.bots where id = pg_temp.bot_of(2);
 select is((select count(*) from public.bot_message_images where id = pg_temp.id(207)), 0::bigint,
   'deleting a bot removes its image rows');

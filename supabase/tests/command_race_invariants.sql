@@ -70,14 +70,19 @@ declare slot integer; done raced; removal_first boolean; edit text; removal text
 begin
   foreach removal_first in array array[true, false] loop
     slot := nextval('race_slot');
-    edit := format('perform public.rewrite_default_pipeline(%L, ''Edited'', %L)', pg_temp.fx(1000 + slot), jsonb_build_array(
-      jsonb_build_object('id', pg_temp.fx(5000 + slot), 'slug', 'stage-1', 'name', 'One', 'approverMemberIds', array[pg_temp.fx(3000 + slot)])));
+    edit := format('if public.rewrite_default_pipeline(%L, ''Edited'', %L) ->> ''ok'' <> ''true'' then raise exception ''refused''; end if',
+      pg_temp.fx(1000 + slot), jsonb_build_array(
+        jsonb_build_object('id', pg_temp.fx(5000 + slot), 'slug', 'stage-1', 'name', 'One', 'approverMemberIds', array[pg_temp.fx(3000 + slot)])));
     removal := format('perform public.remove_workspace_member(%L, %L)', pg_temp.fx(3000 + slot), pg_temp.fx(1000 + slot));
     done := pg_temp.race('approver', case when removal_first then 'removal, edit' else 'edit, removal' end,
       case when removal_first then removal else edit end, case when removal_first then edit else removal end);
     select approver_member_ids into kept from public.pipeline_stages where id = pg_temp.fx(5000 + slot);
     if kept <> '{}' or exists (select 1 from public.workspace_members where id = pg_temp.fx(3000 + slot) and is_active) then
       insert into violation values ('approver', done.example, format('removed member left as approver: %s; errors: %s, %s', kept <> '{}', done.first_error, done.second_error));
+    end if;
+    -- The edit is refused only when the removal committed first.
+    if done.first_error is not null or done.second_error is distinct from (case when removal_first then 'ERROR:  refused' end) then
+      insert into violation values ('approver', done.example, format('unexpected outcome: %s, %s', done.first_error, done.second_error));
     end if;
   end loop;
 end;

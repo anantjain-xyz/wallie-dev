@@ -2,8 +2,11 @@
 --
 -- Each rule below holds for every table, column, policy, or function in those
 -- schemas, not just the ones a feature test happens to touch, so a new object
--- that skips RLS, tenant scoping, a pinned search_path, or a membership check
--- fails here even when `supabase db reset` and review pass.
+-- that skips tenant scoping or a membership check fails here even when
+-- `supabase db reset` and review pass. tenant_isolation_invariants.sql checks
+-- that every table has RLS enabled and anon can execute no public function;
+-- catalog_access_invariants.sql checks that every definer has an empty
+-- search_path.
 --
 -- Where today's schema does not meet a rule, the current exceptions are listed
 -- in a temp table with a reason. Each check compares the live catalog with that
@@ -30,8 +33,7 @@ create temp view app_tables as
 select relation.oid,
   namespace.nspname as schema_name,
   relation.relname as table_name,
-  namespace.nspname || '.' || relation.relname as qualified_name,
-  relation.relrowsecurity
+  namespace.nspname || '.' || relation.relname as qualified_name
 from pg_catalog.pg_class relation
 join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
 where namespace.nspname in ('public', 'internal')
@@ -47,8 +49,7 @@ create temp view app_functions as
 select procedure.oid,
   namespace.nspname as schema_name,
   pg_temp.signature(procedure.oid::regprocedure) as signature,
-  procedure.prosecdef,
-  procedure.proconfig
+  procedure.prosecdef
 from pg_catalog.pg_proc procedure
 join pg_catalog.pg_namespace namespace on namespace.oid = procedure.pronamespace
 where namespace.nspname in ('public', 'internal')
@@ -60,17 +61,7 @@ where namespace.nspname in ('public', 'internal')
   );
 
 -- ===========================================================================
--- 1. Row level security is enabled on every table.
--- ===========================================================================
--- No exceptions today. Add none: a service-only table still enables RLS and
--- simply has no policy for browser roles.
-select is_empty(
-  $$select qualified_name from app_tables where not relrowsecurity$$,
-  'every public and internal table has row level security enabled'
-);
-
--- ===========================================================================
--- 2. Every public table is tenant scoped by a workspace_id column.
+-- 1. Every public table is tenant scoped by a workspace_id column.
 -- ===========================================================================
 -- Tables without one, each with the reason it is still isolated. Child tables
 -- reach their workspace through a foreign key; prefer adding workspace_id to a
@@ -104,26 +95,17 @@ select set_eq(
 );
 
 -- ===========================================================================
--- 3. Every SECURITY DEFINER function pins an empty search_path.
--- ===========================================================================
--- No exceptions today. Add none: a definer uses search_path = '' and
--- schema-qualifies every reference. supabase/tests/definer_rpc_exposure.sql
--- separately requires every definer to pin some search_path.
-select is_empty(
-  $$select signature from app_functions
-    where prosecdef and not ('search_path=""' = any(coalesce(proconfig, '{}'::text[])))$$,
-  'every public and internal SECURITY DEFINER function sets search_path to an empty string'
-);
-
--- ===========================================================================
--- 4. The public functions browser roles can execute match a reviewed snapshot.
+-- 2. The public functions browser roles can execute match a reviewed snapshot.
 -- ===========================================================================
 -- PostgREST exposes the public schema, so every entry here is callable over
--- the API by any signed-in user. Definer or invoker, each one must authorize
--- the caller. When this fails, review the new or removed RPC and update the
--- list in the same change.
+-- the API by any signed-in user. An entry marked [invoker] runs under the
+-- caller's RLS. Every other entry is a SECURITY DEFINER function, which bypasses
+-- RLS, so it must check auth.uid() and tie every workspace, factory or session
+-- argument to the caller (see docs/architecture/database-and-rls.md). When this
+-- fails, review the new, removed or changed RPC and update the list in the same
+-- change. A service-only RPC does not belong here.
 select set_eq(
-  $$select signature from app_functions
+  $$select signature || case when prosecdef then '' else ' [invoker]' end from app_functions
     where schema_name = 'public' and has_function_privilege('authenticated', oid, 'EXECUTE')$$,
   $$values
   ('public.archive_bot(uuid)'),
@@ -144,51 +126,51 @@ select set_eq(
   ('public.get_my_bot_spend(uuid)'),
   ('public.get_factory_cost_summary(uuid,uuid,timestamp with time zone,timestamp with time zone)'),
   ('public.get_factory_deployment_tracking_status(uuid,uuid,timestamp with time zone,timestamp with time zone)'),
-  ('public.get_factory_diagnosis(uuid,uuid,uuid)'),
-  ('public.get_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,uuid,text,date,uuid)'),
+  ('public.get_factory_diagnosis(uuid,uuid,uuid) [invoker]'),
+  ('public.get_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,uuid,text,date,uuid) [invoker]'),
   ('public.get_factory_flow_projection_health(uuid,uuid)'),
   ('public.get_factory_flow_summary(uuid,uuid,timestamp with time zone,timestamp with time zone,text)'),
-  ('public.get_factory_improvement_proposal_revision(uuid,uuid,uuid,uuid)'),
+  ('public.get_factory_improvement_proposal_revision(uuid,uuid,uuid,uuid) [invoker]'),
   ('public.get_factory_inbox(uuid,uuid,timestamp with time zone,uuid,text)'),
   ('public.get_factory_inbox_counts(uuid,uuid)'),
   ('public.get_factory_revert_summary(uuid,uuid,timestamp with time zone,timestamp with time zone)'),
-  ('public.get_factory_routing_canary_alert(uuid,uuid,uuid,uuid)'),
-  ('public.get_factory_routing_canary_report(uuid,uuid,uuid,timestamp with time zone,timestamp with time zone)'),
-  ('public.get_factory_routing_qualification_status(uuid,uuid,bigint,uuid)'),
+  ('public.get_factory_routing_canary_alert(uuid,uuid,uuid,uuid) [invoker]'),
+  ('public.get_factory_routing_canary_report(uuid,uuid,uuid,timestamp with time zone,timestamp with time zone) [invoker]'),
+  ('public.get_factory_routing_qualification_status(uuid,uuid,bigint,uuid) [invoker]'),
   ('public.get_factory_scorer_pause(uuid,uuid,uuid,integer)'),
   ('public.get_factory_throughput_breakdown(uuid,uuid,timestamp with time zone,timestamp with time zone,text)'),
-  ('public.get_filtered_pipeline_dashboard_page(uuid,uuid,uuid,integer,uuid[],uuid,text,text)'),
+  ('public.get_filtered_pipeline_dashboard_page(uuid,uuid,uuid,integer,uuid[],uuid,text,text) [invoker]'),
   ('public.get_run_context_inputs(uuid,uuid,integer)'),
-  ('public.get_run_execution_profile(uuid,uuid,integer)'),
-  ('public.get_run_mcp_manifest(uuid,uuid,integer)'),
-  ('public.get_run_routed_configuration(uuid,uuid,integer)'),
-  ('public.get_run_routing_decision(uuid,uuid,integer)'),
-  ('public.get_run_skill_revisions(uuid,uuid,integer)'),
+  ('public.get_run_execution_profile(uuid,uuid,integer) [invoker]'),
+  ('public.get_run_mcp_manifest(uuid,uuid,integer) [invoker]'),
+  ('public.get_run_routed_configuration(uuid,uuid,integer) [invoker]'),
+  ('public.get_run_routing_decision(uuid,uuid,integer) [invoker]'),
+  ('public.get_run_skill_revisions(uuid,uuid,integer) [invoker]'),
   ('public.get_session_detail_page(text,integer)'),
-  ('public.get_session_git_continuity_state(uuid)'),
-  ('public.get_session_list_page(text,text,text,text,integer,timestamp with time zone,uuid,text,integer,uuid,text)'),
+  ('public.get_session_git_continuity_state(uuid) [invoker]'),
+  ('public.get_session_list_page(text,text,text,text,integer,timestamp with time zone,uuid,text,integer,uuid,text) [invoker]'),
   ('public.get_session_prompt_attachments(text,integer)'),
   ('public.get_session_retained_content_erasure(uuid,uuid)'),
   ('public.get_workspace_bot_model(uuid)'),
   ('public.get_workspace_bot_spend(uuid)'),
   ('public.get_workspace_bot_spend_limits(uuid)'),
-  ('public.get_workspace_usage(uuid)'),
+  ('public.get_workspace_usage(uuid) [invoker]'),
   ('public.has_factory_run_memory_proposal(uuid,uuid,uuid,integer)'),
-  ('public.list_artifact_review_comments(uuid,uuid,integer,timestamp with time zone,uuid)'),
-  ('public.list_artifact_review_events(uuid,uuid,integer,timestamp with time zone,uuid)'),
-  ('public.list_artifact_review_threads(uuid,uuid,integer,timestamp with time zone,uuid)'),
+  ('public.list_artifact_review_comments(uuid,uuid,integer,timestamp with time zone,uuid) [invoker]'),
+  ('public.list_artifact_review_events(uuid,uuid,integer,timestamp with time zone,uuid) [invoker]'),
+  ('public.list_artifact_review_threads(uuid,uuid,integer,timestamp with time zone,uuid) [invoker]'),
   ('public.list_factory_analytics_deployment_environments(uuid,uuid)'),
   ('public.list_factory_automation_occurrence_history(uuid,uuid,uuid,timestamp with time zone,uuid)'),
   ('public.list_factory_automations(uuid,uuid,uuid)'),
   ('public.list_factory_benchmark_axis_profiles(uuid,uuid,uuid)'),
-  ('public.list_factory_benchmark_suites(uuid,uuid,text,text,uuid)'),
+  ('public.list_factory_benchmark_suites(uuid,uuid,text,text,uuid) [invoker]'),
   ('public.list_factory_context_repository_options(uuid,uuid,uuid,uuid,integer)'),
   ('public.list_factory_context_source_access(uuid,uuid,uuid[])'),
   ('public.list_factory_cost_contributions(uuid,uuid,timestamp with time zone,timestamp with time zone,text,uuid,integer,uuid,text)'),
   ('public.list_factory_cost_merges(uuid,uuid,timestamp with time zone,timestamp with time zone,integer,timestamp with time zone,uuid)'),
-  ('public.list_factory_failure_cohorts(uuid,uuid,integer,uuid,text,uuid,text)'),
+  ('public.list_factory_failure_cohorts(uuid,uuid,integer,uuid,text,uuid,text) [invoker]'),
   ('public.list_factory_flow_evidence(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text,integer,timestamp with time zone,uuid,timestamp with time zone,text)'),
-  ('public.list_factory_improvement_workbench(uuid,uuid,integer,uuid,uuid,text)'),
+  ('public.list_factory_improvement_workbench(uuid,uuid,integer,uuid,uuid,text) [invoker]'),
   ('public.list_factory_revert_evidence(uuid,uuid,timestamp with time zone,timestamp with time zone,text,integer,timestamp with time zone,uuid,boolean)'),
   ('public.list_factory_run_score_results(uuid,uuid,uuid,uuid)'),
   ('public.list_factory_score_cohorts(uuid,uuid,uuid,uuid,integer,timestamp with time zone,uuid)'),
@@ -200,9 +182,9 @@ select set_eq(
   ('public.list_factory_workflow_intake_options(uuid,uuid)'),
   ('public.list_my_bots(uuid)'),
   ('public.list_provider_model_catalog()'),
-  ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer)'),
-  ('public.list_sidebar_sessions(uuid,integer,timestamp with time zone,uuid)'),
-  ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)'),
+  ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer) [invoker]'),
+  ('public.list_sidebar_sessions(uuid,integer,timestamp with time zone,uuid) [invoker]'),
+  ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid) [invoker]'),
   ('public.mark_bot_read(uuid,integer)'),
   ('public.my_bot_unread(uuid)'),
   ('public.post_bot_message(uuid,text,uuid,uuid[])'),
@@ -213,9 +195,9 @@ select set_eq(
   ('public.read_factory_automation_admission_control(uuid,uuid,uuid)'),
   ('public.read_factory_automation_schedule_preview(uuid,uuid,uuid,uuid)'),
   ('public.read_factory_automation_setup(uuid,uuid)'),
-  ('public.read_factory_credential_ownership(uuid,uuid,uuid,uuid,integer)'),
+  ('public.read_factory_credential_ownership(uuid,uuid,uuid,uuid,integer) [invoker]'),
   ('public.read_factory_evaluation_review(uuid,uuid,uuid,timestamp with time zone,uuid,uuid)'),
-  ('public.read_factory_improvement_workbench(uuid,uuid,uuid,uuid,integer)'),
+  ('public.read_factory_improvement_workbench(uuid,uuid,uuid,uuid,integer) [invoker]'),
   ('public.read_factory_score_cohort(uuid,uuid,uuid,timestamp with time zone,timestamp with time zone,text,timestamp with time zone,text,timestamp with time zone,uuid,integer)'),
   ('public.read_factory_scorer_calibration(uuid,uuid,uuid,uuid,integer,timestamp with time zone,uuid,timestamp with time zone,uuid)'),
   ('public.read_factory_workflow_authoring(uuid,uuid,uuid,uuid)'),
@@ -225,10 +207,10 @@ select set_eq(
   ('public.rename_bot(uuid,text)'),
   ('public.resolve_bot_card(uuid,uuid,text,text,text)'),
   ('public.retry_bot_turn(uuid,uuid,uuid)'),
-  ('public.review_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,text,text,uuid[],text)'),
+  ('public.review_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,text,text,uuid[],text) [invoker]'),
   ('public.review_factory_memory(uuid,uuid,uuid,text,uuid,uuid)'),
   ('public.save_pipeline_merge_on_approval(uuid,uuid,bigint,boolean)'),
-  ('public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)'),
+  ('public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb) [invoker]'),
   ('public.session_pr_merge_status(uuid)'),
   ('public.set_bot_briefs(uuid,boolean,integer)'),
   ('public.set_bot_instructions(uuid,text,integer)'),
@@ -244,16 +226,15 @@ select set_eq(
   'authenticated can execute exactly the reviewed public functions'
 );
 
--- The anon snapshot is empty. If an anonymous RPC is ever needed, replace this
--- with set_eq and a list.
-select is_empty(
-  $$select signature from app_functions
-    where schema_name = 'public' and has_function_privilege('anon', oid, 'EXECUTE')$$,
-  'anon can execute no public function'
+select ok(
+  not has_schema_privilege('anon', 'public', 'CREATE')
+    and not has_schema_privilege('authenticated', 'public', 'CREATE'),
+  'browser roles cannot create objects in public'
 );
+select ok(not has_schema_privilege('anon', 'internal', 'USAGE'), 'anon has no USAGE on schema internal');
 
 -- ===========================================================================
--- 5. Browser roles cannot read secret material.
+-- 3. Browser roles cannot read secret material.
 -- ===========================================================================
 -- A text-like column whose name marks ciphertext, a secret, a token, a key, a
 -- password, or a nonce must not be readable by authenticated or anon, through
@@ -295,7 +276,7 @@ select set_eq(
 );
 
 -- ===========================================================================
--- 6. Every policy that applies to authenticated checks workspace membership.
+-- 4. Every policy that applies to authenticated checks workspace membership.
 -- ===========================================================================
 -- A policy applies to authenticated when its roles include authenticated or
 -- PUBLIC. It must either deny outright (USING and WITH CHECK each false or

@@ -4,29 +4,11 @@ select no_plan();
 set local request.jwt.claim.role='service_role';
 
 \ir fixtures/canonical_pr.psql
-create function pg_temp.pr_fixture(label text,output_sha text default repeat('b',40))
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Synchronize accepted code','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',null);
-  started:=pg_temp.pr_start(fixture.job_id);
-  perform pg_temp.pr_publish(fixture.job_id,started,output_sha);
-  return fixture.session_id;
-end;
-$$;
-create function pg_temp.delivery_requirements(mode text default 'code') returns jsonb language sql as $$
- select jsonb_build_object('version',1,'deliveryMode',mode,'requiredChecks',jsonb_build_array('CI'),
- 'minimumApprovals',1,'requireCodeOwnerReview',false,'requireResolvedThreads',true,
- 'requiredEvidence',jsonb_build_array('tests'),'freshnessSeconds',3600,'requireArtifactApprovalForDelivery',true);
-$$;
 
 create temp table fixture_pipeline as select id from public.pipelines where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and is_default;
 create temp table first_policy as select * from public.save_delivery_policy(
  'b1b2c3d4-0001-4000-8000-000000000001',(select id from fixture_pipeline),
  'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements());
-select is((select revision from first_policy),1::bigint,'first policy has explicit revision one');
 create function pg_temp.verified_refresh_fixture(fixture_number integer)
 returns uuid language plpgsql as $$
 declare fixture_session_id uuid; operation public.session_pr_operations; receipt uuid; claim jsonb;
@@ -102,12 +84,12 @@ set local role authenticated;
 set local request.jwt.claim.role='authenticated';
 set local request.jwt.claim.sub='a1b2c3d4-0001-4000-8000-000000000001';
 select is((select count(*) from public.github_pr_refresh_watermarks),1::bigint,'workspace members can inspect their repository watermark through RLS');
-select is(pg_temp.pr_failure_state($$update public.github_pr_refresh_watermarks set revision=999$$),'42501','browser cannot manufacture continuation revisions');
+select throws_ok($$update public.github_pr_refresh_watermarks set revision=999$$,'42501',null,'browser cannot manufacture continuation revisions');
 set local request.jwt.claim.sub='50600000-0000-4000-8000-000000009999';
 select is((select count(*) from public.github_pr_refresh_watermarks),0::bigint,'nonmembers cannot read another workspace repository continuation');
 reset role;
 set local role service_role;
-select is(pg_temp.pr_failure_state($$update public.github_pr_refresh_watermarks set revision=999$$),'42501','privileged clients advance watermarks only through scoped event RPC');
+select throws_ok($$update public.github_pr_refresh_watermarks set revision=999$$,'42501',null,'privileged clients advance watermarks only through scoped event RPC');
 reset role;
 select * from finish();
 rollback;

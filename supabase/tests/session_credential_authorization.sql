@@ -43,7 +43,7 @@ insert into credential_cases values
   ('OpenCode custom provider', 'public.load_session_opencode_credentials(uuid,uuid,text)',
    'select user_id, encrypted_api_key from public.load_session_opencode_credentials(%L::uuid, %L::uuid, ''opencode-go'')',
    'test-custom-ciphertext');
-grant select on credential_cases to service_role, authenticated, anon;
+grant select on credential_cases to service_role;
 
 select ok(has_function_privilege('service_role', function_signature, 'EXECUTE'),
   function_signature || ' allows service-role execution')
@@ -108,20 +108,8 @@ select is(pg_temp.readiness('cursor', 'composer-2'), 'expired', 'Cursor detects 
 update public.user_cursor_credentials set api_key_expires_at = now() + interval '1 day'
 where user_id = 'a1b2c3d4-0002-4000-8000-000000000002';
 
-select results_eq(
-  format(read_sql, 'c1b2c3d4-0002-4000-8000-000000000002', 'b1b2c3d4-0001-4000-8000-000000000001'),
-  format('values (%L::uuid, %L::text)', 'a1b2c3d4-0002-4000-8000-000000000002', ciphertext),
-  provider || ' returns only the active human member''s credential'
-) from credential_cases;
-
-select is_empty(
-  format(read_sql, 'c1b2c3d4-0002-4000-8000-000000000002', 'ca530000-0000-4000-8000-000000000001'),
-  provider || ' rejects a member ID from a different workspace even when its user belongs to both'
-) from credential_cases;
-select is_empty(
-  format(read_sql, 'c1b2c3d4-0003-4000-8000-000000000003', 'b1b2c3d4-0001-4000-8000-000000000001'),
-  provider || ' rejects a system member'
-) from credential_cases;
+-- session_credential_invariants.sql asks every reader about active, inactive, unconnected, foreign
+-- and system members.
 select is_empty(
   format(read_sql, 'ca530000-0000-4000-8000-000000000099', 'b1b2c3d4-0001-4000-8000-000000000001'),
   provider || ' rejects a missing member'
@@ -130,23 +118,11 @@ select is_empty(
   format(read_sql, null, 'b1b2c3d4-0001-4000-8000-000000000001'),
   provider || ' rejects a session without a creator'
 ) from credential_cases;
-select is_empty(
-  format(read_sql, 'c1b2c3d4-0001-4000-8000-000000000001', 'b1b2c3d4-0001-4000-8000-000000000001'),
-  provider || ' returns no credential for an active owner who has not connected this provider'
-) from credential_cases;
-
 select is_empty($$
   select * from public.load_session_codex_credential(
     'c1b2c3d4-0002-4000-8000-000000000002', 'b1b2c3d4-0001-4000-8000-000000000001',
     'a1b2c3d4-0001-4000-8000-000000000001')
 $$, 'Codex reload rejects a user ID that does not match the session member');
-select results_eq($$
-  select user_id, encrypted_credential from public.load_session_codex_credential(
-    'c1b2c3d4-0002-4000-8000-000000000002', 'b1b2c3d4-0001-4000-8000-000000000001',
-    'a1b2c3d4-0002-4000-8000-000000000002')
-$$, $$values ('a1b2c3d4-0002-4000-8000-000000000002'::uuid, 'test-codex-ciphertext'::text)$$,
-  'Codex reload returns the credential for the matching expected user');
-
 select results_eq($$
   select user_id, encrypted_api_key, zen_encrypted_api_key
   from public.load_session_opencode_credentials(
@@ -173,26 +149,6 @@ $$, 'OpenCode Zen returns no credential when only custom provider keys exist');
 insert into public.user_opencode_credentials (user_id, encrypted_api_key)
 values ('a1b2c3d4-0002-4000-8000-000000000002', 'test-zen-ciphertext');
 
--- Even the credential owner cannot call these privileged worker entry points.
-set local role authenticated;
-set local "request.jwt.claim.role" = 'authenticated';
-set local "request.jwt.claim.sub" = 'a1b2c3d4-0002-4000-8000-000000000002';
-select throws_ok(
-  format(read_sql, 'c1b2c3d4-0002-4000-8000-000000000002', 'b1b2c3d4-0001-4000-8000-000000000001'),
-  '42501', null,
-  provider || ' denies direct authenticated execution by the credential owner'
-) from credential_cases;
-
-set local role anon;
-set local "request.jwt.claim.role" = 'anon';
-select throws_ok(
-  format(read_sql, 'c1b2c3d4-0002-4000-8000-000000000002', 'b1b2c3d4-0001-4000-8000-000000000001'),
-  '42501', null,
-  provider || ' denies direct anonymous execution'
-) from credential_cases;
-
-set local role service_role;
-set local "request.jwt.claim.role" = 'service_role';
 create temp table removed_session_owner as
 select * from public.remove_workspace_member(
   'c1b2c3d4-0002-4000-8000-000000000002', 'b1b2c3d4-0001-4000-8000-000000000001');

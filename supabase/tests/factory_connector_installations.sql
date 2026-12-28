@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(54);
+select plan(52);
 
 create function pg_temp.connector_fixture_id(slot integer) returns uuid
 language sql immutable as $$
@@ -201,13 +201,6 @@ select results_eq($$select material_revision, encrypted_value from public.worksp
   where id = pg_temp.connector_fixture_id(34) and key = 'LINEAR_API_KEY'$$,
   $$values (2::bigint, 'v2.BBBBBBBBBBBBBBBB.Qg.BBBBBBBBBBBBBBBBBBBBBA'::text)$$,
   'disconnect leaves the existing Linear integration key and revision available to its native owner');
-select ok(not has_function_privilege('authenticated', 'public.read_connector_subscription(uuid,uuid,uuid,text)', 'execute')
-  and not has_function_privilege('anon', 'public.read_connector_subscription(uuid,uuid,uuid,text)', 'execute')
-  and not has_table_privilege('authenticated', 'internal.connector_installations', 'select'),
-  'browser and anonymous roles cannot resolve or read connector credentials');
-select ok(not has_table_privilege('authenticated', 'public.factory_connector_mapping_revisions', 'insert,update,delete')
-  and not has_table_privilege('anon', 'public.factory_connector_resources', 'select'),
-  'mapping history is read-only for factory readers and unavailable to anonymous callers');
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';

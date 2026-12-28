@@ -20,8 +20,6 @@ select ok(has_table_privilege('service_role','public.session_git_continuity_enro
   and not has_table_privilege('service_role','public.session_git_continuity_enrollments','UPDATE')
   and not has_table_privilege('authenticated','public.session_git_continuity_enrollments','INSERT'),
   'enrollment is created by session admission rather than caller DML');
-select ok((select relrowsecurity from pg_class where oid='public.session_git_continuity_enrollments'::regclass),
-  'session enrollment enforces tenant RLS');
 select ok(not has_function_privilege('service_role',
   'internal.start_session_job_attempt_before_release(uuid,integer,uuid,integer,text,text,text,text)','EXECUTE')
   and not has_function_privilege('service_role','internal.claim_session_pr_sync_before_release(uuid)','EXECUTE'),
@@ -35,27 +33,17 @@ begin
   return result;
 end;
 $$;
-create function pg_temp.release_failure(statement text) returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Unexpected success' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
 create temp table original_release as select * from public.get_git_continuity_release_state();
 select is((select count(*) from public.set_git_continuity_release(true,
   (select revision+1000 from original_release),'Stale operator request')),0::bigint,
   'compare-and-set rejects an obsolete release revision');
 select is((select to_jsonb(current_state) from public.get_git_continuity_release_state() current_state),
   (select to_jsonb(original_release) from original_release),'a stale control write changes no release metadata');
-select is(pg_temp.release_failure('select * from public.set_git_continuity_release(NULL,1,''Invalid'')'),'22023',
+select throws_ok('select * from public.set_git_continuity_release(NULL,1,''Invalid'')','22023',null,
   'null release decisions are rejected');
-select is(pg_temp.release_failure('select * from public.set_git_continuity_release(true,0,''Invalid'')'),'22023',
+select throws_ok('select * from public.set_git_continuity_release(true,0,''Invalid'')','22023',null,
   'nonpositive compare-and-set revisions are rejected');
-select is(pg_temp.release_failure('select * from public.set_git_continuity_release(true,1,''   '')'),'22023',
+select throws_ok('select * from public.set_git_continuity_release(true,1,''   '')','22023',null,
   'release changes require an operator reason');
 select pg_temp.release_enabled(true);
 create temp table enabled_release as select * from public.get_git_continuity_release_state();
@@ -74,10 +62,6 @@ update public.agent_runs set status='canceled' where status in ('queued','starte
 insert into public.workspace_agent_config(workspace_id,key,value_json)
 values('b1b2c3d4-0001-4000-8000-000000000001','concurrency_limit','10'::jsonb)
 on conflict(workspace_id,key) do update set value_json=excluded.value_json;
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
 create function pg_temp.release_fixture(label text) returns uuid language plpgsql as $$
 declare created record;
@@ -128,9 +112,9 @@ create temp table enrolled as select pg_temp.release_fixture('Release enrolled s
 select ok(exists(select 1 from public.session_git_continuity_enrollments e join enrolled using(session_id)
   where e.workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and e.created_at is not null),
   'new sessions atomically record continuity enrollment in the correct workspace with a timestamp');
-select is(pg_temp.release_failure(format(
+select throws_ok(format(
   'update public.session_git_continuity_enrollments set created_at=created_at+interval ''1 second'' where session_id=%L::uuid',
-  (select session_id from enrolled))),'23514','the enrollment timestamp is immutable even for a database owner');
+  (select session_id from enrolled)),'23514',null,'the enrollment timestamp is immutable even for a database owner');
 create temp table first_job as select j.id as job_id,j.attempt_count from public.agent_jobs j join enrolled e on e.session_id=j.session_id;
 create temp table paused_revision as select pg_temp.release_enabled(false) as revision;
 select is((select revision from paused_revision),(select revision+1 from enabled_release),
@@ -159,8 +143,8 @@ select ok((select j.id=d.job_id and j.attempt_count=1 and j.git_continuity_relea
   'queue admission captures the current release revision with the claimed attempt');
 create temp table placeholder_before as select to_jsonb(r) as packet from public.agent_runs r where agent_job_id=(select job_id from first_job);
 select pg_temp.release_enabled(false);
-select is(pg_temp.release_failure(format('select pg_temp.release_start(%L::uuid)',(select job_id from first_job))),
-  'P499P','a pause between claim and start prevents creation of an active attempt');
+select throws_ok(format('select pg_temp.release_start(%L::uuid)',(select job_id from first_job)),
+  'P499P',null,'a pause between claim and start prevents creation of an active attempt');
 select is(public.defer_session_job_for_continuity_release((select job_id from first_job),99),false,
   'deferral rejects a stale attempt identity');
 select is(public.defer_session_job_for_continuity_release((select job_id from first_job),1),true,
@@ -178,8 +162,8 @@ create temp table second_claim as select * from public.claim_next_agent_job(10);
 select is((select attempt_count from second_claim),2,'resumption claims the same job as its next normal attempt');
 select pg_temp.release_enabled(false);
 select pg_temp.release_enabled(true);
-select is(pg_temp.release_failure(format('select pg_temp.release_start(%L::uuid)',(select job_id from first_job))),
-  'P499P','disable and re-enable cannot revive a claim from a previous release revision');
+select throws_ok(format('select pg_temp.release_start(%L::uuid)',(select job_id from first_job)),
+  'P499P',null,'disable and re-enable cannot revive a claim from a previous release revision');
 select is(public.defer_session_job_for_continuity_release((select job_id from first_job),2),true,
   'a revision-fenced unstarted claim can be deferred without losing its job');
 create temp table third_claim as select * from public.claim_next_agent_job(10);

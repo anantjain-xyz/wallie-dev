@@ -29,15 +29,7 @@ update public.agent_jobs set created_at='1900-01-01T00:00:00Z' where id=(select 
 commit;
 begin;
 
-create function pg_temp.wait_release_lock(application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
-  while not exists(select 1 from pg_catalog.pg_stat_activity where application_name=application and wait_event_type='Lock') loop
-    if clock_timestamp()>deadline then raise exception 'Expected release lock was not reached by %',application; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('release_owner',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('release_contender',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -53,9 +45,7 @@ select revision from extensions.dblink('release_owner',$q$
     (select revision from public.get_git_continuity_release_state()),'Pause wins queue admission')
 $q$) as result(revision bigint);
 select extensions.dblink_send_query('release_contender','select id,attempt_count,git_continuity_release_revision from public.claim_next_agent_job(1000)');
-select pg_temp.wait_release_lock('release_contender');
-select ok(exists(select 1 from pg_stat_activity where application_name='release_contender' and wait_event_type='Lock'),
-  'queue admission actually waits behind the uncommitted release decision');
+select pg_temp.wait_for_lock('release_contender');
 select extensions.dblink_exec('release_owner','commit');
 select is((select count(*) from extensions.dblink_get_result('release_contender')
   as result(id uuid,attempt_count integer,revision bigint)),0::bigint,
@@ -81,9 +71,7 @@ select extensions.dblink_send_query('release_contender',$q$
   select revision from public.set_git_continuity_release(false,
     (select revision from public.get_git_continuity_release_state()),'Pause waits for committed claim')
 $q$);
-select pg_temp.wait_release_lock('release_contender');
-select ok(exists(select 1 from pg_stat_activity where application_name='release_contender' and wait_event_type='Lock'),
-  'pause actually waits for the admitted claim transaction');
+select pg_temp.wait_for_lock('release_contender');
 select extensions.dblink_exec('release_owner','commit');
 select ok((select result.revision>captured.revision from extensions.dblink_get_result('release_contender') as result(revision bigint)
   cross join winning_claim captured),'the committed pause advances beyond the captured claim revision');
@@ -122,9 +110,7 @@ select extensions.dblink_send_query('release_contender',$q$
   select revision from public.set_git_continuity_release(false,
     (select revision from public.get_git_continuity_release_state()),'Pause waits for active start')
 $q$);
-select pg_temp.wait_release_lock('release_contender');
-select ok(exists(select 1 from pg_stat_activity where application_name='release_contender' and wait_event_type='Lock'),
-  'pause actually waits for the active start transaction to commit');
+select pg_temp.wait_for_lock('release_contender');
 select extensions.dblink_exec('release_owner','commit');
 select revision from extensions.dblink_get_result('release_contender') as result(revision bigint);
 select count(*) from extensions.dblink_get_result('release_contender') as result(revision bigint);

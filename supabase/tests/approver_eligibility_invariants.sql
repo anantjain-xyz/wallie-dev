@@ -42,6 +42,7 @@ begin
     select jsonb_agg(approver_member_ids order by position) into stored from public.pipeline_stages where pipeline_id = pg_temp.fx(4) and archived_at is null;
     insert into tried values (case when expected then 'eligible' else 'refused' end, shape.n::text);
     if (result ->> 'ok')::boolean is distinct from expected
+      or result ->> 'error_code' is distinct from (case when not expected then 'unknown_approver_member_ids' end)
       or stored is distinct from (case when expected then jsonb_build_array(first, second) else before end) then
       insert into violation select 'approver', shape.n::text, string_agg(coalesce(format('%s %s %s', home,
         case when active then 'active' else 'inactive' end, kind), 'owner'), ', ') || case when expected then ' was refused' else ' was stored' end

@@ -5,36 +5,15 @@ set local request.jwt.claim.role = 'service_role';
 select public.set_git_continuity_release(true, revision, 'Internal ref invariant fixture')
 from public.get_git_continuity_release_state() where not enabled;
 
-insert into internal.workspace_issue_counters as counters (workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
+\ir fixtures/canonical_pr.psql
 
 -- Runs one attempt from claim to adoption. The output is its input, or a new commit when output_sha is given.
 create function pg_temp.publish(target_job uuid, output_sha text) returns void language plpgsql as $$
-declare
-  owner public.sessions; selected public.session_job_git_inputs; started uuid; claim uuid; retained text;
+declare started uuid;
 begin
-  select session.* into strict owner from public.sessions session
-    join public.agent_jobs job on job.session_id = session.id where job.id = target_job;
-  update public.agent_jobs set status = 'running', attempt_count = 1,
-    git_continuity_release_revision = (select revision from public.get_git_continuity_release_state()) where id = target_job;
-  started := public.start_session_job_attempt(target_job, 1, owner.current_stage_id, owner.current_artifact_version,
-    'codex', 'gpt-5.5', 'project', 'wallie/refs-' || target_job::text);
-  select * into selected from public.session_job_git_inputs where job_id = target_job;
-  perform public.pin_session_job_git_input(target_job, 1, started, '12b2c3d4-0001-4000-8000-000000000001',
-    coalesce(selected.base_branch, 'main'), coalesce(selected.input_sha, repeat('a', 40)));
-  select * into strict selected from public.session_job_git_inputs where job_id = target_job;
-  output_sha := coalesce(output_sha, selected.input_sha);
-  if not public.prepare_run_source_and_checkpoint_publication(started, selected.repository_id, selected.base_branch,
-    selected.input_sha, output_sha, '',
-    case when selected.input_sha <> output_sha then encode(extensions.digest('source'::bytea, 'sha256'), 'hex') else '' end,
-    case when selected.input_sha <> output_sha then encode('source'::bytea, 'base64') else '' end,
-    owner.current_artifact_version, 'Review this') then raise exception 'Source preparation failed'; end if;
-  claim := public.claim_session_checkpoint_publication(started);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id = started;
-  if not public.adopt_session_checkpoint_publication(started, claim, retained,
-    case when retained is not null then output_sha end) then raise exception 'Adoption failed'; end if;
+  started := pg_temp.pr_start(target_job);
+  perform pg_temp.pr_publish(target_job, started,
+    coalesce(output_sha, (select input_sha from public.session_job_git_inputs where job_id = target_job)));
 end;
 $$;
 

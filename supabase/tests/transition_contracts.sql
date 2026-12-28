@@ -1,5 +1,4 @@
--- Lifecycle transition and repair budget contracts
--- (migration 20261220182500_lifecycle_transition_contracts).
+-- Lifecycle transition and repair budget contracts.
 --
 -- Each illegal edge is attempted with a direct UPDATE and must raise 23514.
 -- Each edge the lifecycle RPCs use must still succeed. Fixtures write through
@@ -32,21 +31,7 @@ select ok((select not prosecdef and proconfig @> array['search_path=""']
     from pg_catalog.pg_proc where oid = 'internal.enforce_session_review_artifact()'::regprocedure),
   'the review artifact trigger runs as the invoker with an empty search_path');
 
--- The allow-list holds exactly the active-origin edges and one terminal exit.
-with statuses(status) as (values ('queued'), ('started'), ('running'), ('success'), ('error'), ('canceled')),
-edges as (
-  select tables.table_name, source.status as from_status, target.status as to_status
-  from (values ('agent_jobs'), ('agent_runs')) tables(table_name)
-  cross join statuses source cross join statuses target
-  where source.status <> target.status
-    and internal.lifecycle_transition_allowed(tables.table_name, source.status, target.status)
-)
-select is(
-  (select array_agg(edge order by edge) from (
-    select format('%s %s->%s', table_name, from_status, to_status) as edge
-    from edges where from_status in ('success', 'error', 'canceled')) terminal_exits),
-  array['agent_jobs canceled->queued'],
-  'workflow resume is the only edge out of a terminal job or run status');
+-- Sections 3 to 6 attempt every edge out of a terminal status.
 select is(
   (select count(*)::integer from (values ('agent_jobs'), ('agent_runs')) tables(table_name)
     cross join (values ('queued'), ('started'), ('running')) source(status)

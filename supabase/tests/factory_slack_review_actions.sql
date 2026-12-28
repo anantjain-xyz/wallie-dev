@@ -48,29 +48,7 @@ from public.get_git_continuity_release_state() where not enabled;
 
 select pg_temp.adopt_source_checkpoint(fixture.session_id, fixture.job_id)
 from slack_reviews fixture where not fixture.drafting;
-create function pg_temp.publish_slack_question(p_session_id uuid, p_job_id uuid) returns uuid language plpgsql as $$
-declare
-  started uuid;
-  lease uuid;
-  markdown text := '<!-- wallie-clarification: {"question":"What deadline applies?"} -->' || E'\n\n# Draft specification';
-begin
-  update public.agent_jobs set status = 'running', attempt_count = 1,
-    git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
-  where id = p_job_id and status = 'queued';
-  started := public.start_session_job_attempt(p_job_id, 1, pg_temp.op651_id(32), 0,
-    'codex', 'gpt-5.5', 'code', 'wallie/op678-spec-' || p_job_id);
-  perform public.pin_session_job_git_input(p_job_id, 1, started, pg_temp.op651_id(34), 'main', repeat('a', 40));
-  if not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.op651_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), '', '', '', 0, markdown) then
-    raise exception 'The exact specification could not be prepared.';
-  end if;
-  lease := public.claim_session_checkpoint_publication(started);
-  if not public.adopt_session_checkpoint_publication(started, lease) then
-    raise exception 'The exact specification could not be adopted.';
-  end if;
-  return (select id from public.session_specification_clarifications where session_id = p_session_id and status = 'pending');
-end;
-$$;
+\ir fixtures/slack_specification_question.psql
 select pg_temp.publish_slack_question(fixture.session_id, fixture.job_id) from slack_reviews fixture where fixture.drafting;
 
 create temp table slack_exact as

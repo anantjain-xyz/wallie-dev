@@ -199,9 +199,8 @@ select is((select count(*) from internal.current_factory_linked_deployment_deliv
 -- untracked factory, each with one recent session that has not deployed.
 update internal.factory_outcome_capture_coverage set live_from = clock_timestamp() - interval '2 days'
 where source in ('lifecycle', 'pull_requests');
-select pg_temp.gh_status(4, 40, 'pending', pg_temp.gh_sha('d'), clock_timestamp() - interval '1 minute', 'production', 594001);
--- The revoked scope stays off; record the new source in a second environment
--- of a fresh repository so the factory has an active source again.
+-- The revoked scope stays off; record the same environment for a fresh repository
+-- so the factory has an active source again.
 insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id,
   name, full_name, private, html_url, default_branch)
 values (pg_temp.gh_id(24), pg_temp.gh_id(4), pg_temp.gh_factory(), pg_temp.gh_id(21),

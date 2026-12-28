@@ -9,63 +9,17 @@ $$;
 
 insert into auth.users(id, email) values
   (pg_temp.replay_id(1), 'benchmark-trial-owner@example.test'),
-  (pg_temp.replay_id(2), 'benchmark-trial-reader@example.test'),
-  (pg_temp.replay_id(3), 'benchmark-trial-other-owner@example.test');
+  (pg_temp.replay_id(2), 'benchmark-trial-reader@example.test');
 insert into public.workspaces(id, slug, name) values
-  (pg_temp.replay_id(11), 'benchmark-trial-primary', 'Benchmark policy primary'),
-  (pg_temp.replay_id(12), 'benchmark-trial-other', 'Benchmark policy other');
+  (pg_temp.replay_id(11), 'benchmark-trial-primary', 'Benchmark trial primary');
 insert into public.workspace_members(id, workspace_id, user_id, kind, role) values
   (pg_temp.replay_id(21), pg_temp.replay_id(11), pg_temp.replay_id(1), 'human', 'owner'),
-  (pg_temp.replay_id(22), pg_temp.replay_id(11), pg_temp.replay_id(2), 'human', 'member'),
-  (pg_temp.replay_id(23), pg_temp.replay_id(12), pg_temp.replay_id(3), 'human', 'owner');
-insert into public.factories(id, workspace_id, name, slug, is_default)
-values (pg_temp.replay_id(30), pg_temp.replay_id(11), 'Benchmark policy sibling', 'policy-sibling', false);
-
+  (pg_temp.replay_id(22), pg_temp.replay_id(11), pg_temp.replay_id(2), 'human', 'member');
 create temp table replay_scope as
 select 'primary'::text as key, workspace_id, id as factory_id, pg_temp.replay_id(1) as owner_id
-from public.factories where workspace_id = pg_temp.replay_id(11) and is_default
-union all
-select 'sibling', workspace_id, id, pg_temp.replay_id(1)
-from public.factories where id = pg_temp.replay_id(30)
-union all
-select 'foreign', workspace_id, id, pg_temp.replay_id(3)
-from public.factories where workspace_id = pg_temp.replay_id(12) and is_default;
+from public.factories where workspace_id = pg_temp.replay_id(11) and is_default;
 
-insert into public.pipelines(id, workspace_id, factory_id, name)
-select pg_temp.replay_id(40), workspace_id, factory_id, 'Replay source pipeline' from replay_scope where key = 'primary';
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name)
-values (pg_temp.replay_id(41), pg_temp.replay_id(11), pg_temp.replay_id(40), 1, 'review', 'Review');
-with definition as (
-  select workspace_id, factory_id, owner_id,
-    jsonb_build_object('schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.replay_id(40))::text as body
-  from replay_scope where key = 'primary'
-)
-insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version,
-  definition_json, canonical_digest, created_by)
-select pg_temp.replay_id(49), workspace_id, factory_id, 1, body,
-  encode(sha256(convert_to(body, 'UTF8')), 'hex'), owner_id from definition;
-
--- The source session finished its run and was approved.
-insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id, phase_status)
-select pg_temp.replay_id(42), workspace_id, factory_id, 1, 'Replay source', pg_temp.replay_id(40), pg_temp.replay_id(41),
-  'pinned', pg_temp.replay_id(49), 'approved' from replay_scope where key = 'primary';
-insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
-values (pg_temp.replay_id(44), pg_temp.replay_id(11), pg_temp.replay_id(42), pg_temp.replay_id(41), 'review',
-  'manual_run', 'success', 1, clock_timestamp());
-insert into public.agent_runs(id, workspace_id, session_id, agent_job_id, stage_id, stage_slug, run_type,
-  model_provider, model_name, status, attempt_count, finished_at)
-values (pg_temp.replay_id(43), pg_temp.replay_id(11), pg_temp.replay_id(42), pg_temp.replay_id(44), pg_temp.replay_id(41),
-  'review', 'project', 'codex', 'gpt-5.5', 'success', 1, clock_timestamp());
-create temp table replay_task as
-select revision.id, revision.task_id, revision.workspace_id, revision.factory_id from replay_scope scope
-cross join lateral public.create_factory_benchmark_task(scope.workspace_id, scope.factory_id, scope.owner_id,
-  pg_temp.replay_id(43), 'Replay fixture', 'Retain the result.', '{}', 'eligible') revision
-where scope.key = 'primary';
-insert into public.factory_benchmark_task_inputs(task_id, workspace_id, factory_id, source_run_id, source_session_id,
-  source_job_id, source_attempt_count, definition_revision_id, checkout_sha)
-select task_id, workspace_id, factory_id, pg_temp.replay_id(43), pg_temp.replay_id(42), pg_temp.replay_id(44),
-  1, pg_temp.replay_id(49), repeat('a', 40) from replay_task;
+\ir fixtures/factory_benchmark_replay_source.psql
 
 insert into public.workspace_vercel_sandbox_connections(workspace_id, connection_revision, encrypted_token, team_id, project_id)
 values (pg_temp.replay_id(11), pg_temp.replay_id(50), 'synthetic-encrypted-token', 'team_fixture', 'prj_fixture');

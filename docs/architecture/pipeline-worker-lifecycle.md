@@ -274,7 +274,7 @@ multi-step workflow.
 
 The review contract is covered by `atomic_approval_handoff.sql` (rollback,
 identity, predecessor ownership, and retained history) and
-`approval_handoff_concurrency.sql` (simultaneous duplicate decisions and both
+`checkpoint_lifecycle_concurrency.sql` (simultaneous duplicate decisions and both
 approval/rejection lock orders).
 
 Both actions require `stageId`, `artifactId`, and `version` from the artifact

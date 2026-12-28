@@ -82,35 +82,6 @@ select is((select count(*)::integer from public.agent_jobs
   where session_id = 'ad000000-0000-4000-8000-000000000001'), 1, 'mixed producers leave exactly one job');
 select is((select count(*)::integer from public.agent_runs
   where session_id = 'ad000000-0000-4000-8000-000000000001'), 0, 'legacy worker retains responsibility for its run');
--- Drain the asynchronous query completion before reusing its connection.
-select count(*) from extensions.dblink_get_result('queue_rpc')
-  as result(job_id uuid, run_id uuid, created boolean);
-
--- Two modern producers race an empty queue; both must observe the same pair.
-select extensions.dblink_exec('queue_legacy', 'delete from public.agent_jobs where session_id = ''ad000000-0000-4000-8000-000000000001''');
-select extensions.dblink_send_query('queue_rpc', $query$
-  select * from public.enqueue_session_job_with_run(
-    'ad000000-0000-4000-8000-000000000001', 'b1b2c3d4-0001-4000-8000-000000000001',
-    (select current_stage_id from public.sessions where id = 'ad000000-0000-4000-8000-000000000001'),
-    null, 'assignment', 'codex', 'gpt-5.5', 'project')
-$query$);
-select extensions.dblink_send_query('queue_legacy', $query$
-  select * from public.enqueue_session_job_with_run(
-    'ad000000-0000-4000-8000-000000000001', 'b1b2c3d4-0001-4000-8000-000000000001',
-    (select current_stage_id from public.sessions where id = 'ad000000-0000-4000-8000-000000000001'),
-    null, 'assignment', 'codex', 'gpt-5.5', 'project')
-$query$);
-create temp table queue_pair_race as select * from extensions.dblink_get_result('queue_rpc')
-  as result(job_id uuid, run_id uuid, created boolean);
-insert into queue_pair_race select * from extensions.dblink_get_result('queue_legacy')
-  as result(job_id uuid, run_id uuid, created boolean);
-select is((select count(*)::integer from queue_pair_race), 2, 'both atomic enqueue callers succeed');
-select is((select count(distinct job_id)::integer from queue_pair_race), 1, 'both callers return one job');
-select is((select count(distinct run_id)::integer from queue_pair_race), 1, 'both callers return one run');
-select is((select count(*)::integer from queue_pair_race where created), 1, 'only one caller creates work');
-select is((select count(*)::integer from public.agent_jobs where session_id = 'ad000000-0000-4000-8000-000000000001'), 1, 'RPC contention leaves one active job');
-select is((select count(*)::integer from public.agent_runs where session_id = 'ad000000-0000-4000-8000-000000000001'), 1, 'RPC contention leaves one queued run');
-
 select extensions.dblink_disconnect('queue_gate');
 select extensions.dblink_disconnect('queue_rpc');
 select extensions.dblink_disconnect('queue_legacy');

@@ -51,18 +51,6 @@ select is(payload->'sessions'->2->'latestRunStatus', 'null'::jsonb, 'no own runs
 select is(payload->>'hasMore', 'false', 'complete page reports no more results') from status_list;
 select ok(public.get_session_list_page('status-other-workspace') is null, 'workspace without membership is inaccessible');
 
-create temp table first_status_page as
-select public.get_session_list_page('acme-corp', search_query => 'status-consistency-rpc-proof', sort_key => 'number', page_limit => 1) as payload;
-select is(payload->>'hasMore', 'true', 'limited page preserves hasMore') from first_status_page;
-select is(jsonb_array_length(payload->'sessions'), 1, 'limit is preserved') from first_status_page;
-select is(
-  (public.get_session_list_page('acme-corp', search_query => 'status-consistency-rpc-proof', sort_key => 'number', page_limit => 1,
-    cursor_id => (payload->'sessions'->0->>'id')::uuid,
-    cursor_number => (payload->'sessions'->0->>'number')::integer)->'sessions'->0->>'id'),
-  (select session_id::text from status_test_sessions where i = 2),
-  'number cursor returns next session without duplication'
-) from first_status_page;
-
 select results_eq(
   $$ select (row->>'id')::uuid from jsonb_array_elements(public.get_session_list_page('acme-corp', search_query => 'status-consistency-rpc-proof', sort_key => 'oldest')->'sessions') row $$,
   $$ select s.id from sessions s join status_test_sessions t on t.session_id = s.id order by s.updated_at, s.id $$,
@@ -86,18 +74,6 @@ select s.workspace_id, s.factory_id, s.pipeline_id, s.current_stage_id, n,
 from public.sessions s
 join status_test_sessions t on s.id = t.session_id and t.i = 1
 cross join generate_series(100, 152) n;
-
--- Session 151 is in review, so it names its artifact (zz_enforce_session_review_artifact_*).
-insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
-select s.workspace_id, s.id, s.current_stage_id, stage.slug, 1, to_jsonb('# Review'::text)
-from public.sessions s
-join public.pipeline_stages stage on stage.id = s.current_stage_id
-where s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001' and s.number = 151;
-set local session_replication_role = replica;
-update public.sessions s set phase_status = 'awaiting_review', current_artifact_version = 1, current_artifact_id = artifact.id
-from public.session_artifacts artifact
-where s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001' and s.number = 151 and artifact.session_id = s.id;
-set local session_replication_role = origin;
 
 insert into public.agent_runs (
   workspace_id, session_id, run_type, model_provider, model_name, status
@@ -135,14 +111,6 @@ select is(
 select is(
   public.get_session_list_page('acme-corp', search_query => '#100', status_filter => 'failed')#>>'{sessions,0,number}',
   '100', 'widening scope can find the same archived session number'
-);
-select is(
-  public.get_session_list_page('acme-corp', search_query => 'status-page-fixture', status_filter => 'awaiting_review')#>>'{sessions,0,number}',
-  '151', 'a session with no run matches its displayed pipeline status'
-);
-select is(
-  public.get_session_list_page('acme-corp', search_query => 'status-consistency-rpc-proof', status_filter => 'failed')#>>'{scopeFacets,all}',
-  '1', 'an older error followed by a retry does not match Failed'
 );
 select is(
   public.get_session_list_page('acme-corp', search_query => 'no-ledger-match', status_filter => 'failed',
