@@ -106,9 +106,9 @@ create temp table assignment as select pg_temp.provision('ba130000-3000-4000-800
 select results_eq($$select r.full_name, r.repo_id, r.default_branch from assignment a
   join public.github_repositories r using(id) join setup_scope s using(workspace_id, factory_id)$$,
   $$values ('fixture/b-spare'::text, 13022::bigint, 'main'::text)$$,
-  'assignment preserves GitHub identity and creates a factory-scoped row');
-select is((select count(*) from public.github_repositories
-  where id = 'ba130000-3000-4000-8000-000000000002'), 0::bigint, 'the former scope identity is retired');
+  'assignment preserves GitHub identity and moves the row to the factory');
+select is((select id from assignment), 'ba130000-3000-4000-8000-000000000002'::uuid,
+  'the assigned repository keeps its ID');
 insert into public.github_repositories(workspace_id, github_installation_id, repo_id, name, full_name, private, html_url)
 values ('ba130000-1000-4000-8000-000000000001', 'ba130000-2000-4000-8000-000000000001', 13022,
   'b-spare', 'fixture/b-spare', true, 'https://github.com/fixture/b-spare')

@@ -505,7 +505,7 @@ The client (`use-session-pr-merge.ts`) numbers its status reads and drops a resp
 
 ### GitHub connection
 
-**State lives in** `public.github_installations` (one row per workspace, `suspended`), `public.github_repositories` (`is_archived`).
+**State lives in** `public.github_installations` (one row per workspace, `suspended`), `public.github_repositories` (`is_archived`), `internal.github_repository_identities` (the ID and factory each repository last had in the workspace).
 **Owners**: `upsertGitHubInstallationForWorkspace`, `syncGitHubRepositoriesForWorkspace`, `disconnectGitHubInstallationForWorkspace` (`src/features/github/service.ts`); installation webhooks.
 **States**: _disconnected_ (no row); _connected_; _suspended_. A repository is _listed_, _archived_ or absent.
 
@@ -517,7 +517,7 @@ The client (`use-session-pr-merge.ts`) numbers its status reads and drops a resp
 | any                       | disconnect; `deleted` webhook    | disconnected, repositories deleted                                                               | manager; none                                                                                                                                                                        |
 | repository absent, listed | sync                             | listed or archived; repositories stored before the listing began and missing from it are deleted |                                                                                                                                                                                      |
 
-**Invariants**: 1. one installation per workspace (unique); 2. a repository is listed once per installation (unique); 3. the list equals GitHub's list after a sync (code only).
+**Invariants**: 1. one installation per workspace (unique); 2. a repository is listed once per installation (unique); 3. the list equals GitHub's list after a sync (code only); 4. a repository that comes back, after a disconnect or after GitHub stopped listing it, gets its former ID and factory, also when that factory is archived (`internal.assign_resource_factory`). The remembered identity grants no access: while the repository row is absent, nothing can read or use the repository.
 **Retry, race and double-submit behaviour**: webhook handlers reach every workspace linked to the installation. Late or reordered suspension events store GitHub's present state, unless GitHub cannot be read. Syncs are not serialized with each other; each reads the stored rows before it lists GitHub, so it never deletes a repository that another sync added during its listing. A second callback for the same installation updates the row that won the insert; another installation is refused.
 
 ### GitHub install and link flow
