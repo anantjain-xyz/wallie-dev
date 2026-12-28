@@ -189,6 +189,19 @@ function replaceClientSearchUrl(pathname: string, params: URLSearchParams) {
   window.history.replaceState(window.history.state, "", nextUrl);
 }
 
+/**
+ * Prior-stage “Latest” still needs artifactStage so share/refresh stays on that
+ * stage; the session’s current stage omits every param (default view).
+ */
+function showLatestInUrl(pathname: string, stageSlug: string, persistStageInUrl: boolean) {
+  const params = currentSearchParams();
+  params.delete(ARTIFACT_VERSION_PARAM);
+  params.delete(ARTIFACT_ID_PARAM);
+  if (persistStageInUrl) params.set(ARTIFACT_STAGE_PARAM, stageSlug);
+  else params.delete(ARTIFACT_STAGE_PARAM);
+  replaceClientSearchUrl(pathname, params);
+}
+
 function currentSearchParams() {
   // Read the live location: Next's useSearchParams does not update on
   // history.replaceState.
@@ -279,15 +292,7 @@ function ArtifactPanelCache({
   useEffect(() => {
     if (!stageJustChanged || exactArtifact) return;
     queueMicrotask(() => setTrackedStageSlug(stageSlug));
-    const params = currentSearchParams();
-    params.delete(ARTIFACT_VERSION_PARAM);
-    params.delete(ARTIFACT_ID_PARAM);
-    if (persistStageInUrl) {
-      params.set(ARTIFACT_STAGE_PARAM, stageSlug);
-    } else {
-      params.delete(ARTIFACT_STAGE_PARAM);
-    }
-    replaceClientSearchUrl(pathname, params);
+    showLatestInUrl(pathname, stageSlug, persistStageInUrl);
   }, [exactArtifact, pathname, persistStageInUrl, stageJustChanged, stageSlug]);
 
   return (
@@ -527,23 +532,15 @@ function ArtifactPanelStage({
   }, [currentStageKey, rejectionCount, seenRejectionCountByStage]);
 
   function writeArtifactVersionToUrl(version: number | null, artifactId: string | null) {
-    const params = currentSearchParams();
     if (artifactId ? artifactId === latestArtifactId : version === null) {
-      params.delete(ARTIFACT_VERSION_PARAM);
-      params.delete(ARTIFACT_ID_PARAM);
-      // Prior-stage “Latest” still needs artifactStage so share/refresh stays on
-      // that stage; the session’s current stage omits both params (default view).
-      if (persistStageInUrl) {
-        params.set(ARTIFACT_STAGE_PARAM, stageSlug);
-      } else {
-        params.delete(ARTIFACT_STAGE_PARAM);
-      }
-    } else {
-      if (artifactId) params.set(ARTIFACT_ID_PARAM, artifactId);
-      else params.delete(ARTIFACT_ID_PARAM);
-      params.set(ARTIFACT_VERSION_PARAM, String(version));
-      params.set(ARTIFACT_STAGE_PARAM, stageSlug);
+      showLatestInUrl(pathname, stageSlug, persistStageInUrl);
+      return;
     }
+    const params = currentSearchParams();
+    if (artifactId) params.set(ARTIFACT_ID_PARAM, artifactId);
+    else params.delete(ARTIFACT_ID_PARAM);
+    params.set(ARTIFACT_VERSION_PARAM, String(version));
+    params.set(ARTIFACT_STAGE_PARAM, stageSlug);
     replaceClientSearchUrl(pathname, params);
   }
 
@@ -662,15 +659,7 @@ function ArtifactPanelStage({
       latestArtifactIdCache.delete(currentStageKey);
       seenRejectionCountByStage.delete(currentStageKey);
 
-      const params = currentSearchParams();
-      params.delete(ARTIFACT_VERSION_PARAM);
-      params.delete(ARTIFACT_ID_PARAM);
-      if (persistStageInUrl) {
-        params.set(ARTIFACT_STAGE_PARAM, stageSlug);
-      } else {
-        params.delete(ARTIFACT_STAGE_PARAM);
-      }
-      replaceClientSearchUrl(pathname, params);
+      showLatestInUrl(pathname, stageSlug, persistStageInUrl);
 
       queueMicrotask(() => {
         setLatestBody(null);
