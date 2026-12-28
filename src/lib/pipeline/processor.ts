@@ -1656,45 +1656,42 @@ async function runStage(input: {
       // Validation commands get a freshly written environment file: the agent
       // could have rewritten the one staged for it.
       let validationEnvironmentPath: string | undefined;
-      if (validationProfile && runEnvironment) {
+      if (validationWindow && runEnvironment) {
         await runEnvironment.cleanup();
         validationEnvironmentPath = await runEnvironment.stage(captureSignal);
       }
-      const checkpoint: SourceCheckpoint = validationProfile
-        ? await validateCheckpoint({
-            ...(pinned
-              ? {
-                  pinnedDeliveryPolicyRevisionId: pinned.deliveryPolicyRevisionId,
-                  approvedToolIds: pinned.toolIds,
-                }
-              : {}),
-            admin,
-            browserRuntime: input.browserRuntime,
-            browserVideoRuntime: input.browserVideoRuntime,
-            workspaceId: session.workspace_id,
-            pipelineId: stage.pipelineId,
-            runId,
-            sandbox,
-            checkpoint: source,
-            secrets: sensitiveValues(),
-            ...(validationEnvironmentPath ? { runEnvironmentPath: validationEnvironmentPath } : {}),
-            ...(scopedBindingId ? { scopedCredential: true } : {}),
-            signal,
-            ...(validationWindow && handoff && timings && executionDeadlineMs !== undefined
-              ? {
-                  handoff: {
-                    profile: validationProfile,
-                    requireEvidenceOnUnchanged: reviewRepair !== null,
-                    deadlineMs: handoff.validationDeadlineMs,
-                    finalizationDeadlineMs: executionDeadlineMs,
-                    signal: validationWindow.signal,
-                    timings,
-                    beginFinalization,
-                  },
-                }
-              : {}),
-          })
-        : source;
+      const checkpoint: SourceCheckpoint =
+        validationWindow &&
+        validationProfile &&
+        handoff &&
+        timings &&
+        executionDeadlineMs !== undefined
+          ? await validateCheckpoint({
+              ...(pinned ? { approvedToolIds: pinned.toolIds } : {}),
+              admin,
+              browserRuntime: input.browserRuntime,
+              browserVideoRuntime: input.browserVideoRuntime,
+              workspaceId: session.workspace_id,
+              runId,
+              sandbox,
+              checkpoint: source,
+              secrets: sensitiveValues(),
+              ...(validationEnvironmentPath
+                ? { runEnvironmentPath: validationEnvironmentPath }
+                : {}),
+              ...(scopedBindingId ? { scopedCredential: true } : {}),
+              signal,
+              handoff: {
+                profile: validationProfile,
+                requireEvidenceOnUnchanged: reviewRepair !== null,
+                deadlineMs: handoff.validationDeadlineMs,
+                finalizationDeadlineMs: executionDeadlineMs,
+                signal: validationWindow.signal,
+                timings,
+                beginFinalization,
+              },
+            })
+          : source;
       if (validationWindow && activePhase !== "finalization")
         throw new AttemptHandoffError("validation_incomplete", {
           stage: "handoff",

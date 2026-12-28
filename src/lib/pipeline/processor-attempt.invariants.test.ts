@@ -66,9 +66,9 @@ vi.mock("@/lib/validation-evidence/service", () => ({
   loadValidationProfile: async () => providers.validationProfile,
   validateCheckpoint: async (input: {
     checkpoint: unknown;
-    handoff?: { beginFinalization(): Promise<void> };
+    handoff: { beginFinalization(): Promise<void> };
   }) => {
-    await input.handoff?.beginFinalization();
+    await input.handoff.beginFinalization();
     return input.checkpoint;
   },
 }));

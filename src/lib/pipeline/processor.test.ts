@@ -71,8 +71,8 @@ const mocked = vi.hoisted(() => ({
   readRunContextOrigin: vi.fn().mockResolvedValue({ status: "fresh" }),
   loadValidationProfile: vi.fn(),
   validateCheckpoint: vi.fn(
-    async (input: { checkpoint: unknown; handoff?: { beginFinalization(): Promise<void> } }) => {
-      await input.handoff?.beginFinalization();
+    async (input: { checkpoint: unknown; handoff: { beginFinalization(): Promise<void> } }) => {
+      await input.handoff.beginFinalization();
       return input.checkpoint;
     },
   ),
@@ -1320,7 +1320,13 @@ describe("processPipelineJob (generic stage runner)", () => {
         },
       });
 
-      await expect(processPipelineJob({ admin, job: baseJob() })).resolves.toMatchObject({
+      await expect(
+        processPipelineJob({
+          admin,
+          job: baseJob(),
+          deadlineAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        }),
+      ).resolves.toMatchObject({
         result: "success",
       });
 
@@ -3534,14 +3540,19 @@ describe("processPipelineJob (generic stage runner)", () => {
 
   it("validates captured source with current secrets before preparing publication", async () => {
     const { admin } = buildAdminMock({ session: baseSession() });
-    expect(await processPipelineJob({ admin, job: baseJob() })).toMatchObject({
+    expect(
+      await processPipelineJob({
+        admin,
+        job: baseJob(),
+        deadlineAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      }),
+    ).toMatchObject({
       result: "success",
     });
     expect(mocked.validateCheckpoint).toHaveBeenCalledWith(
       expect.objectContaining({
         admin,
         workspaceId: "ws-1",
-        pipelineId: "pipe-1",
         runId: "run-1",
         checkpoint: expect.objectContaining({ headSha: "a".repeat(40) }),
         secrets: expect.arrayContaining(["rendered prompt", "gh-token"]),
