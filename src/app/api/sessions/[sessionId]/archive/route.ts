@@ -20,7 +20,6 @@ async function resolveSessionForMember(sessionId: string): Promise<
   | {
       response?: undefined;
       row: { id: string; phase_status: string; workspace_id: string };
-      userId: string;
     }
 > {
   const supabase = await createSupabaseServerClient();
@@ -43,7 +42,9 @@ async function resolveSessionForMember(sessionId: string): Promise<
     return { response: NextResponse.json({ error: "Session not found" }, { status: 404 }) };
   }
 
-  return { row: sessionRow, userId: user.id };
+  const gated = await enforceRateLimit("phaseAction", `${sessionRow.workspace_id}:${user.id}`);
+  if (gated.response) return { response: gated.response };
+  return { row: sessionRow };
 }
 
 // Archive the session from any stage. No phase_status gate — a workspace member
@@ -53,14 +54,6 @@ export async function POST(_request: Request, { params }: Params) {
   const resolved = await resolveSessionForMember(sessionId);
   if (resolved.response) {
     return resolved.response;
-  }
-
-  const gated = await enforceRateLimit(
-    "phaseAction",
-    `${resolved.row.workspace_id}:${resolved.userId}`,
-  );
-  if (gated.response) {
-    return gated.response;
   }
 
   const admin = createSupabaseAdminClient();
@@ -91,14 +84,6 @@ export async function DELETE(request: Request, { params }: Params) {
   const resolved = await resolveSessionForMember(sessionId);
   if (resolved.response) {
     return resolved.response;
-  }
-
-  const gated = await enforceRateLimit(
-    "phaseAction",
-    `${resolved.row.workspace_id}:${resolved.userId}`,
-  );
-  if (gated.response) {
-    return gated.response;
   }
 
   const admin = createSupabaseAdminClient();

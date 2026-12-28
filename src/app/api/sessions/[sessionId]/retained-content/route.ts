@@ -12,24 +12,10 @@ import { canManageSessionRetainedContent } from "@/features/sessions/detail/reta
 export const preferredRegion = "home";
 type RouteContext = { params: Promise<{ sessionId: string }> };
 
-async function loadRetainedContentScope(params: RouteContext["params"]) {
-  const { sessionId } = reviewSessionParamsSchema.parse(await params);
-  const context = await loadReviewContext(sessionId);
-  const { data: scope, error } = await context.supabase
-    .from("sessions")
-    .select("factory_id")
-    .eq("id", context.session.id)
-    .eq("workspace_id", context.session.workspace_id)
-    .maybeSingle();
-  if (error) throw error;
-  return scope ? { ...context, factoryId: scope.factory_id } : null;
-}
-
 export async function GET(_request: Request, { params }: RouteContext) {
   try {
-    const context = await loadRetainedContentScope(params);
-    if (!context) return reviewJson({ error: "Session not found." }, 404);
-    const { supabase, factoryId, session, member } = context;
+    const { sessionId } = reviewSessionParamsSchema.parse(await params);
+    const { supabase, session, member } = await loadReviewContext(sessionId);
     const [erasure, canManage] = await Promise.all([
       supabase.rpc("get_session_retained_content_erasure", {
         target_workspace_id: session.workspace_id,
@@ -37,7 +23,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       }),
       canManageSessionRetainedContent(
         supabase,
-        { workspaceId: session.workspace_id, factoryId },
+        { workspaceId: session.workspace_id, factoryId: session.factory_id },
         member,
       ),
     ]);
@@ -55,8 +41,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
 export async function DELETE(request: Request, { params }: RouteContext) {
   try {
-    const context = await loadRetainedContentScope(params);
-    if (!context) return reviewJson({ error: "Session not found." }, 404);
+    const { sessionId } = reviewSessionParamsSchema.parse(await params);
+    const { supabase, session, member } = await loadReviewContext(sessionId);
     if (!isFactoryExecutionAuthorityJsonRequest(request)) {
       return reviewJson({ error: "Send a JSON confirmation." }, 415);
     }
@@ -65,12 +51,11 @@ export async function DELETE(request: Request, { params }: RouteContext) {
     );
     if (!parsed.success)
       return reviewJson({ error: "Confirm erasure for the displayed archive." }, 400);
-    const { supabase, factoryId, session, member } = context;
     const gated = await enforceRateLimit("phaseAction", `${session.workspace_id}:${member.id}`);
     if (gated.response) return gated.response;
     const { data, error } = await supabase.rpc("erase_session_retained_content", {
       target_workspace_id: session.workspace_id,
-      target_factory_id: factoryId,
+      target_factory_id: session.factory_id,
       target_session_id: session.id,
       expected_archived_at: parsed.data.expectedArchivedAt,
     });

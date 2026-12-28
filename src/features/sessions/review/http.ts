@@ -159,7 +159,7 @@ export async function loadReviewContext(sessionId: string, write = false) {
   const { data: session, error: sessionError } = await supabase
     .from("sessions")
     .select(
-      "id, workspace_id, pipeline_id, archived_at, phase_status, artifact_review_revision, execute_pinned_definition, factory_definition_revision_id",
+      "id, workspace_id, factory_id, pipeline_id, archived_at, phase_status, artifact_review_revision, execute_pinned_definition, factory_definition_revision_id",
     )
     .eq("id", sessionId)
     .maybeSingle();
