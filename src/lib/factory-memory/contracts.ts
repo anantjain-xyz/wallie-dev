@@ -60,8 +60,4 @@ export const factoryMemoryPageSchema = z.union([
     beforeVersion: z.coerce.number().int().min(1).max(2_147_483_647).optional(),
     limit: pageSize,
   }),
-  z.strictObject({
-    artifactId: uuid,
-    artifactVersion: z.coerce.number().int().min(1).max(2_147_483_647),
-  }),
 ]);

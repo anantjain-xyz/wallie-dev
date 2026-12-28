@@ -30,8 +30,6 @@ function setup({
           return Response.json(hiddenFactory ? null : { id: factoryId });
         }
         if (route.pathname.includes("/rpc/")) {
-          if (route.pathname.endsWith("/has_factory_run_memory_proposal"))
-            return Response.json(true);
           return databaseError
             ? Response.json({ code: databaseError, message: databaseMessage }, { status: 400 })
             : Response.json(memory);
@@ -73,21 +71,6 @@ function post(payload: unknown) {
 beforeEach(() => access.mockReset());
 
 describe("factory memory management", () => {
-  it("reports proposal availability for one exact artifact without returning its staged body", async () => {
-    const requests = setup();
-    const result = await GET(
-      new Request(`${url}?artifactId=${artifactId}&artifactVersion=3`),
-      params,
-    );
-    expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ available: true });
-    expect(requests.at(-1)?.args).toEqual({
-      ...scope,
-      p_artifact_id: artifactId,
-      p_artifact_version: 3,
-    });
-  });
-
   it("imports the exact accepted artifact through the viewer identity", async () => {
     const requests = setup();
     const result = await POST(

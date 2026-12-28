@@ -69,21 +69,6 @@ export async function GET(request: Request, { params }: RouteContext) {
   const { supabase } = context.access;
   const { workspaceId, factoryId } = context;
   const page = parsed.data;
-  if ("artifactId" in page) {
-    const { data, error } = await supabase.rpc("has_factory_run_memory_proposal", {
-      p_workspace_id: workspaceId,
-      p_factory_id: factoryId,
-      p_artifact_id: page.artifactId,
-      p_artifact_version: page.artifactVersion,
-    });
-    if (error) {
-      return privateError(
-        "Could not load memory proposal availability.",
-        factoryErrorStatus(error.code),
-      );
-    }
-    return privateJson({ available: data === true });
-  }
 
   const scope = { workspace_id: workspaceId, factory_id: factoryId };
   const memories = supabase.from("factory_memories").select(memoryColumns).match(scope);
