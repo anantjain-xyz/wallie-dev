@@ -1064,8 +1064,8 @@ How to read this: [README](README.md).
 - Fix: [`e56fbc8b`](https://github.com/anantjain-xyz/wallie-dev/commit/e56fbc8b0be6a872d8229a85f6ac865c14b63082) ([#1139](https://github.com/anantjain-xyz/wallie-dev/pull/1139))
 - Invariant: For every SECURITY DEFINER function in the internal schema, neither PUBLIC nor anon has EXECUTE, and a trigger function has it for no API role.
 - Root cause: default-public-execute-grant
-- Test: `supabase/tests/catalog_access_invariants.sql`, “no internal SECURITY DEFINER function is executable by PUBLIC or anon, nor a trigger one by any API role”
-  - With the bug back: `("internal.can_manage_workspace(uuid)",public) ("internal.can_manage_workspace(uuid)",anon)`
+- Test: `supabase/tests/browser_role_exposure_invariants.sql`, “every SECURITY DEFINER function is closed to PUBLIC and anon, and to authenticated unless it checks the caller”
+- Note: 'no API role can execute an internal SECURITY DEFINER trigger function' in catalog_access_invariants.sql covers the trigger functions. The proof with the bug back, `internal.can_manage_workspace(uuid)` executable by PUBLIC and anon, was recorded while one test in that file held both checks.
 
 ### e56fbc8b-4: Profile email came from the caller instead of the signed-in account
 
@@ -1080,8 +1080,8 @@ How to read this: [README](README.md).
 - Fix: [`e82faf35`](https://github.com/anantjain-xyz/wallie-dev/commit/e82faf35da8b49b09409a92832c8de8e0ce5ef51) ([#1132](https://github.com/anantjain-xyz/wallie-dev/pull/1132))
 - Invariant: For every column of a public table or view whose name says it holds encrypted or cipher data, neither anon nor authenticated has SELECT on it.
 - Root cause: table-wide-grant-exposes-secret-column
-- Test: `supabase/tests/tenant_isolation_invariants.sql`, “no browser role can read a public column that holds ciphertext”
-  - With the bug back: `(authenticated,user_codex_credentials,encrypted_credential)`
+- Test: `supabase/tests/schema_invariants.sql`, “authenticated and anon can read no ciphertext, secret, or token column”
+  - With the bug back: `(public.user_codex_credentials.encrypted_credential)`
 
 ### e82faf35-2: save_workspace_repository_profile executable by anonymous callers
 
@@ -1143,7 +1143,7 @@ How to read this: [README](README.md).
 - Root cause: missing-rls-lockdown
 - Test: `supabase/tests/browser_role_exposure_invariants.sql`, “a browser role holds a table privilege only for a command that a row policy filters”
   - With the bug back: `(anon,workspace_agent_config,SELECT) (anon,workspace_agent_config,INSERT)`
-- Note: Not every service-only table has an explicit deny policy: 49 public tables rely on RLS with no policy, which denies every row just the same. The test asserts the effective rule, which covers the workspace_agent_config broad grant and any grant later added to a service-only table.
+- Note: Service-only tables have no policy; with RLS enabled, that denies every row. The test asserts the effective rule, which covers the workspace_agent_config broad grant and any grant later added to a service-only table.
 
 ### ff0c2ff4-3: Automation history linked to the current revision instead of the one that fired
 

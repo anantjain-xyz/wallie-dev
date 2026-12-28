@@ -7,11 +7,6 @@ set local "request.jwt.claim.role" = 'service_role';
 select public.set_git_continuity_release(true, revision, 'Retry invariant fixture')
 from public.get_git_continuity_release_state() where not enabled;
 
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
-
 create function pg_temp.start_job(target_job uuid) returns uuid language plpgsql as $$
 declare owner public.sessions; started uuid;
 begin

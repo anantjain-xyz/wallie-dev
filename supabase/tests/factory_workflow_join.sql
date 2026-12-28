@@ -6,8 +6,9 @@ select no_plan();
 \set op651_parallel_only false
 \set op652_join_evidence true
 \ir fixtures/factory_workflow_branch.psql
+\ir fixtures/factory_workflow_join_evidence.psql
 
--- Produce real private branch checkpoints using the merged OP651 intake.
+-- Produce real private branch checkpoints through the branch admission commands.
 create function pg_temp.retain_join_branch(p_scenario text,p_edge text,p_sha text)
 returns uuid language plpgsql as $$
 declare slot record; owner record; group_id uuid; retained uuid;
@@ -59,27 +60,6 @@ returns boolean language sql as $$
     (p_claim->>'generation')::bigint,(p_claim->>'ownershipToken')::uuid,(p_claim->>'joinId')::uuid,
     (p_claim->>'jobId')::uuid,(p_claim->>'runId')::uuid,(p_claim->>'attemptCount')::integer,p_commit,p_tree,
     encode(sha256(convert_to('Joined bundle fixture','UTF8')),'hex'))
-$$;
-
-create function pg_temp.record_join_validation(p_run uuid,p_commit text,p_tree text,p_pass boolean)
-returns void language plpgsql as $$
-begin
-  perform public.pin_session_validation_plan(p_run,p_commit,p_tree,
-    '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
-  perform public.record_session_validation_evidence(p_run,p_commit,p_tree,
-    jsonb_build_array(jsonb_build_object('key','tests','command','pnpm test','provenance','harness',
-      'status',case when p_pass then 'passed' else 'failed' end,'exitCode',case when p_pass then 0 else 1 end,
-      'startedAt',clock_timestamp(),'completedAt',clock_timestamp(),'commitSha',p_commit,'treeSha',p_tree,
-      'finalCommitSha',p_commit,'finalTreeSha',p_tree,'reportKeys','[]'::jsonb,'missingRequiredReports','[]'::jsonb)));
-end;
-$$;
-
-create function pg_temp.prepare_join(p_claim jsonb,p_commit text)
-returns boolean language sql as $$
-  select public.prepare_run_source_and_checkpoint_publication((p_claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
-    repeat('a',40),p_commit,'',
-    encode(sha256(convert_to('Joined bundle fixture','UTF8')),'hex'),encode(convert_to('Joined bundle fixture','UTF8'),'base64'),
-    (p_claim->>'artifactVersion')::integer,'Joined output with exact validation.',(p_claim->>'deadlineAt')::timestamptz)
 $$;
 
 create function pg_temp.settle_join(p_claim jsonb,p_outcome text,p_detail jsonb)

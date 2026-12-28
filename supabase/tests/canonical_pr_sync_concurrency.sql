@@ -61,15 +61,7 @@ $$;
 commit;
 begin;
 
-create function pg_temp.wait_canonical_lock(target_application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
-  while not exists(select 1 from pg_catalog.pg_stat_activity where application_name=target_application and wait_event_type='Lock') loop
-    if clock_timestamp()>deadline then raise exception 'Expected canonical lock not reached by %',target_application; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('canonical_owner',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('canonical_contender',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -98,7 +90,7 @@ select extensions.dblink_send_query('canonical_contender',format($q$
   from public.session_pr_operations operation join public.sessions s on s.id=operation.session_id
   where s.workspace_id='498c0000-0000-4000-8000-000000000001' and s.title='Canonical PR race observation'
 $q$,(select observation_id from canonical_race_context where label='observation')));
-select pg_temp.wait_canonical_lock('canonical_contender');
+select pg_temp.wait_for_lock('canonical_contender');
 select extensions.dblink_exec('canonical_owner','commit');
 select is((select applied from extensions.dblink_get_result('canonical_contender') as result(applied boolean)),false,
   'older publisher cannot receipt after a newer equal-time observation completed and cleared its token');
@@ -158,7 +150,7 @@ select extensions.dblink_send_query('canonical_contender',$q$
   select public.begin_workspace_deletion('498c0000-0000-4000-8000-000000000001',
     '498c0000-0000-4000-8000-000000000002','Canonical PR race fixture')
 $q$);
-select pg_temp.wait_canonical_lock('canonical_contender');
+select pg_temp.wait_for_lock('canonical_contender');
 select extensions.dblink_exec('canonical_owner','commit');
 select ok((select requested_at is not null from extensions.dblink_get_result('canonical_contender') as result(requested_at timestamptz)),
   'deletion request proceeds after the publisher commits its durable lease');

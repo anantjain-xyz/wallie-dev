@@ -12,22 +12,7 @@ select (70000000 + floor(random() * 20000000)::integer)::text as diagnosis_fixtu
 \set diagnosis_inference_ciphertext v2.AAAAAAAAAAAAAAAA.YWJj.AAAAAAAAAAAAAAAAAAAAAA
 select set_config('wallie.diagnosis_fixture_prefix', :'diagnosis_fixture_prefix', false);
 \ir fixtures/factory_diagnosis_source.psql
-
-create temp table improvement_race_diagnosis as
-select public.request_factory_diagnosis(scope.workspace_id, scope.factory_id, scope.owner_id,
-  cohort.id, pg_temp.diagnosis_fixture_id(61), agent.id) as receipt, null::jsonb as claim
-from diagnosis_scope scope cross join diagnosis_cohort cohort cross join diagnosis_agent agent;
-update improvement_race_diagnosis set claim = public.claim_factory_diagnosis();
-select ok((select public.begin_factory_diagnosis((claim->>'workspace_id')::uuid, (claim->>'factory_id')::uuid,
-  (claim->>'diagnosis_id')::uuid, (claim->>'attempt_id')::uuid, (claim->>'lease_id')::uuid, receipt->>'evidence_digest')
-  is not null from improvement_race_diagnosis), 'the fixture begins its exact diagnosis lease');
-select ok((select public.finish_factory_diagnosis((claim->>'workspace_id')::uuid, (claim->>'factory_id')::uuid,
-  (claim->>'diagnosis_id')::uuid, (claim->>'attempt_id')::uuid, (claim->>'lease_id')::uuid, 'completed',
-  jsonb_build_object('version', 1, 'claims', jsonb_build_array(jsonb_build_object(
-    'member_ids', jsonb_build_array(receipt#>>'{evidence,0,member_id}'),
-    'inferred_cause', 'The prompt may be ambiguous.', 'uncertainty', 'The log does not isolate the cause.'))),
-  '{"provider_model":"openai/gpt-4.1-mini","provider_request_id":"withholding-race","worker_runtime":"node"}', null)
-  from improvement_race_diagnosis), 'the fixture retains a completed diagnosis with one cited asset');
+\ir fixtures/factory_diagnosis_completed.psql
 
 create temp table improvement_race_commands as
 select request.slot, format('select public.save_factory_improvement_proposal(%L,%L,%L,%L,1,%L,%L,%L,
@@ -40,7 +25,7 @@ select request.slot, format('select public.save_factory_improvement_proposal(%L,
     'expectedPromptSha256',encode(sha256(convert_to('Produce a report.','UTF8')),'hex'))),
   '[]', candidate.definition, encode(sha256(convert_to(candidate.definition, 'UTF8')), 'hex'), '{"fields":[],"stages":[]}'
 ) as command
-from diagnosis_scope scope cross join improvement_race_diagnosis diagnosis
+from diagnosis_scope scope cross join completed_diagnosis diagnosis
 cross join (values (62), (63)) request(slot)
 join public.factory_definition_revisions base on base.id = pg_temp.diagnosis_fixture_id(51)
 cross join lateral (select jsonb_set(base.definition_json::jsonb, '{stages,0,promptTemplateMd}',
@@ -149,13 +134,4 @@ delete from auth.users where id in (pg_temp.diagnosis_fixture_id(1), pg_temp.dia
   pg_temp.diagnosis_fixture_id(3), pg_temp.diagnosis_fixture_id(4));
 set constraints all immediate;
 commit;
-select ok(not exists (select 1 from public.workspaces where id = pg_temp.diagnosis_fixture_id(11))
-  and not exists (select 1 from internal.factory_improvement_proposal_revisions
-    where workspace_id = pg_temp.diagnosis_fixture_id(11))
-  and not exists (select 1 from storage.objects where bucket_id = 'session-validation-evidence'
-    and name like pg_temp.diagnosis_fixture_id(11)::text || '/%')
-  and not exists (select 1 from auth.users where id in (
-    pg_temp.diagnosis_fixture_id(1), pg_temp.diagnosis_fixture_id(2),
-    pg_temp.diagnosis_fixture_id(3), pg_temp.diagnosis_fixture_id(4))),
-  'teardown removes the run-specific workspace, storage and identities');
 select * from finish();

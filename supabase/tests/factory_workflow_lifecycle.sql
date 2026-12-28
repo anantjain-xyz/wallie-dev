@@ -20,7 +20,7 @@ create function pg_temp.read_lifecycle(p_scenario text) returns jsonb language s
   from lifecycle_roots root where root.scenario = p_scenario
 $$;
 
-insert into auth.users(id, email) values (pg_temp.workflow_fixture_id(50), 'op650-' || current_setting('wallie.workflow_lifecycle_fixture') || '-member@example.test');
+insert into auth.users(id, email) values (pg_temp.workflow_fixture_id(50), 'op650-lifecycle-member@example.test');
 insert into public.workspace_members(id, workspace_id, user_id, kind, role)
 values (pg_temp.workflow_fixture_id(51), pg_temp.workflow_fixture_id(11), pg_temp.workflow_fixture_id(50), 'human', 'member');
 select throws_ok($$select public.control_factory_workflow_lifecycle_for_user(

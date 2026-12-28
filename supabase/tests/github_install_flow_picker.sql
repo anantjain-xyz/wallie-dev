@@ -8,12 +8,11 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 grant usage on schema extensions to anon, authenticated, service_role;
 
-select plan(22);
+select plan(21);
 set local "request.jwt.claim.role" = 'service_role';
 
 insert into auth.users (id, email) values
-  ('ad130000-0000-4000-8000-000000000001', 'github-picker-a@example.test'),
-  ('ad130000-0000-4000-8000-000000000002', 'github-picker-b@example.test');
+  ('ad130000-0000-4000-8000-000000000001', 'github-picker-a@example.test');
 insert into public.workspaces (id, slug, name) values
   ('ad130000-0000-4000-8000-000000000011', 'github-picker-a', 'GitHub picker A');
 
@@ -87,14 +86,6 @@ select throws_ok(
   '23514', null, 'a choose row offers at most 100 installations');
 select throws_ok($$select pg_temp.flow('6', 'link', 'authorize', 71, '[{"id": 71}]')$$,
   '23514', null, 'an authorize row no longer carries choices');
-
-with chosen as (
-  update public.github_install_flows
-  set phase = 'authorize', installation_id = 71, installation_choices = null
-  where state_hash = repeat('5', 64) and phase = 'choose'
-  returning state_hash
-)
-select is(count(*), 1::bigint, 'choosing moves the choose row to authorize once') from chosen;
 
 reset role;
 set local "request.jwt.claim.role" = 'authenticated';

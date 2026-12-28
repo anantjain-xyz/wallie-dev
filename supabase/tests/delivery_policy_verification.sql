@@ -4,23 +4,6 @@ select no_plan();
 set local request.jwt.claim.role='service_role';
 
 \ir fixtures/canonical_pr.psql
-create function pg_temp.pr_fixture(label text,output_sha text default repeat('b',40))
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Synchronize accepted code','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',null);
-  started:=pg_temp.pr_start(fixture.job_id);
-  perform pg_temp.pr_publish(fixture.job_id,started,output_sha);
-  return fixture.session_id;
-end;
-$$;
-create function pg_temp.delivery_requirements(mode text default 'code') returns jsonb language sql as $$
- select jsonb_build_object('version',1,'deliveryMode',mode,'requiredChecks',jsonb_build_array('CI'),
- 'minimumApprovals',1,'requireCodeOwnerReview',false,'requireResolvedThreads',true,
- 'requiredEvidence',jsonb_build_array('tests'),'freshnessSeconds',3600,'requireArtifactApprovalForDelivery',true);
-$$;
 
 select is((select count(*) from public.delivery_policy_revisions),0::bigint,'legacy pipelines receive no invented policy revision');
 select is((select count(*) from public.session_pr_verification_results),0::bigint,'legacy sessions receive no invented verification history');
@@ -29,20 +12,20 @@ create temp table first_policy as select * from public.save_delivery_policy(
  'b1b2c3d4-0001-4000-8000-000000000001',(select id from fixture_pipeline),
  'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements());
 select is((select revision from first_policy),1::bigint,'first policy has explicit revision one');
-select is(pg_temp.pr_failure_state($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$),'PT409',
+select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
+ (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$,'PT409',null,
  'stale policy save cannot overwrite a newer revision');
-select is(pg_temp.pr_failure_state($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),gen_random_uuid(),1,pg_temp.delivery_requirements())$$),'42501',
+select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
+ (select id from fixture_pipeline),gen_random_uuid(),1,pg_temp.delivery_requirements())$$,'42501','Active workspace manager required.',
  'service callers must name a real active workspace manager');
-select is(pg_temp.pr_failure_state($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),'a1b2c3d4-0002-4000-8000-000000000002',1,pg_temp.delivery_requirements())$$),'42501',
+select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
+ (select id from fixture_pipeline),'a1b2c3d4-0002-4000-8000-000000000002',1,pg_temp.delivery_requirements())$$,'42501','Active workspace manager required.',
  'ordinary active members cannot edit delivery requirements through a privileged proxy');
-select is(pg_temp.pr_failure_state($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- gen_random_uuid(),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$),'42501',
+select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
+ gen_random_uuid(),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$,'42501','Delivery policy pipeline is unavailable.',
  'unknown or foreign pipeline cannot be configured');
-select is(pg_temp.pr_failure_state($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',1,pg_temp.delivery_requirements()-'requiredChecks')$$),'23514',
+select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
+ (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',1,pg_temp.delivery_requirements()-'requiredChecks')$$,'23514',null,
  'missing check requirements never default to successful verification');
 select ok(not internal.valid_delivery_requirements(pg_temp.delivery_requirements()||'{"requiredChecks":["CI","CI"]}'),
  'duplicate check names cannot imply additional successful checks');
@@ -50,14 +33,14 @@ select ok(not internal.valid_delivery_requirements(pg_temp.delivery_requirements
  'freshness must be explicitly bounded');
 select ok(not internal.valid_delivery_requirements(pg_temp.delivery_requirements()||'{"minimumApprovals":0.5}'),
  'fractional approval counts are invalid');
-select is(pg_temp.pr_failure_state($$update public.delivery_policy_revisions set requirements=pg_temp.delivery_requirements('analysis')$$),'23514',
+select throws_ok($$update public.delivery_policy_revisions set requirements=pg_temp.delivery_requirements('analysis')$$,'23514',null,
  'privileged callers cannot rewrite policy history');
-select is(pg_temp.pr_failure_state($$delete from public.delivery_policy_revisions$$),'23514','policy history cannot be deleted directly');
+select throws_ok($$delete from public.delivery_policy_revisions$$,'23514',null,'policy history cannot be deleted directly');
 
 create temp table code_fixture as select pg_temp.pr_fixture('Delivery verification policy') as session_id;
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_observation(
+select throws_ok($$select public.record_pr_verification_observation(
  'b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from first_policy),
- null,null,null,null,null,null,null,0,'github','{}',now())$$),'23514',
+ null,null,null,null,null,null,null,0,'github','{}',now())$$,'23514',null,
  'code delivery cannot record successful-looking observations without a canonical PR');
 select public.claim_session_pr_sync((select session_id from code_fixture));
 create temp table verification_operation as
@@ -79,16 +62,16 @@ create temp table code_observation as select observation.* from public.session_p
  (select checkpoint_run_id from verification_operation),0,'readiness','{"githubAccess":"available","checks":"passed","reviews":"passed","evidence":"passed","threads":"passed"}',now()) observation
  where e.id=(select epoch_id from verification_operation);
 
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_observation(
+select throws_ok($$select public.record_pr_verification_observation(
  'b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from first_policy),
  '12b2c3d4-0001-4000-8000-000000000001','wrong/repository',(select pr_epoch_id from code_observation),505,
- repeat('b',40),repeat('a',40),(select checkpoint_run_id from code_observation),0,'github','{}',now())$$),'23514',
+ repeat('b',40),repeat('a',40),(select checkpoint_run_id from code_observation),0,'github','{}',now())$$,'23514',null,
  'canonical PR observations cannot mix repository identity from another source');
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_observation(
+select throws_ok($$select public.record_pr_verification_observation(
  'b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from first_policy),
  '12b2c3d4-0001-4000-8000-000000000001',(select repository_full_name from code_observation),
  (select pr_epoch_id from code_observation),999,repeat('b',40),repeat('a',40),(select checkpoint_run_id from code_observation),0,
- 'github','{}',now())$$),'23514','a different PR number cannot borrow canonical checkpoint evidence');
+ 'github','{}',now())$$,'23514',null,'a different PR number cannot borrow canonical checkpoint evidence');
 
 create function pg_temp.verification_attempt(payload jsonb,source text default 'readiness') returns text language plpgsql as $$
 declare prior public.session_pr_verification_observations; inserted public.session_pr_verification_observations;
@@ -129,13 +112,13 @@ select ok((select is_current from public.session_pr_verification_currentness whe
 
 select is((select phase_status::text from public.sessions where id=(select session_id from code_fixture)),'awaiting_review',
  'recording PR readiness does not approve a stage or require generic artifact approval');
-select is(pg_temp.pr_failure_state($$update public.session_pr_verification_observations set payload='{}'$$),'23514',
+select throws_ok($$update public.session_pr_verification_observations set payload='{}'$$,'23514',null,
  'verification observations are immutable even to privileged SQL');
-select is(pg_temp.pr_failure_state($$update public.session_pr_verification_results set state='merged'$$),'23514',
+select throws_ok($$update public.session_pr_verification_results set state='merged'$$,'23514',null,
  'results cannot be rewritten into a different readiness state');
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_result((select id from code_observation),'not_applicable','[]')$$),'23514',
+select throws_ok($$select public.record_pr_verification_result((select id from code_observation),'not_applicable','[]')$$,'23514',null,
  'code delivery cannot use analysis not-applicable state');
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_result((select id from code_observation),'ready','["CI failed"]')$$),'23514',
+select throws_ok($$select public.record_pr_verification_result((select id from code_observation),'ready','["CI failed"]')$$,'23514',null,
  'ready results cannot carry known blockers');
 
 create temp table second_policy as select * from public.save_delivery_policy(
@@ -152,7 +135,7 @@ create temp table analysis_observation as select * from public.record_pr_verific
 create temp table analysis_result as select * from public.record_pr_verification_result((select id from analysis_observation),'not_applicable','[]');
 select ok((select is_current from public.session_pr_verification_currentness where id=(select id from analysis_result)),
  'analysis-only policy can explicitly produce not-applicable without a repository or PR identity');
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_result((select id from analysis_observation),'ready','[]')$$),'23514',
+select throws_ok($$select public.record_pr_verification_result((select id from analysis_observation),'ready','[]')$$,'23514',null,
  'analysis-only not-applicable does not masquerade as a ready code PR');
 create temp table stale_observation as select * from public.record_pr_verification_observation(
  'b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from second_policy),
@@ -163,9 +146,9 @@ select ok(not (select is_current from public.session_pr_verification_currentness
 update public.sessions set artifact_review_revision=artifact_review_revision+1 where id=(select session_id from code_fixture);
 select ok(not (select is_current from public.session_pr_verification_currentness where id=(select id from analysis_result)),
  'review changes invalidate observations of an earlier review revision');
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_observation(
+select throws_ok($$select public.record_pr_verification_observation(
  'b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from second_policy),
- null,null,null,null,null,null,null,0,'readiness','{}',now()+interval '1 hour')$$),'23514',
+ null,null,null,null,null,null,null,0,'readiness','{}',now()+interval '1 hour')$$,'23514',null,
  'future timestamps cannot extend freshness');
 
 grant select on fixture_pipeline,first_policy,code_fixture,code_observation to authenticated,service_role;
@@ -176,21 +159,21 @@ select is((select count(*) from public.delivery_policy_revisions where pipeline_
  'active workspace members can inspect versioned policy history');
 select is((select count(*) from public.session_pr_verification_observations where session_id=(select session_id from code_fixture)),4::bigint,
  'active workspace members can inspect their verification evidence');
-select is(pg_temp.pr_failure_state($$insert into public.session_pr_verification_results(workspace_id,session_id,observation_id,state,blockers)
- values('b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from code_observation),'ready','[]')$$),'42501',
+select throws_ok($$insert into public.session_pr_verification_results(workspace_id,session_id,observation_id,state,blockers)
+ values('b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture),(select id from code_observation),'ready','[]')$$,'42501',null,
  'members cannot publish their own successful verification result');
-select is(pg_temp.pr_failure_state($$update public.delivery_policy_revisions set revision=99$$),'42501',
+select throws_ok($$update public.delivery_policy_revisions set revision=99$$,'42501',null,
  'members cannot rewrite policy revisions');
-select is(pg_temp.pr_failure_state($$delete from public.session_pr_verification_results$$),'42501',
+select throws_ok($$delete from public.session_pr_verification_results$$,'42501',null,
  'members cannot erase verification results');
-select is(pg_temp.pr_failure_state($$insert into public.session_pr_verification_observations(workspace_id,session_id,policy_revision_id,
+select throws_ok($$insert into public.session_pr_verification_observations(workspace_id,session_id,policy_revision_id,
  artifact_review_revision,source,payload,observed_at) values('b1b2c3d4-0001-4000-8000-000000000001',
- (select session_id from code_fixture),(select id from first_policy),0,'readiness','{}',now())$$),'42501',
+ (select session_id from code_fixture),(select id from first_policy),0,'readiness','{}',now())$$,'42501',null,
  'members cannot invent observation payloads');
-select is(pg_temp.pr_failure_state($$select public.record_pr_verification_result((select id from code_observation),'ready','[]')$$),'42501',
+select throws_ok($$select public.record_pr_verification_result((select id from code_observation),'ready','[]')$$,'42501',null,
  'privileged verification RPC is unavailable to browser clients');
-select is(pg_temp.pr_failure_state($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',2,pg_temp.delivery_requirements())$$),'42501',
+select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
+ (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',2,pg_temp.delivery_requirements())$$,'42501','permission denied for function save_delivery_policy',
  'even workspace managers configure policies through the authorized server route');
 reset role;
 insert into auth.users(id,email) values('50500000-0000-4000-8000-000000000001','delivery-outsider@example.test');
@@ -208,12 +191,12 @@ select is((select count(*) from public.session_pr_verification_currentness where
  'security-invoker currentness view preserves tenant isolation');
 reset role;
 set local role anon;
-select is(pg_temp.pr_failure_state($$select * from public.delivery_policies$$),'42501','anonymous callers cannot read policies');
-select is(pg_temp.pr_failure_state($$select * from public.session_pr_verification_observations$$),'42501','anonymous callers cannot read observations');
-select is(pg_temp.pr_failure_state($$select * from public.session_pr_verification_currentness$$),'42501','anonymous callers cannot query result currentness');
+select throws_ok($$select * from public.delivery_policies$$,'42501',null,'anonymous callers cannot read policies');
+select throws_ok($$select * from public.session_pr_verification_observations$$,'42501',null,'anonymous callers cannot read observations');
+select throws_ok($$select * from public.session_pr_verification_currentness$$,'42501',null,'anonymous callers cannot query result currentness');
 reset role;
 set local role service_role;
-select is(pg_temp.pr_failure_state($$delete from public.session_pr_verification_observations$$),'42501',
+select throws_ok($$delete from public.session_pr_verification_observations$$,'42501',null,
  'service-role callers also use append-only verification RPCs instead of direct table writes');
 reset role;
 set local request.jwt.claim.role='service_role';
@@ -243,7 +226,7 @@ create temp table purge_observation as select * from public.record_pr_verificati
  '50500000-0000-4000-8000-000000000010','50500000-0000-4000-8000-000000000013',(select id from purge_policy),
  null,null,null,null,null,null,null,0,'readiness','{}',now());
 select public.record_pr_verification_result((select id from purge_observation),'not_applicable','[]');
-select is(pg_temp.pr_failure_state($$delete from public.session_pr_verification_observations where id=(select id from purge_observation)$$),'23514',
+select throws_ok($$delete from public.session_pr_verification_observations where id=(select id from purge_observation)$$,'23514',null,
  'explicit observation deletion is denied while the owning session exists');
 select lives_ok($$delete from public.sessions where id='50500000-0000-4000-8000-000000000013'$$,
  'owning session purge cascades through immutable observations and results');

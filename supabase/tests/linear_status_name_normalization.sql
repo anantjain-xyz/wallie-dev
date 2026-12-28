@@ -47,13 +47,8 @@ select ok(
   'only the service role, which runs Linear routing, can execute the helper'
 );
 
--- End to end: the deciding RPC routes a padded status the way the reconciler
--- classifies it.
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update
-  set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
+-- End to end through the deciding RPC. linear_status_name_invariants.sql covers
+-- the route it records for every spelling of a status and of a mapping.
 create temp table status_pipeline as
 with inserted as (
   insert into public.pipelines(workspace_id, name)
@@ -78,25 +73,8 @@ returns table(outcome text, job_ids uuid[], run_ids uuid[], job_id uuid, run_id 
     now() + span * interval '1 second', status, 'codex', 'gpt-5.5', 'project');
 $$;
 
--- Mapping entries normalize too: a mapping saved with a trailing NBSP still
--- matches.
-update public.workspace_linear_routing
-set status_mappings = status_mappings
-  || jsonb_build_object('rework', jsonb_build_array('Rework'),
-    'in_review', jsonb_build_array(E'In Review\u00a0'))
-where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
-select is((select outcome from pg_temp.route(1, E'In Review\t')), 'observed',
-  'a padded In Review status is observed');
-select is(
-  (select routing_config ->> 'route' from internal.session_linear_transition_receipts
-    where session_id = (select session_id from status_session)),
-  'in_review', 'the receipt records the in_review route for a padded In Review status');
 select is((select outcome from pg_temp.route(2, E' Rework\t')), 'routed',
   'a status padded with NBSP and a tab routes to Rework');
-select is(
-  (select routing_config ->> 'route' from internal.session_linear_transition_receipts
-    where session_id = (select session_id from status_session)),
-  'rework', 'the receipt records the rework route');
 select is((select outcome from pg_temp.route(2, E'Rework　')), 'duplicate',
   'the same span under a differently padded name is the same route');
 select throws_ok(

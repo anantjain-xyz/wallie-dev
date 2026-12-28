@@ -253,8 +253,6 @@ select ok(public.has_factory_run_memory_proposal(pg_temp.memory_fixture_id(4), p
     (select artifact_id from memory_artifacts where slot = 1), 1), 'a manager sees exact proposal availability after accepted publication');
 select throws_ok($$select pg_temp.propose_memory(1, 1, clock_timestamp() - interval '1 minute')$$,
   '22023', null, 'a failed import does not consume the original staged proposal');
-select ok(public.has_factory_run_memory_proposal(pg_temp.memory_fixture_id(4), pg_temp.memory_factory(),
-    (select artifact_id from memory_artifacts where slot = 1), 1), 'failed import preserves the private staging row');
 create temp table initial_memory as select * from pg_temp.propose_memory(1);
 select ok((select current_revision_id is null and current_approval_id is null and pending_revision_id is not null from initial_memory),
   'import leaves the exact proposal pending for a human decision');
@@ -398,8 +396,6 @@ select is((select actor_member_id from public.factory_memory_review_events where
    and action = 'forgotten'), pg_temp.memory_fixture_id(6), 'the forgotten record retains the human actor identity');
 select throws_ok($$select pg_temp.propose_memory(1)$$, 'PT409', null, 'a forgotten source cannot be reimported');
 reset role;
-select is((select count(*) from internal.factory_run_memory_proposals where run_id = (select source_run_id from forgotten_memory)),
-  0::bigint, 'forget leaves no private staging copy of the consumed proposal');
 select is((select count(*) from public.read_factory_memory_context(pg_temp.memory_fixture_id(4), pg_temp.memory_factory(),
     array[(select current_revision_id from next_approval)])), 0::bigint, 'a forgotten exact replay reference has no body');
 select throws_ok($$

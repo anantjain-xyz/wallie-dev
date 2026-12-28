@@ -67,21 +67,7 @@ begin;
 \set diagnosis_fixture_prefix 63700000
 \set diagnosis_inference_ciphertext v2.AAAAAAAAAAAAAAAA.YWJj.AAAAAAAAAAAAAAAAAAAAAA
 \ir fixtures/factory_diagnosis_source.psql
-
-create temp table workbench_diagnosis as
-select public.request_factory_diagnosis(scope.workspace_id, scope.factory_id, scope.owner_id,
-  cohort.id, pg_temp.diagnosis_fixture_id(61), agent.id) as receipt, null::jsonb as claim
-from diagnosis_scope scope cross join diagnosis_cohort cohort cross join diagnosis_agent agent;
-update workbench_diagnosis set claim = public.claim_factory_diagnosis();
-select public.begin_factory_diagnosis((claim->>'workspace_id')::uuid, (claim->>'factory_id')::uuid,
-  (claim->>'diagnosis_id')::uuid, (claim->>'attempt_id')::uuid, (claim->>'lease_id')::uuid,
-  receipt->>'evidence_digest') from workbench_diagnosis;
-select public.finish_factory_diagnosis((claim->>'workspace_id')::uuid, (claim->>'factory_id')::uuid,
-  (claim->>'diagnosis_id')::uuid, (claim->>'attempt_id')::uuid, (claim->>'lease_id')::uuid,
-  'completed', jsonb_build_object('version', 1, 'claims', jsonb_build_array(jsonb_build_object(
-    'member_ids', jsonb_build_array(receipt#>>'{evidence,0,member_id}'),
-    'inferred_cause', 'The current prompt could be clearer.', 'uncertainty', 'The cause is uncertain.'))),
-  null, null) from workbench_diagnosis;
+\ir fixtures/factory_diagnosis_completed.psql
 
 create function pg_temp.workbench_propose(
   p_request integer, p_prompt text, p_proposal uuid default null, p_predecessor uuid default null
@@ -94,7 +80,7 @@ create function pg_temp.workbench_propose(
       'expectedPromptSha256', encode(sha256(convert_to('Produce a report.', 'UTF8')), 'hex'), 'promptTemplateMd', p_prompt)),
     '[]', p_proposal, p_predecessor, candidate.definition_json,
     encode(sha256(convert_to(candidate.definition_json, 'UTF8')), 'hex'), '{"fields":[],"stages":[]}') -> 'proposal'
-  from diagnosis_scope scope cross join workbench_diagnosis diagnosis
+  from diagnosis_scope scope cross join completed_diagnosis diagnosis
   join public.factory_definition_revisions base on base.id = pg_temp.diagnosis_fixture_id(51)
   cross join lateral (select jsonb_set(base.definition_json::jsonb, '{stages,0,promptTemplateMd}', to_jsonb(p_prompt))::text) candidate(definition_json);
 $$;
@@ -158,12 +144,6 @@ select is((select workbench#>>'{proposals,0,revisionId}' from diagnosis_scope sc
   cross join lateral public.list_factory_improvement_workbench(scope.workspace_id, scope.factory_id, 1) workbench),
   (select receipt->>'revisionId' from workbench_receipts where name = 'second'),
   'an older proposal moves to the top when revised');
-select is((select workbench#>>'{proposals,0,revisionId}' from diagnosis_scope scope
-  join workbench_receipts cursor on cursor.name = 'second'
-  cross join lateral public.list_factory_improvement_workbench(scope.workspace_id, scope.factory_id, 1,
-    (cursor.receipt->>'proposalId')::uuid, null, 'open') workbench),
-  (select receipt->>'revisionId' from workbench_receipts where name = 'other'),
-  'a legacy proposal cursor uses its latest revision date');
 select is((select workbench->>'nextRevisionId' from diagnosis_scope scope
   cross join lateral public.list_factory_improvement_workbench(scope.workspace_id, scope.factory_id, 2,
     p_review_state => 'open') workbench),

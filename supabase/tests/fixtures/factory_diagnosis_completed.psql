@@ -1,0 +1,15 @@
+-- One completed diagnosis with one cited claim, over the factory_diagnosis_source.psql cohort.
+create temp table completed_diagnosis as
+select public.request_factory_diagnosis(scope.workspace_id, scope.factory_id, scope.owner_id,
+  cohort.id, pg_temp.diagnosis_fixture_id(61), agent.id) as receipt, null::jsonb as claim
+from diagnosis_scope scope cross join diagnosis_cohort cohort cross join diagnosis_agent agent;
+update completed_diagnosis set claim = public.claim_factory_diagnosis();
+select public.begin_factory_diagnosis((claim->>'workspace_id')::uuid, (claim->>'factory_id')::uuid,
+  (claim->>'diagnosis_id')::uuid, (claim->>'attempt_id')::uuid, (claim->>'lease_id')::uuid,
+  receipt->>'evidence_digest') from completed_diagnosis;
+select public.finish_factory_diagnosis((claim->>'workspace_id')::uuid, (claim->>'factory_id')::uuid,
+  (claim->>'diagnosis_id')::uuid, (claim->>'attempt_id')::uuid, (claim->>'lease_id')::uuid,
+  'completed', jsonb_build_object('version', 1, 'claims', jsonb_build_array(jsonb_build_object(
+    'member_ids', jsonb_build_array(receipt#>>'{evidence,0,member_id}'),
+    'inferred_cause', 'The current prompt could be clearer.', 'uncertainty', 'The cause is uncertain.'))),
+  null, null) from completed_diagnosis;

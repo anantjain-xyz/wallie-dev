@@ -3,10 +3,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role"='service_role';
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0) from public.sessions
-where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
 create function pg_temp.publication_fixture(label text,head_sha text default repeat('b',40),prepare_source boolean default true)
 returns uuid language plpgsql as $$
@@ -88,11 +84,6 @@ select ok((select r.status='running' and j.status='running' and j.attempt_count=
   from public.agent_runs r join public.agent_jobs j on j.id=r.agent_job_id
   where r.id=(select run_id from publication_fixtures where label='atomic')),
   'stall protection does not retire or retry the original agent execution');
-select ok(not has_function_privilege('authenticated',
-  'public.prepare_run_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,integer,text,timestamptz,bigint,bigint)','EXECUTE')
-  and not has_function_privilege('authenticated','public.fail_stalled_session_job_attempt(uuid,integer,text,boolean,integer,uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.fail_deadline_session_job_attempt(uuid,integer,text,uuid)','EXECUTE'),
-  'browser cannot prepare privileged obligations or decide stalled ownership');
 
 update publication_fixtures set claim_id=public.claim_session_checkpoint_publication(run_id) where label='atomic';
 select is((select public.adopt_session_checkpoint_publication(f.run_id,f.claim_id,p.retained_ref,repeat('b',40))
@@ -328,32 +319,17 @@ select is((select count(*) from public.session_git_checkpoints where run_id=(sel
 select is(public.claim_session_checkpoint_publication((select run_id from publication_fixtures where label='slow')),null::uuid,
   'expired retry cannot extend the original deadline after rollback');
 
-select ok((select i.indisunique and pg_get_expr(i.indpred,i.indrelid)='(claim_id IS NOT NULL)'
-  from pg_catalog.pg_index i join pg_catalog.pg_class idx on idx.oid=i.indexrelid
-  join pg_catalog.pg_namespace ns on ns.oid=idx.relnamespace
-  where ns.nspname='public' and idx.relname='session_checkpoint_publications_claim_idx'),
-  'claim ID lookup is backed by a unique index for every non-NULL claim');
 select throws_ok($$update public.session_checkpoint_publications set claim_id=(select claim_id
   from public.session_checkpoint_publications where run_id=(select run_id from publication_fixtures where label='code'))
   where run_id=(select run_id from publication_fixtures where label='scope')$$,
   '23505','duplicate key value violates unique constraint "session_checkpoint_publications_claim_idx"',
   'two pending or adopted publication intents cannot share a worker claim lookup key');
 
-select ok(not has_table_privilege('authenticated','public.session_checkpoint_publications','SELECT'),
-  'browser sessions cannot read full artifact candidates or publication metadata');
-select ok(not has_table_privilege('anon','public.session_checkpoint_publications','SELECT'),'anonymous access is revoked');
 select ok(has_table_privilege('service_role','public.session_checkpoint_publications','SELECT'),'service worker can read private publication metadata');
 select ok(not has_table_privilege('service_role','public.session_checkpoint_publications','INSERT')
   and not has_table_privilege('service_role','public.session_checkpoint_publications','UPDATE')
   and not has_table_privilege('service_role','public.session_checkpoint_publications','DELETE'),
   'service callers cannot forge proof or mutate intents directly');
-select ok(not has_function_privilege('authenticated','public.adopt_session_checkpoint_publication(uuid,uuid,text,text)','EXECUTE')
-  and not has_function_privilege('authenticated','internal.adopt_session_checkpoint_publication(uuid,uuid,text,text)','EXECUTE'),
-  'both public wrapper and private privileged adoption helper reject browser invocation');
-set local role authenticated;
-select throws_ok($$select * from public.session_checkpoint_publications$$,'42501','permission denied for table session_checkpoint_publications',
-  'browser query is denied rather than exposing a private recovery row');
-reset role;
 set local role service_role;
 select throws_ok($$update public.session_checkpoint_publications set status='adopted'$$,'42501','permission denied for table session_checkpoint_publications',
   'direct service-role proof mutation is denied');

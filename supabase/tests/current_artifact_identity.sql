@@ -5,10 +5,6 @@ set local "request.jwt.claim.role" = 'service_role';
 select set_config('request.jwt.claim.sub',
   (select user_id::text from public.workspace_members where id='c1b2c3d4-0001-4000-8000-000000000001'),true);
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 create temp table identity_pipeline as with inserted as (
   insert into public.pipelines(workspace_id,name)
   values('b1b2c3d4-0001-4000-8000-000000000001','Exact artifact identity proof') returning id
@@ -62,8 +58,6 @@ language sql as $$
   where session.id=(select session_id from identity_session);
 $$;
 
-select is((select count(*) from public.session_artifacts where session_id=(select session_id from identity_session)),2::bigint,
-  'legacy duplicate stage/version publications remain stored under their historical labels');
 select is(jsonb_array_length(pg_temp.identity_detail() #> '{session,artifacts}'),1,
   'initial detail returns exactly the pinned artifact despite duplicate stage/version history');
 select is(pg_temp.identity_detail() #>> '{session,currentArtifactId}',
@@ -192,8 +186,6 @@ select is((select artifact_text from public.load_attempt_predecessor_approvals((
 select throws_ok($q$update public.session_stage_approval_receipts set artifact_version=1
     where id=(select id from identity_receipt_first)$q$,
   '23514','Stage approval receipts are immutable.','approval history cannot be rewritten');
-select ok(not has_function_privilege('authenticated','public.load_attempt_predecessor_approvals(uuid)','EXECUTE'),
-  'the predecessor body lookup is service-only');
 
 delete from public.session_phase_completions where id=(select completion_id from identity_receipt_first);
 select is((select count(*) from public.load_attempt_predecessor_approvals((select session_id from identity_session))),

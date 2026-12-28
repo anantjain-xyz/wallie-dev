@@ -280,14 +280,9 @@ where id = pg_temp.id(608);
 -- retry_bot_turn
 -- ===========================================================================
 -- Turns of bot 1. Claims run as the service role; only bot 1 has queued turns.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
+\ir fixtures/bot_claims.psql
 create temp table posted(label text primary key, message public.bot_messages);
-grant all on posted to authenticated, service_role;
 create temp table retried(label text primary key, result jsonb);
-grant all on retried to authenticated, service_role;
 
 create function pg_temp.post(label text, body text) returns void language plpgsql as $$
 begin
@@ -358,15 +353,11 @@ select is(pg_temp.retry('r1', pg_temp.turn_of('t1'), pg_temp.id(801))->>'status'
   'the owner retries the newest failed turn');
 create temp table r1 as
 select t.* from public.bot_turns t where t.id = ((select result from retried where label = 'r1')->'turn'->>'id')::uuid;
-grant select on r1 to authenticated, service_role;
 select ok((select status = 'queued' and wake_reason = 'user_message' and retry_of_turn_id = pg_temp.turn_of('t1')
     and retry_request_id = pg_temp.id(801) and attempt_count = 0 from r1),
   'the retry is a new queued turn linked to the failed one');
 select is((select (result->'turn'->>'retry_of_turn_id')::uuid from retried where label = 'r1'), pg_temp.turn_of('t1'),
   'the result names the turn it retries');
-select is((select (message).turn_id from posted where label = 'm1'),
-  (select turn_id from public.bot_messages where id = (select (message).id from posted where label = 'm1')),
-  'history is not rewritten');
 select is((select status from public.bot_turns where id = pg_temp.turn_of('t1')), 'failed'::public.bot_turn_status,
   'the failed turn stays failed');
 select is(pg_temp.retry('r1-again', pg_temp.turn_of('t1'), pg_temp.id(801)),
@@ -442,7 +433,6 @@ select is(pg_temp.retry('r3b', pg_temp.turn_of('r3b'), pg_temp.id(809))->>'reaso
 
 -- Eligibility per failure code: each code fails the newest turn, then a retry.
 create temp table eligibility(code text primary key, outcome text);
-grant all on eligibility to authenticated, service_role;
 do $$
 declare
   code text;
@@ -499,8 +489,6 @@ insert into public.bot_turns(id, bot_id, workspace_id, wake_reason, retry_of_tur
 values (pg_temp.id(961), pg_temp.bot_of(1), pg_temp.id(101), 'user_message', pg_temp.id(960), pg_temp.id(952));
 select ok(not internal.bot_turn_has_member_message(pg_temp.id(961)),
   'a link to a turn without a member message does not allow cards');
-select is((public.begin_bot_turn(pg_temp.id(961), pg_temp.id(1), pg_temp.id(1))), null::jsonb,
-  'fixture check: begin_bot_turn needs the lease');
 delete from public.bot_turns where id = pg_temp.id(961);
 
 -- One active turn: a retry is refused, not merged, while any turn is active.

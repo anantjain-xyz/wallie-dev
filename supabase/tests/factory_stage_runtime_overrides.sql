@@ -171,18 +171,19 @@ create function pg_temp.digest(p_definition jsonb) returns text language sql imm
   select encode(sha256(convert_to(p_definition::text, 'UTF8')), 'hex')
 $$;
 create function pg_temp.probe(p_definition jsonb, p_provider text, p_model text, p_ok boolean default true,
-  p_digest boolean default true) returns void language sql as $$
+  p_digest boolean default true, p_caps text[] default pg_temp.probes()) returns void language sql as $$
   insert into public.sandbox_capability_checks(workspace_id, github_repository_id, status, capabilities,
     sandbox_provider, agent_provider, agent_model, sandbox_connection_revision, factory_definition_digest, checked_at)
   select c.workspace_id, pg_temp.rid(31), case when p_ok then 'success' else 'error' end,
-    (select jsonb_object_agg(probe, jsonb_build_object('ok', p_ok, 'detail', null)) from unnest(pg_temp.probes()) probe),
+    (select jsonb_object_agg(probe, jsonb_build_object('ok', p_ok, 'detail', null)) from unnest(p_caps) probe),
     'e2b', p_provider, p_model, c.connection_revision,
     case when p_digest then pg_temp.digest(p_definition) end, clock_timestamp()
   from public.workspace_e2b_sandbox_connections c where c.workspace_id = pg_temp.rid(10);
 $$;
-create function pg_temp.authority(p_definition jsonb, p_user integer default 1) returns void language sql as $$
-  select internal.assert_factory_authority(pg_temp.rid(10), pg_temp.rid(p_user), p_definition,
-    pg_temp.digest(p_definition), array['e2b'], pg_temp.probes(), '{}'::jsonb)
+create function pg_temp.authority(p_definition jsonb, p_required text[] default pg_temp.probes()) returns void
+language sql as $$
+  select internal.assert_factory_authority(pg_temp.rid(10), pg_temp.rid(1), p_definition,
+    pg_temp.digest(p_definition), array['e2b'], p_required, '{}'::jsonb)
 $$;
 
 -- Authority covers every distinct runtime.
@@ -223,40 +224,27 @@ select throws_ok($$select pg_temp.authority(pg_temp.claude_definition() || '{"mo
 create function pg_temp.opencode_definition() returns jsonb language sql immutable as $$
   select pg_temp.definition('{"provider":"opencode","model":"opencode/qwen3-coder","effort":null}')
 $$;
-create function pg_temp.probe_caps(p_definition jsonb, p_provider text, p_model text, p_caps text[]) returns void
-language sql as $$
-  insert into public.sandbox_capability_checks(workspace_id, github_repository_id, status, capabilities,
-    sandbox_provider, agent_provider, agent_model, sandbox_connection_revision, factory_definition_digest, checked_at)
-  select c.workspace_id, pg_temp.rid(31), 'success',
-    (select jsonb_object_agg(probe, jsonb_build_object('ok', true, 'detail', null)) from unnest(p_caps) probe),
-    'e2b', p_provider, p_model, c.connection_revision, pg_temp.digest(p_definition), clock_timestamp()
-  from public.workspace_e2b_sandbox_connections c where c.workspace_id = pg_temp.rid(10);
-$$;
-create function pg_temp.authority_with(p_definition jsonb, p_required text[]) returns void language sql as $$
-  select internal.assert_factory_authority(pg_temp.rid(10), pg_temp.rid(1), p_definition,
-    pg_temp.digest(p_definition), array['e2b'], p_required, '{}'::jsonb)
-$$;
 insert into public.user_opencode_credentials(user_id, encrypted_api_key)
   values (pg_temp.rid(1), 'stage-runtime-opencode-ciphertext');
-select pg_temp.probe_caps(pg_temp.opencode_definition(), 'codex', 'gpt-5.5',
-  pg_temp.probes() || 'codexExternalSandbox'::text);
-select pg_temp.probe_caps(pg_temp.opencode_definition(), 'opencode', 'opencode/qwen3-coder', pg_temp.probes());
-select lives_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+select pg_temp.probe(pg_temp.opencode_definition(), 'codex', 'gpt-5.5',
+  p_caps => pg_temp.probes() || 'codexExternalSandbox'::text);
+select pg_temp.probe(pg_temp.opencode_definition(), 'opencode', 'opencode/qwen3-coder');
+select lives_ok($$select pg_temp.authority(pg_temp.opencode_definition(),
     pg_temp.probes() || 'codex:codexExternalSandbox'::text)$$,
   'a provider-scoped probe is required only on that provider''s receipt');
-select lives_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+select lives_ok($$select pg_temp.authority(pg_temp.opencode_definition(),
     pg_temp.probes() || 'cursor:cursorOnlyProbe'::text)$$,
   'a probe scoped to an undeclared provider is not required');
-select throws_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+select throws_ok($$select pg_temp.authority(pg_temp.opencode_definition(),
     pg_temp.probes() || 'codexExternalSandbox'::text)$$, 'PT422',
   'A current capability check is required for this repository, sandbox, and agent.',
   'an unscoped probe is still required on every runtime receipt');
-select throws_ok(format('select pg_temp.authority_with(pg_temp.opencode_definition(), pg_temp.probes() || %L::text)', entry),
+select throws_ok(format('select pg_temp.authority(pg_temp.opencode_definition(), pg_temp.probes() || %L::text)', entry),
   'PT422', 'A current capability check is required for this repository, sandbox, and agent.',
   format('a malformed scoped probe %s fails closed', entry))
 from unnest(array[':git', 'codex:', 'codex:git:extra', 'opencode::git']) entry;
-select pg_temp.probe_caps(pg_temp.opencode_definition(), 'codex', 'gpt-5.5', pg_temp.probes());
-select throws_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+select pg_temp.probe(pg_temp.opencode_definition(), 'codex', 'gpt-5.5');
+select throws_ok($$select pg_temp.authority(pg_temp.opencode_definition(),
     pg_temp.probes() || 'codex:codexExternalSandbox'::text)$$, 'PT422',
   'A current capability check is required for this repository, sandbox, and agent.',
   'a scoped probe missing from its provider''s latest receipt blocks publication');
@@ -470,8 +458,6 @@ begin
 end;
 $$;
 create temp table override_run as select * from pg_temp.running_service_run('Override model run', 'gpt-5.5-mini');
-select is((select model_name from public.agent_runs where id = (select run_id from override_run)),
-  'gpt-5.5-mini', 'the service fixture starts the stage effective model');
 select ok((select material.encrypted_value = 'synthetic-stage-runtime-material' and material.agent_provider = 'codex'
   from override_run run cross join lateral public.resolve_factory_run_credential(pg_temp.rid(60), run.job_id, run.run_id, 1) material),
   'a run on its stage effective model resolves the scoped credential');

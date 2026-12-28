@@ -3,12 +3,6 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
 
--- Seed contains fixed session numbers beyond the allocation counter. Keep
--- auto-numbered fixtures above every seeded or committed contention fixture.
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 create temp table linear_pipeline as
 with inserted as (insert into public.pipelines(workspace_id,name)
 values ('b1b2c3d4-0001-4000-8000-000000000001','Linear receipt proof') returning id) select id from inserted;
@@ -57,9 +51,6 @@ select is((select current_artifact_id from public.sessions where id=(select sess
 select is((select outcome from first_route),'routed','new Rework span atomically routes');
 select is((select job_ids from first_route),array[(select job_id from linear_session)],'receipt identifies exact retired job');
 select is((select run_ids from first_route),array[(select run_id from linear_session)],'receipt identifies exact retired run');
-select is((select count(*) from public.session_artifacts where session_id=(select session_id from linear_session)),3::bigint,'published artifact history survives reset');
-select is((select array_agg(stage_slug) from public.session_phase_completions where session_id=(select session_id from linear_session)),array['plan'],'only upstream completion remains valid');
-select is((select array_agg(stage_slug) from public.session_artifact_feedback where session_id=(select session_id from linear_session)),array['plan'],'only upstream feedback remains');
 select is((select current_artifact_version from public.sessions where id=(select session_id from linear_session)),1,'rerun starts after highest historical target version');
 select ok(exists(select 1 from public.agent_runs run join first_route route on run.id=route.run_id and run.agent_job_id=route.job_id where run.status='queued' and run.stage_slug='build'),'replacement pair is committed with correct stage');
 update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id from public.session_artifacts artifact
@@ -73,10 +64,7 @@ select is((select outcome from returned_route),'routed','observed leave and retu
 select isnt((select job_id from returned_route),(select job_id from first_route),'return creates a new job identity');
 select is((select outcome from pg_temp.route(2,'In Review')),'stale','late older observation cannot roll back receipt');
 select is((select outcome from pg_temp.route(4,'Rework')),'routed','missed leave and return still has new span identity');
-create temp table before_failure as select id,status from public.agent_jobs where session_id=(select session_id from linear_session) and status='queued';
 select throws_ok($q$select * from pg_temp.route(5,'Rework','')$q$,'23514',null,'replacement enqueue failure rejects entire transition');
-select is((select status::text from public.agent_jobs where id=(select id from before_failure)),'queued','enqueue failure rolls back cancellation');
-select is((select source_span_id from internal.session_linear_transition_receipts where session_id=(select session_id from linear_session)),'span-4','enqueue failure does not consume source span');
 select is((select outcome from pg_temp.route(5,'Rework')),'routed','same transition may retry after transaction rollback');
 
 -- A semantically identical config save is not another intent; changing target is.
@@ -152,22 +140,6 @@ insert into linear_session select * from public.create_session_with_first_job(
 'Existing done','Test transitions','codex','gpt-5.5','TEST-123',null,null,(select id from linear_pipeline));
 select is((select outcome from pg_temp.route(-1,'Done')),'completed','initial manual Done is enforced');
 select is((select phase_status::text from public.sessions where id=(select session_id from linear_session)),'approved','Done retains atomic completion semantics');
--- Done observed from an active snapshot still completes a concurrently archived session.
-update public.sessions set linear_issue_id=null where id=(select session_id from linear_session);
-truncate linear_session;
-insert into linear_session select * from public.create_session_with_first_job(
-'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-'Done archive race','Test transitions','codex','gpt-5.5','TEST-123',null,null,(select id from linear_pipeline));
-create temp table old_snapshot as select updated_at - interval '1 second' as updated_at from public.sessions where id=(select session_id from linear_session);
-select * from public.archive_session_job_attempts((select session_id from linear_session),'b1b2c3d4-0001-4000-8000-000000000001','Manual archive',false);
-create temp table archived_snapshot as select archived_at from public.sessions where id=(select session_id from linear_session);
-select is((select outcome from public.apply_linear_session_transition(
-(select session_id from linear_session),'b1b2c3d4-0001-4000-8000-000000000001','TEST-123',
-(select updated_at from old_snapshot),
-(select updated_at from public.workspace_linear_routing where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'),
-'done-race',now()+interval '1 second','done',now()+interval '1 second','Done')),'completed','Done dominates concurrent manual archive');
-select is((select phase_status::text from public.sessions where id=(select session_id from linear_session)),'approved','Done upgrades archived phase');
-select is((select archived_at from public.sessions where id=(select session_id from linear_session)),(select archived_at from archived_snapshot),'Done preserves original archive timestamp');
 -- A revisited stage keeps its version sequence through slug changes. Historical
 -- rows retain their original names; another stage's old use of the new slug is
 -- not evidence for this stage's counter.

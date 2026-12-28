@@ -1,0 +1,36 @@
+-- Runs the specification job of triage_branch_root and adopts a scope that contradicts its intake.
+-- Requires the branch fixture; creates triage_branch_run.
+update public.agent_jobs job set status = 'running', attempt_count = 1,
+  git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
+from triage_branch_root root where job.id = root.job_id;
+create temp table triage_branch_run as
+select root.*, public.start_session_job_attempt(root.job_id, 1, pg_temp.op651_id(32), 0,
+  'codex', 'gpt-5.5', 'code', 'wallie/op651-triage-' || root.job_id) as run_id
+from triage_branch_root root;
+select ok((select count(*) = 1 from triage_branch_run root
+  cross join lateral public.pin_session_job_git_input(root.job_id, 1, root.run_id, pg_temp.op651_id(34),
+    'main', repeat('a', 40))), 'the running specification pins the exact source');
+
+select frozen.manifest_sha256 from triage_branch_run root
+join public.session_factory_admission_inputs input on input.session_id = root.session_id
+cross join lateral (select octet_length(input.original_prompt_md) as bytes) prompt
+cross join lateral public.pin_factory_run_context(root.workspace_id, root.job_id, root.run_id, 1,
+  jsonb_build_object('version', 1, 'required', jsonb_build_array(jsonb_build_object(
+    'key', 'session/prompt', 'utf8Bytes', prompt.bytes,
+    'sha256', encode(sha256(convert_to(input.original_prompt_md, 'UTF8')), 'hex'))),
+    'documents', '[]'::jsonb, 'conversation', '{"throughSequence":0,"olderOmitted":0,"messages":[]}'::jsonb,
+    'budget', jsonb_build_object('maxUtf8Bytes', 1024, 'maxEstimatedTokens', 1024,
+      'usedUtf8Bytes', prompt.bytes, 'estimatedTokens', prompt.bytes))) frozen;
+
+create temp table triage_branch_artifact as
+select '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(
+  '{"acceptanceCriteria":["Exclude contractors."],"evidenceReferences":["required:session/prompt"],"scope":"Invite administrators only.","version":1}',
+  'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\nInvite administrators only.\n\n## Acceptance criteria\n- Exclude contractors.\n\n## Evidence\n- `required:session/prompt`' as body;
+select ok(public.prepare_run_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
+  repeat('a', 40), repeat('a', 40),
+  '', '', '', 0, artifact.body), 'the specification publishes its contrasting accepted scope')
+from triage_branch_run root cross join triage_branch_artifact artifact;
+create temp table triage_branch_claim as
+select run_id, public.claim_session_checkpoint_publication(run_id) as lease from triage_branch_run;
+select ok(public.adopt_session_checkpoint_publication(run_id, lease, null, null), 'the exact scope artifact is adopted')
+from triage_branch_claim;

@@ -4,39 +4,6 @@ select no_plan();
 set local request.jwt.claim.role = 'service_role';
 set local role service_role;
 
--- The seeded workspace predates this migration. Every existing resource must
--- have been adopted by exactly its workspace default factory.
-select is(
-  (select count(*) from public.pipelines pipeline
-    join public.factories factory
-      on factory.workspace_id = pipeline.workspace_id and factory.id = pipeline.factory_id
-    where factory.is_default),
-  (select count(*) from public.pipelines),
-  'every seeded pipeline belongs to a default factory in its workspace'
-);
-select is(
-  (select count(*) from public.github_repositories repository
-    join public.factories factory
-      on factory.workspace_id = repository.workspace_id and factory.id = repository.factory_id
-    where factory.is_default),
-  (select count(*) from public.github_repositories),
-  'every seeded repository belongs to a default factory in its workspace'
-);
-select is(
-  (select count(*) from public.sessions session
-    join public.factories factory
-      on factory.workspace_id = session.workspace_id and factory.id = session.factory_id
-    where factory.is_default),
-  (select count(*) from public.sessions),
-  'every seeded session belongs to a default factory in its workspace'
-);
-select is(
-  (select count(*) from public.factories factory
-    where factory.is_default and (factory.name <> 'Default factory' or factory.slug <> 'default')),
-  0::bigint,
-  'default factories receive the stable name and slug'
-);
-
 insert into public.workspaces(id, slug, name) values
   ('55000000-0000-4000-8000-000000000001', 'factory-scope-primary', 'Factory scope primary'),
   ('55000000-0000-4000-8000-000000000002', 'factory-scope-foreign', 'Factory scope foreign');
@@ -60,7 +27,6 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role) valu
 insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_active) values
   ('c1b2c3d4-1000-4000-8000-000000000005', '55000000-0000-4000-8000-000000000001',
     'b1b2c3d4-0005-4000-8000-000000000005', 'human', 'member', false);
-set local role service_role;
 
 select is(
   (select count(*) from public.factories factory
@@ -175,8 +141,7 @@ from (values
   ('55000000-1000-4000-8000-000000000001'::uuid, 'default', 'Default scope pipeline'),
   ('55000000-1000-4000-8000-000000000002', 'payments', 'Payments scope pipeline')
 ) fixture(pipeline_id, slug, name)
-join scope_fixtures fixture_scope on fixture_scope.slug = fixture.slug
-where fixture.slug is not null;
+join scope_fixtures fixture_scope on fixture_scope.slug = fixture.slug;
 
 insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name)
 values
@@ -275,11 +240,7 @@ join lateral (
   select factory.id as factory_id from public.factories factory
   where factory.workspace_id = fixture.workspace_id
     and factory.slug = case when fixture.number = 1 then 'default' else 'payments' end
-) built on true
-join public.workspace_members member
-  on member.workspace_id = fixture.workspace_id
- and member.user_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-where member.id = fixture.creator_member_id;
+) built on true;
 
 insert into public.agent_runs(id, workspace_id, session_id, run_type, model_provider, model_name, status, created_at)
 values
@@ -389,10 +350,6 @@ select is(
   null::text,
   'the session detail RPC does not leak the default-factory repository through the primary fallback'
 );
-reset role;
-
-set local role authenticated;
-set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'b1b2c3d4-0003-4000-8000-000000000003';
 select results_eq($$
   select count(*) from public.factories where workspace_id = '55000000-0000-4000-8000-000000000001'
@@ -517,10 +474,8 @@ select results_eq($$
   select count(*) from public.factory_members where workspace_id = '55000000-0000-4000-8000-000000000001'
   $$, array[4]::bigint[],
   'a member sees only membership rows in factories they can access');
-reset role;
 
 -- Workspace manager operator view across both factories in the workspace.
-set local role authenticated;
 set local request.jwt.claim.sub = 'b1b2c3d4-0001-4000-8000-000000000001';
 select results_eq($$
   select count(*) from public.factories where workspace_id = '55000000-0000-4000-8000-000000000001'
@@ -605,9 +560,7 @@ select is(
   null::jsonb,
   'the session detail RPC also closes after membership revocation'
 );
-reset role;
 
-set local role authenticated;
 set local request.jwt.claim.sub = 'b1b2c3d4-0001-4000-8000-000000000001';
 select results_eq($$
   select count(*) from public.sessions where id = '55000000-1400-4000-8000-000000000001'

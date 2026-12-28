@@ -5,13 +5,6 @@ select no_plan();
 set local request.jwt.claim.role = 'service_role';
 \ir fixtures/factory_improvement_adoption.psql
 
-select public.set_git_continuity_release(true,revision,'Improvement outcomes fixture')
-from public.get_git_continuity_release_state() where not enabled;
-insert into internal.workspace_issue_counters(workspace_id,last_issue_number)
-select scope.workspace_id,max(session.number) from live_scope scope
-join public.sessions session on session.workspace_id = scope.workspace_id group by scope.workspace_id
-on conflict (workspace_id) do update set last_issue_number = excluded.last_issue_number;
-
 create function pg_temp.admit_outcome_session(p_slot integer)
 returns public.agent_jobs language plpgsql as $$
 declare job_id uuid; admitted_job public.agent_jobs;

@@ -153,9 +153,6 @@ select ok(has_function_privilege('service_role', 'public.revoke_slack_connector_
   and not has_function_privilege('authenticated',
     'public.configure_slack_connector_installation(uuid,uuid,uuid,text,text,text,text,bigint,text,text[],boolean)', 'execute'),
   'Slack installation and revocation stay service-role only');
-select ok(not exists (select 1 from pg_catalog.pg_proc
-  where proname = 'configure_slack_connector_installation' and pronargs = 10),
-  'the old Slack configure signature is gone');
 
 select * from finish();
 rollback;

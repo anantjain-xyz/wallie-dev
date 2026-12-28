@@ -21,28 +21,7 @@ values ('55b00000-0004-4000-8000-000000000001', '55b00000-0003-4000-8000-0000000
   '55b00000-0001-4000-8000-000000000001', 1, 'plan', 'Plan', array['55b00000-0002-4000-8000-000000000002']::uuid[]);
 commit;
 
-create function pg_temp.wait_until_blocked(p_application text) returns boolean language plpgsql as $$
-declare deadline timestamptz := clock_timestamp() + interval '8 seconds';
-begin
-  while not exists (select 1 from pg_stat_activity waiter
-    where waiter.datname = current_database() and waiter.application_name = p_application
-      and cardinality(pg_blocking_pids(waiter.pid)) > 0) loop
-    if clock_timestamp() >= deadline then return false; end if;
-    perform pg_sleep(0.02);
-  end loop;
-  return true;
-end;
-$$;
--- Returns the reply, or the error that the connection received.
-create function pg_temp.reply_of(p_connection text) returns text language plpgsql as $$
-declare reply text;
-begin
-  select result.value into reply from extensions.dblink_get_result(p_connection, false) result(value text);
-  reply := coalesce(reply, extensions.dblink_error_message(p_connection));
-  perform * from extensions.dblink_get_result(p_connection, false) result(value text);
-  return reply;
-end;
-$$;
+\ir fixtures/dblink_contention.psql
 
 select extensions.dblink_connect(name, coalesce(nullif(current_setting('wallie.test_db_connection', true), ''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'))
