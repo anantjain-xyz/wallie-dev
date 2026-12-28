@@ -38,6 +38,7 @@ const expectedOptOuts: Record<string, string> = {
   "factory_workflow_route_decisions.sql": "allow FrozenHasNoWork",
   "ordered_run_events.sql": "allow NoStrandedInProgress, RunningRunHasRunningJob",
   "retention_invariants.sql": "allow RunningRunHasRunningJob, SuccessJobHasSuccessRun",
+  "routing_evidence_follows_renamed_stage.sql": "allow NoStrandedInProgress",
   "routing_rule_receipts.sql": "allow NoStrandedInProgress",
   "runtime_invariant_violations.sql": "skip",
   "session_attempt_manifests.sql": "allow NoStrandedInProgress, RunningRunHasRunningJob",
