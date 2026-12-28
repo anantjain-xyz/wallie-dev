@@ -14,23 +14,20 @@ import { buildBotContextRecords } from "./records";
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
 
 const context: BotTurnContext = {
-  bot_id: id(1),
   bot_name: "Wallie",
   bot_job: "",
   instructions_md: "Always answer in French.",
   workspace_id: id(2),
   workspace_slug: "acme",
   workspace_name: "Acme",
-  owner_member_id: id(3),
   owner_name: null,
   owner_role: "member",
   factories: [],
   encrypted_openrouter_api_key: "ciphertext",
-  lease_expires_at: "2026-12-20T00:01:30.000Z",
-  deadline_at: "2026-12-20T00:15:00.000Z",
   // A brief is read-only whatever the context says.
   writes_allowed: true,
   notes: [],
+  member_message_sequence: null,
 };
 
 const brief: BotTurnBrief = botTurnBriefSchema.parse({

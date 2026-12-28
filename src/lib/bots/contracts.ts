@@ -347,7 +347,6 @@ export const BOT_MODEL_ID_PATTERN =
 export const BOT_MODEL_ID_MAX_LENGTH = 160;
 
 export const botTurnContextSchema = z.object({
-  bot_id: id,
   /** Code points, as `bots_name_check` counts them. */
   bot_name: z
     .string()
@@ -386,7 +385,6 @@ export const botTurnContextSchema = z.object({
   workspace_id: id,
   workspace_slug: z.string().min(1).max(200),
   workspace_name: z.string().max(200),
-  owner_member_id: id,
   owner_name: z.string().max(200).nullable(),
   owner_role: z.string().max(40),
   factories: z
@@ -395,15 +393,13 @@ export const botTurnContextSchema = z.object({
     )
     .max(50),
   encrypted_openrouter_api_key: z.string().min(1).max(65_536).nullable(),
-  lease_expires_at: instant,
-  deadline_at: instant,
   /** The turn answers a member message, so it may propose actions. Absent means no. */
   writes_allowed: z.boolean().default(false),
   /**
    * The newest member message the turn answers, following retries; null when
-   * it answers none. Absent from a database before the settings migration.
+   * it answers none.
    */
-  member_message_sequence: z.number().int().positive().nullable().optional(),
+  member_message_sequence: z.number().int().positive().nullable(),
   /**
    * The bot's notes, oldest first. Absent from a database before the memory
    * migration. A note that breaks the bounds is dropped rather than failing

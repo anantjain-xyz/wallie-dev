@@ -23,19 +23,16 @@ import {
 import { BOT_JOB_MAX_CHARACTERS } from "./appearance";
 
 const turnContext = {
-  bot_id: "6a700000-0000-4000-8000-000000000001",
   bot_name: "Wallie",
   instructions_md: "",
   workspace_id: "6a700000-0000-4000-8000-000000000002",
   workspace_slug: "acme",
   workspace_name: "Acme",
-  owner_member_id: "6a700000-0000-4000-8000-000000000003",
   owner_name: null,
   owner_role: "member",
   factories: [],
   encrypted_openrouter_api_key: null,
-  lease_expires_at: "2026-12-19T00:01:30.000Z",
-  deadline_at: "2026-12-19T00:15:00.000Z",
+  member_message_sequence: null,
 };
 
 describe("bot settings contracts", () => {

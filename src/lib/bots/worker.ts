@@ -835,24 +835,6 @@ export async function runClaimedBotTurn(
   }
 }
 
-/**
- * The newest user message linked to this turn itself, for a database whose
- * `begin_bot_turn` does not return `member_message_sequence` yet.
- */
-async function ownMemberMessageSequence(admin: Admin, claim: BotTurnClaim, signal: AbortSignal) {
-  const cutoff = await admin
-    .from("bot_messages")
-    .select("sequence")
-    .eq("bot_id", claim.bot_id)
-    .eq("turn_id", claim.turn_id)
-    .eq("author", "user")
-    .order("sequence", { ascending: false })
-    .limit(1)
-    .abortSignal(signal);
-  if (cutoff.error) throw new Error("Could not read the bot conversation.");
-  return cutoff.data[0]?.sequence ?? null;
-}
-
 const LOG_COLUMNS = "id, sequence, author, kind, body_md, payload, turn_id, created_at";
 
 export type BotTurnConversation = BotConversation & {
@@ -960,16 +942,12 @@ function placeBeforeAnswered(
 async function loadConversation(
   admin: Admin,
   claim: BotTurnClaim,
-  memberMessageSequence: number | null | undefined,
+  last: number | null,
   signal: () => AbortSignal,
   now: Date,
   currentNoteIds: ReadonlySet<string>,
   summaryCovers = 0,
 ): Promise<BotTurnConversation> {
-  const last =
-    memberMessageSequence === undefined
-      ? await ownMemberMessageSequence(admin, claim, signal())
-      : memberMessageSequence;
   let query = admin
     .from("bot_messages")
     .select(LOG_COLUMNS)
