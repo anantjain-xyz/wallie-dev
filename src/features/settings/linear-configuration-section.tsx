@@ -45,9 +45,13 @@ export function LinearConfigurationSection({
         <>
           Workspace key and status mappings, plus stage routing for each factory. For
           factory-specific rules, use{" "}
-          <a className="underline" href="#connector-resources">
-            Factory connectors
-          </a>
+          {stageRoutingHref ? (
+            <Link className="underline" href={stageRoutingHref}>
+              Factory connectors
+            </Link>
+          ) : (
+            "Factory connectors"
+          )}
           .
         </>
       }
