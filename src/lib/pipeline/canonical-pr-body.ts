@@ -17,7 +17,8 @@ export const MAX_MANAGED_PR_BODY_BYTES = 60 * 1024;
 export const MAX_CANONICAL_PR_BODY_LENGTH = 65_536;
 
 const VIEW_IN_WALLIE_SUFFIX = " (view in Wallie)";
-const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
+/** A backtick after the opening backticks makes the line inline code, not a fence. */
+const FENCE_OPEN = /^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const MAX_STAGE_OUTPUT_CHARS = 32 * 1024;
 
 export type VisualProofLink = {
@@ -62,7 +63,7 @@ function oneLine(value: string, max = 200): string {
 }
 
 function escapeLinkText(value: string): string {
-  return oneLine(value).replace(/[[\]]/g, "\\$&");
+  return oneLine(value).replace(/[\\[\]]/g, "\\$&");
 }
 
 function shortSha(value: string): string {
