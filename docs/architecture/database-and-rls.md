@@ -91,8 +91,9 @@ boundaries.
   `SELECT` on it to `authenticated` if members should read it. New claim,
   lease, or observation tokens on member-readable tables should follow the same
   pattern.
-- Service-only tables revoke authenticated access and use explicit restrictive
-  policies as defense in depth.
+- Service-only tables revoke authenticated access and have RLS enabled with no
+  policies, which denies every row. Do not add a `using (false)` policy: a
+  permissive one changes nothing.
 - Every `internal` table has RLS enabled with no policies. Access is through
   roles that bypass RLS (`postgres`, `service_role`) or definer functions owned
   by `postgres`.
