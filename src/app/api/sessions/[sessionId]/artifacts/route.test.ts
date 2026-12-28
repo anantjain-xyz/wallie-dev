@@ -355,7 +355,9 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
 
     const runResult = await GET(request("stage=build"), routeContext());
     expect(runResult.status).toBe(500);
-    await expect(runResult.json()).resolves.toEqual({ error: "runs unavailable" });
+    await expect(runResult.json()).resolves.toEqual({
+      error: "Couldn’t load the artifacts. Try again.",
+    });
   });
 
   it("returns one requested body with sanitized server-rendered Markdown", async () => {
