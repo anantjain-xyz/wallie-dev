@@ -57,15 +57,6 @@ export const workflowAuthoringSnapshotSchema = workflowIdentitySchema
     selectedDraftDigest: digest.nullable(),
     selectedDraftBaseDefinition: nullableWorkflowBaseSchema,
   });
-export const workflowAuthoringListSchema = z.object({
-  workflows: workflowIdentitySchema
-    .extend(workflowHeadSchema.shape)
-    .extend({
-      publishedDraftId: id.nullable(),
-    })
-    .array()
-    .max(51),
-});
 export const workflowAuthoringCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("save"),

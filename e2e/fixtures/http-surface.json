@@ -143,7 +143,6 @@
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/skills": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/skills/00000000-0000-4000-8000-000000000000/revisions": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/tools": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
-  "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/workflows": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/workflows/00000000-0000-4000-8000-000000000000": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/workflows/intake-options": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factory-definition": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
