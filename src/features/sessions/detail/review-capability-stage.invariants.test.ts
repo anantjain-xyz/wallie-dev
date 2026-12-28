@@ -76,7 +76,11 @@ describe("session recovery and its capabilities endpoint", () => {
             latestRun: null,
           }),
         );
-        const session = { current_stage_id: atEndpoint, id: "51000000-0000-4000-8000-000000000001", workspace_id: "ws-1" };
+        const session = {
+          current_stage_id: atEndpoint,
+          id: "51000000-0000-4000-8000-000000000001",
+          workspace_id: "ws-1",
+        };
         const query = {
           eq: () => query,
           maybeSingle: async () => ({ data: session, error: null }),
