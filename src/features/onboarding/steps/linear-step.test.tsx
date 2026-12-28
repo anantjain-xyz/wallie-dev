@@ -167,6 +167,24 @@ describe("Linear step", () => {
     expect(actionState?.continueBlockedReason).toBeNull();
   });
 
+  it.each([true, false])(
+    "asks to reconnect the connector after the key was replaced (can manage: %s)",
+    (canManage) => {
+      const data = stepData({ canManage, keySaved: true });
+      data.setupHealth.linearKey.configured = true;
+      data.setupHealth.linearConnector = "needs_reconnect";
+      render(<Harness initialData={data} />);
+
+      expect(screen.getByText(/The Linear API key changed/u)).toBeVisible();
+      expect(screen.getByRole("link", { name: "Factory → Connectors" })).toHaveAttribute(
+        "href",
+        "/w/northwind/connectors",
+      );
+      // Reconnecting happens outside setup, so it doesn’t hold up the step.
+      expect(actionState?.continueBlockedReason).toBeNull();
+    },
+  );
+
   it("only reports whether a key is saved to members who can't manage it", () => {
     render(<Harness initialData={stepData({ canManage: false, keySaved: true })} />);
 

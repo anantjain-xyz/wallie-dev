@@ -22,7 +22,9 @@ const githubPurpose =
 const linearPurpose =
   "Map a Linear team or project to start sessions in this factory from its issues and post updates back.";
 
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => router,
   useSearchParams: () => new URLSearchParams(query),
 }));
 
@@ -501,6 +503,44 @@ it("explains what a Linear mapping does", async () => {
   expect(screen.getByText("No Linear team or project mapped yet")).toBeVisible();
   expect(screen.getByRole("button", { name: "Check Linear access" })).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
+});
+
+it("refreshes the pages the browser kept once Linear is reconnected with its new key", async () => {
+  const tenantId = "67600000-0000-4000-8000-000000000005";
+  const installation = {
+    id: "67600000-0000-4000-8000-000000000004",
+    provider: "linear",
+    generation: 1,
+    status: "credential_unavailable",
+    externalTenantId: tenantId,
+    externalInstallationId: tenantId,
+  };
+  request.mockImplementation(async (url) => {
+    if (url === `${endpoint}/setup`) {
+      return Response.json({ installationId: installation.id, generation: 2 });
+    }
+    return Response.json(
+      url === endpoint
+        ? { canConfigure: true, installations: [installation], resources: [] }
+        : {
+            provider: "linear",
+            kind: "team",
+            tenant: { id: tenantId, label: "Fixture Linear" },
+            resources: [],
+            nextCursor: null,
+          },
+    );
+  });
+  const user = userEvent.setup();
+  const provider = renderResources();
+  await vi.waitFor(() => expect(provider).toBeEnabled());
+  await user.click(provider);
+  await user.click(screen.getByRole("option", { name: "Linear" }));
+  await user.click(await screen.findByRole("button", { name: "Check Linear access" }));
+  router.refresh.mockClear();
+  await user.click(await screen.findByRole("button", { name: "Reconnect Linear" }));
+
+  await vi.waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
 });
 
 it("lets a manager stop a GitHub request rule reported off while the connection is unavailable", async () => {

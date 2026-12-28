@@ -736,6 +736,53 @@ describe("exact frozen input inspection", () => {
     ]);
   });
 
+  const repairId = "00000000-0000-4000-8000-000000000013";
+  const repairContext = () => {
+    const context = projection([]);
+    const required = [
+      { key: `feedback/ci-repair/${repairId}`, sha256: "e".repeat(64), utf8Bytes: 4 },
+    ];
+    return { ...context, manifest: { ...context.manifest, required } };
+  };
+
+  it.each(["review_comments", "ci_failure"])(
+    "reads why an automatic repair ran (%s) from its record in the run's own session",
+    async (reason) => {
+      const filters: Record<string, string>[] = [];
+      const supabase = supabaseAnswering((url) => {
+        if (!url.pathname.endsWith("/session_review_repairs"))
+          return Response.json(repairContext());
+        filters.push(Object.fromEntries(url.searchParams));
+        return Response.json([{ reason }]);
+      });
+      await expect(loadRunInspectorContext({ supabase, workspaceId, run })).resolves.toMatchObject({
+        kind: "recorded",
+        repairReason: reason,
+      });
+      expect(filters).toEqual([
+        {
+          select: "reason",
+          workspace_id: `eq.${workspaceId}`,
+          session_id: `eq.${run.sessionId}`,
+          id: `eq.${repairId}`,
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    ["is missing", () => Response.json([])],
+    ["cannot be read", () => Response.json({ message: "Unavailable" }, { status: 500 })],
+    ["has a reason this build does not know", () => Response.json([{ reason: "other" }])],
+  ])("still shows the inputs when the repair record %s", async (_case, answer) => {
+    const supabase = supabaseAnswering((url) =>
+      url.pathname.endsWith("/session_review_repairs") ? answer() : Response.json(repairContext()),
+    );
+    const result = await loadRunInspectorContext({ supabase, workspaceId, run });
+    expect(result.kind).toBe("recorded");
+    expect(result).not.toHaveProperty("repairReason");
+  });
+
   it.each([
     { ...document, filePath: "docs/private.md" },
     { ...document, content: "private body" },

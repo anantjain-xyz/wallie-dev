@@ -1847,7 +1847,7 @@ How to read this: [README](README.md).
 ### 702864cf-1: Approved session described as archived in comments
 
 - Fix: [`702864cf`](https://github.com/anantjain-xyz/wallie-dev/commit/702864cfca298c2c64557220fd11d0ddf9bb8622) ([#615](https://github.com/anantjain-xyz/wallie-dev/pull/615))
-- Invariant: For every read-only cause, the review panel names that cause and no other, and the artifact reader names it and calls only archived sessions archived.
+- Invariant: For every read-only cause, the review panel names that cause and no other, and the artifact reader names it. A completed session is called completed, even when final approval also archived it.
 - Root cause: message-assumes-single-cause
 - Test: `src/features/sessions/review/review-panel.invariants.test.tsx`, “read-only comments > say approved, and no other cause, for an unarchived, approved session”
   - With the bug back: `AssertionError: expected [ 'archived' ] to deeply equal [ 'approved' ]`

@@ -120,10 +120,12 @@ describe("read-only comments", () => {
     ...(["approved", "awaiting_review", "in_progress", "rejected"] as const).flatMap(
       (phase): Cause[] => {
         const live = phase === "approved" ? phase : null;
+        // Final approval also sets the archive time, so a finished session names its completion.
+        const closed = live ?? "archived";
         return [
-          ["archived", `an archived, ${phase} session`, session(archivedAt, phase), answer],
+          [closed, `an archived, ${phase} session`, session(archivedAt, phase), answer],
           [
-            "archived",
+            closed,
             `the server's archived, ${phase} session`,
             null,
             viewer(session(archivedAt, phase)),

@@ -288,7 +288,14 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
           phase_status,
           status: archived.status,
           writes: archived.calls.map(({ name }) => name),
-        }).toEqual({ action, code: "archived", phase_status, status: 409, writes: [] });
+        }).toEqual({
+          action,
+          // Final approval also sets the archive time, so a finished session is not called archived.
+          code: phase_status === "approved" ? "invalid_state" : "archived",
+          phase_status,
+          status: 409,
+          writes: [],
+        });
         const open = await post(text, { session: session({ phase_status }) });
         expect(open.calls).toHaveLength(phase_status === "awaiting_review" ? 1 : 0);
       }

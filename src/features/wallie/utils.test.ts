@@ -44,15 +44,19 @@ describe("getWallieSessionRunBlock", () => {
     },
   );
 
-  it("blocks completed work", () => {
-    expect(getWallieSessionRunBlock({ archivedAt: null, phaseStatus: "approved" })).toEqual({
-      code: "session_not_runnable",
-      message: "This session is complete. There is nothing left to run.",
-    });
-  });
+  // Final approval also sets the archive time of a session without a Linear issue.
+  it.each([null, "2026-11-08T12:00:00.000Z"])(
+    "blocks completed work as complete with archive time %s",
+    (archivedAt) => {
+      expect(getWallieSessionRunBlock({ archivedAt, phaseStatus: "approved" })).toEqual({
+        code: "session_not_runnable",
+        message: "This session is complete. There is nothing left to run.",
+      });
+    },
+  );
 
-  it.each(["in_progress", "awaiting_review", "rejected", "approved"] as const)(
-    "blocks archived %s sessions before considering completion",
+  it.each(["in_progress", "awaiting_review", "rejected"] as const)(
+    "blocks archived %s sessions as archived",
     (phaseStatus) => {
       expect(
         getWallieSessionRunBlock({ archivedAt: "2026-11-08T12:00:00.000Z", phaseStatus }),

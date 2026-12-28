@@ -118,7 +118,11 @@ describe("session run panel retry copy", () => {
                   phaseStatus,
                   status,
                   archivedAt,
-                  shownFor: failed && blocked && !archivedAt ? [status] : [],
+                  // A session put away before it finished says so once, above the runs.
+                  shownFor:
+                    failed && blocked && (!archivedAt || phaseStatus === "approved")
+                      ? [status]
+                      : [],
                 });
               },
             );

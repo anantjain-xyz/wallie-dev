@@ -103,6 +103,7 @@ export async function startFactoryDefinitionCapabilityCheck(
           userId: actorUserId,
           checkId: check.id,
           repository,
+          startedAt: check.checkedAt,
           candidate: { ...candidate, connectionRevision: check.sandboxConnectionRevision ?? null },
         }),
     };

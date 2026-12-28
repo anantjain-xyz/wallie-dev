@@ -11,6 +11,7 @@ import { ConnectorResources, type ConnectorProvider, type ConnectorResource } fr
 
 const route = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
   useSearchParams: () => new URLSearchParams(route.query),
 }));
 

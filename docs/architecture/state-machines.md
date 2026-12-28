@@ -91,7 +91,7 @@ the same pull request.
 | none       | create, approve, reject, `enqueue_session_job_with_run`, review repair, workflow join  | `queued` + unbound queued run                         | active-job index; trigger `admit_agent_job_execution` can drop the insert when the budget is spent                                                                                  |
 | `queued`   | `claim_next_agent_job`                                                                 | `running`, attempt + 1                                | release enabled, workspace live, workspace concurrency, workflow running, matching worker runtime, session enrolled in Git continuity, sandbox connection not changing, skip locked |
 | `running`  | `complete_session_job_attempt`, checkpoint adoption                                    | `success`                                             | exact attempt's run is `success`                                                                                                                                                    |
-| `running`  | `fail_session_job_attempt`, retryable                                                  | `queued`, backoff 5·2^n up to 300 s                   | attempts minus deferral credits below the limit (the pinned definition's `agent.maxRetries` when pinned), stage current, unarchived, budget                                         |
+| `running`  | `fail_session_job_attempt`, retryable                                                  | `queued`, backoff 5·2^n up to 300 s                   | attempts minus release deferrals and workflow resumes below the limit (the pinned definition's `agent.maxRetries` when pinned), stage current, unarchived, budget                   |
 | `running`  | `fail_session_job_attempt`, final; `fail_deadline_*`                                   | `error`                                               | exact attempt                                                                                                                                                                       |
 | `running`  | `defer_session_job_for_continuity_release`                                             | `queued`, one deferral credit                         | release paused or revision changed, attempt not started                                                                                                                             |
 | active     | `cancel_session_job_attempts`, `archive_session_job_attempts`, Linear reroute          | `canceled`                                            | session lock                                                                                                                                                                        |
@@ -141,6 +141,8 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 ### Plan auto-approval
 
 **State lives in** `sessions.auto_approve_plan_stage_id`, `auto_approve_plan_attempted_artifact_id`. **Owners**: `pin_session_auto_approve_plan_stage`, `src/lib/pipeline/auto-approve-plan.ts`.
+
+**Which stage is the plan**: the one with the slug `plan`. If a pipeline has none, it is the stage that last had that slug, recorded in `public.renamed_plan_stages` when a pipeline save or a definition activation renames it. A stage that takes the slug later becomes the plan and removes the record. A stage that never had the slug is never auto-approved.
 
 | From                      | Event                               | To                                               | Guard                               |
 | ------------------------- | ----------------------------------- | ------------------------------------------------ | ----------------------------------- |
@@ -1859,7 +1861,7 @@ Parked means `next_check_at = 'infinity'`. **Invariants**: 1. a run status requi
 
 ### Deployment source
 
-**State lives in** `internal.factory_deployment_sources.revoked_at`. **Owners**: `approve_factory_deployment_source`, `revoke_factory_deployment_source`, `ingest_factory_github_deployment_status`. Absent → `active` (approved, or created by the first GitHub production status) → `revoked`. **Invariants**: 1. one active source per scope (unique partial index, `PT409`); 2. a revoked GitHub source is not recreated by a webhook (`source_revoked`). Revoking again keeps the first time.
+**State lives in** `internal.factory_deployment_sources.revoked_at`. **Owners**: `approve_factory_deployment_source`, `revoke_factory_deployment_source`, `ingest_factory_github_deployment_status`. Absent → `active` (approved, or created by the first GitHub production status) → `revoked`. **Invariants**: 1. one active source per scope (unique partial index, `PT409`); 2. a revoked GitHub source is not recreated by a webhook (`source_revoked`). Revoking again keeps the first time. A revoked source still counts towards deployment coverage while its scope has an active one.
 
 ### Deployment observation
 
@@ -1980,7 +1982,7 @@ Manager commands in this section start with `internal.assert_factory_manager`, w
 
 ### Evaluation lane, judge profile and scorer pause
 
-**State lives in** `public.factory_evaluation_lanes` (`paused`, `max_concurrent`, `revision`), `public.factory_judge_profile_revisions` with head `internal.factory_judge_credential_heads`, and `public.factory_scorer_pauses` (`paused`, `revision`).
+**State lives in** `public.factory_evaluation_lanes` (`paused`, `max_concurrent`, `revision`), `public.factory_judge_profile_revisions` with head `internal.factory_judge_credential_heads` (`key_revision` is the profile revision that supplied the stored key), and `public.factory_scorer_pauses` (`paused`, `revision`).
 
 | From                              | Event / function  | To              | Guard                                                                                     |
 | --------------------------------- | ----------------- | --------------- | ----------------------------------------------------------------------------------------- |
@@ -2132,6 +2134,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 | `queued`, `claimed`, `running` | sweep in claim (at most 32)               | `timeout`                                                                                                | Queue time or `deadline_at` elapsed                            |
 | `claimed`, `running`           | the same sweep                            | `lease_expired`                                                                                          | Lease elapsed otherwise                                        |
 
+**Access**: the requester still manages the factory, the pinned skills are not revoked, the judge key is the one stored at admission (`key_revision` is not newer than the pinned profile revision), and the pinned provider route is still the approved one. Other judge settings can change.
 **Invariants**: one pending diagnosis per cohort and one active per workspace (partial unique indexes); terminal rows and identity are immutable (trigger). There is no automatic retry.
 **Retry, race and double-submit behaviour**: the request ID is unique per factory, and the page reuses it after a network error or 5xx. A worker without the current lease gets null or false.
 
@@ -2457,7 +2460,7 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 
 1. A provider call is always preceded by a row. (code only)
 2. An id recorded late survives a cleanup that saw none. (CAS on `resource_id`)
-3. `recovery_after` is at most 26 hours ahead for a sandbox and 3 hours for an upload. (RPC)
+3. `recovery_after` is at most 26 hours ahead for a sandbox and 3 hours for an upload. (RPC) A capability check shortens it to 15 minutes after its start once the sandbox id is recorded, so a check that died during setup does not hold the credentials for longer. (code only: `recordedRecoveryAfter`)
 
 **Retry, race and double-submit behaviour**: cleanup can run twice; stopping a missing sandbox succeeds. For an unrecorded sandbox, cleanup searches the provider by acquisition id after `recovery_after`.
 
@@ -2498,8 +2501,8 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 **Invariants**
 
 1. A check's repository belongs to the same workspace. (trigger `enforce_sandbox_capability_check_refs`)
-2. A `running` check older than 1 hour does not block connection changes or the reaper. (`STALE_SANDBOX_CAPABILITY_CHECK_MS` and RPCs)
-3. A check that never finishes is read as failed: `readSandboxCapabilityCheckOutcome` reports a `running` row older than 1 hour as `error`. The row is unchanged and a late result still applies. (code only)
+2. A check stops and records `error` 14 minutes after it starts (`SANDBOX_CAPABILITY_CHECK_LIMIT_MS`), so a `running` check older than 15 minutes lost its process and does not block connection changes, a new default provider or the reaper. (`STALE_SANDBOX_CAPABILITY_CHECK_MS`, `begin_sandbox_connection_mutation`, `set_active_sandbox_provider`)
+3. A check that never finishes is read as failed: `readSandboxCapabilityCheckOutcome` reports a `running` row older than 15 minutes as `error`. The row is unchanged and a late result still applies. (code only)
 
 **Retry, race and double-submit behaviour**: starting a workspace check while the repository's latest one is read as `running` returns that check. Two starts in the same instant can still both run, and candidate checks are not deduplicated. The settings UI disables its button and polls every 2 seconds while the latest check is read as `running`.
 
@@ -2599,7 +2602,7 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 1. Verification before completion is checked in the complete route only (code only).
 2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only).
 3. A repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
-4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there. (`completeWorkspaceOnboarding`)
+4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there, and needs attention while the Linear connector must be reconnected after a key change. (`completeWorkspaceOnboarding`)
 
 **Retry, race and double-submit behaviour**: a stale save gets 409 with the current state. The client allows one save at a time with `saveInFlightRef`. Workspace creation has no idempotency key; the form guards with `inFlightRef` and shows an unconfirmed state after a network failure.
 
@@ -3090,7 +3093,7 @@ Retention also has `changed`, `unconfirmed` and `reloaded`: saving is blocked un
 | check none, success, error | Verify           | running                   | `startingRef`; repository set                      |
 | check running              | poll every 2 s   | success or error          | one poll at a time, 10 s limit, aborted on unmount |
 
-A check that has been running for over 1 hour is shown as failed, so Verify is available again. A finished check that no longer matches the setup is marked previous or stale, with a different rule on each surface: onboarding compares repository, agent and sandbox connection for any result; the factory list compares provider and connection revision for any result; the settings and definition section compares the setup only for a passed check, so a failed check from an older connection still shows as the latest one. Files: `sandbox-provider-section.tsx`, `sandbox-capability-section.tsx`, `sandbox-factory-checks.tsx`, `onboarding/steps/verify-step.tsx`.
+A check that has been running for over 15 minutes is shown as failed, so Verify is available again. A finished check that no longer matches the setup is marked previous or stale, with a different rule on each surface: onboarding compares repository, agent and sandbox connection for any result; the factory list compares provider and connection revision for any result; the settings and definition section compares the setup only for a passed check, so a failed check from an older connection still shows as the latest one. Files: `sandbox-provider-section.tsx`, `sandbox-capability-section.tsx`, `sandbox-factory-checks.tsx`, `onboarding/steps/verify-step.tsx`.
 
 The Vercel target picker (`vercel-target-picker.tsx`) moves token → teams → project, or to manual ids when the token cannot list targets (422). Each lookup aborts the previous one, and changing the token or team clears later choices.
 

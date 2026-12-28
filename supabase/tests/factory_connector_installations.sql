@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(52);
+select plan(62);
 
 create function pg_temp.connector_fixture_id(slot integer) returns uuid
 language sql immutable as $$
@@ -34,8 +34,16 @@ insert into public.workspace_secrets(id, workspace_id, key, encrypted_value) val
   pg_temp.connector_fixture_id(34), pg_temp.connector_fixture_id(11), 'LINEAR_API_KEY',
   'v2.AAAAAAAAAAAAAAAA.QQ.AAAAAAAAAAAAAAAAAAAAAA');
 
+select function_privs_are('public', 'read_workspace_linear_connector_status', array['uuid'], grantee, privileges,
+  grantee || ' has only the intended access to the Linear connector status')
+from (values ('service_role', array['EXECUTE']), ('authenticated', array[]::text[]), ('anon', array[]::text[]))
+  expected(grantee, privileges);
+
 set local role service_role;
 set local request.jwt.claim.role = 'service_role';
+
+select is(public.read_workspace_linear_connector_status(pg_temp.connector_fixture_id(11)), null,
+  'a workspace with only a saved Linear key has no connector to reconnect');
 
 create function pg_temp.configure_linear(p_generation bigint, p_material_revision bigint, p_actor uuid default null)
 returns table(installation_id uuid, generation bigint) language sql as $$
@@ -53,6 +61,8 @@ select throws_ok($$select * from pg_temp.configure_linear(0, 1, pg_temp.connecto
   '42501', null, 'a sibling-only workspace member cannot manage the installation');
 
 create temp table linear_installation as select * from pg_temp.configure_linear(0, 1);
+select is(public.read_workspace_linear_connector_status(pg_temp.connector_fixture_id(11)), 'connected',
+  'a connector on the current key is connected');
 select is((select generation from linear_installation), 1::bigint, 'the installation starts at generation one');
 select throws_ok($$select * from pg_temp.configure_linear(0, 1)$$,
   'PT409', null, 'a duplicate initial claim cannot replace or advance the existing installation');
@@ -138,11 +148,17 @@ where id = pg_temp.connector_fixture_id(34);
 select is((select count(*) from connector_scope scope cross join linear_resource resource
   cross join lateral public.read_connector_subscription(scope.workspace_id, scope.factory_id, resource.resource_id) subscription
   where scope.slug = 'connectors'), 0::bigint, 'rotating the shared Linear key fences the old credential revision immediately');
+select results_eq($$select public.read_workspace_linear_connector_status(id)
+  from (values (pg_temp.connector_fixture_id(11)), (pg_temp.connector_fixture_id(12))) workspace(id)$$,
+  $$values ('needs_reconnect'::text), (null)$$,
+  'a replaced Linear key reports that this workspace''s connector must be reconnected');
 select throws_ok($$select * from pg_temp.configure_linear(1, 1)$$,
   'PT409', null, 'Linear setup cannot attach an organization verified against the previous key');
 select throws_ok($$select pg_temp.advance_linear_cursor(1, 1, 1, 'pre-rotation-page')$$,
   'P0002', null, 'an unverified replacement key also blocks cursor writes');
 create temp table linear_rotated as select * from pg_temp.configure_linear(1, 2);
+select is(public.read_workspace_linear_connector_status(pg_temp.connector_fixture_id(11)), 'connected',
+  'verified setup with the replacement key connects it again');
 select ok((select rotated.installation_id = initial.installation_id and rotated.generation = 2
   from linear_rotated rotated cross join linear_installation initial), 'rotation preserves installation identity and advances its generation');
 select throws_ok($$select * from pg_temp.configure_linear(1, 2)$$,
@@ -190,6 +206,9 @@ select throws_ok($$select pg_temp.advance_linear_cursor(2, 3, 1, 'disconnected-p
   'PT409', null, 'disconnect prevents an in-flight worker from committing old work');
 select throws_ok($$select pg_temp.advance_linear_cursor(3, 3, 1, 'disconnected-page')$$,
   'P0002', null, 'current generations cannot write a cursor without an active connection');
+
+select is(public.read_workspace_linear_connector_status(pg_temp.connector_fixture_id(11)), null,
+  'a connector that was disconnected on purpose does not ask to be reconnected');
 
 reset role;
 select ok((select current_installation.legacy_credential_id is null
@@ -318,6 +337,22 @@ select ok((select count(*) = 1 and bool_and(subscription.installation_generation
   from connector_scope scope cross join github_connector_resource resource
   cross join lateral public.read_connector_subscription(scope.workspace_id, scope.factory_id, resource.resource_id) subscription
   where scope.slug = 'connectors'), 'GitHub reinstall resumes the original resource mapping with the new native credential reference');
+
+-- The key is removed and one for another Linear organization is saved instead.
+reset role;
+delete from public.workspace_secrets where id = pg_temp.connector_fixture_id(34);
+insert into public.workspace_secrets(id, workspace_id, key, encrypted_value) values (
+  pg_temp.connector_fixture_id(51), pg_temp.connector_fixture_id(11), 'LINEAR_API_KEY',
+  'v2.AAAAAAAAAAAAAAAA.QQ.AAAAAAAAAAAAAAAAAAAAAA');
+set local role service_role;
+select is(public.read_workspace_linear_connector_status(pg_temp.connector_fixture_id(11)), 'needs_reconnect',
+  'a key saved after the old one was removed also needs the connector to be reconnected');
+select public.configure_connector_installation(scope.workspace_id, scope.factory_id, scope.actor_id, 'linear',
+  pg_temp.connector_fixture_id(52)::text, pg_temp.connector_fixture_id(52)::text, 0,
+  p_linear_secret_id => pg_temp.connector_fixture_id(51), p_linear_material_revision => 1)
+from connector_scope scope where scope.slug = 'connectors';
+select is(public.read_workspace_linear_connector_status(pg_temp.connector_fixture_id(11)), 'connected',
+  'connecting the new organization settles it, whatever the old organization''s connector says');
 
 select * from finish();
 rollback;

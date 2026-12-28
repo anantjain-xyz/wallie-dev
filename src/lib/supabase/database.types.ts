@@ -6461,6 +6461,46 @@ export type Database = {
         }
         Relationships: []
       }
+      renamed_plan_stages: {
+        Row: {
+          pipeline_id: string
+          stage_id: string
+          workspace_id: string
+        }
+        Insert: {
+          pipeline_id: string
+          stage_id: string
+          workspace_id: string
+        }
+        Update: {
+          pipeline_id?: string
+          stage_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "renamed_plan_stages_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: true
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "renamed_plan_stages_stage_id_fkey"
+            columns: ["stage_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_stages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "renamed_plan_stages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       repository_onboarding_status: {
         Row: {
           conflict_report: Json
@@ -18199,6 +18239,10 @@ export type Database = {
           team_id: string
           team_name: string
         }[]
+      }
+      read_workspace_linear_connector_status: {
+        Args: { p_workspace_id: string }
+        Returns: string
       }
       reconcile_factory_benchmark_evaluations: {
         Args: { p_limit?: number }

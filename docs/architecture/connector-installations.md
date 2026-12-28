@@ -148,6 +148,13 @@ Slack workspace administrators manage the app's installation in Slack.
 - A change to the existing Linear key invalidates connector authority until
   provider setup verifies and records its new material revision. A suspended
   GitHub installation or unavailable repository also blocks live access.
+- `read_workspace_linear_connector_status` reports that state next to the saved
+  key. **Workspace → Integrations** (the Linear section and Verify setup) and
+  onboarding (the Linear step and its setup check) then ask to reconnect Linear
+  in **Factory → Connectors** instead of showing Linear as connected. The
+  onboarding check does not block finishing setup, because sessions can start
+  without a connector. A connector that was disconnected on purpose is not
+  reported.
 - Disconnect clears live connector credential references. Existing conversation
   sources keep their session access rules. GitHub and Linear credentials used
   by existing integrations have their own lifecycle.

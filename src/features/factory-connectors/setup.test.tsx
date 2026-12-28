@@ -290,7 +290,7 @@ it("checks Linear access before connecting and shows fetched choices after conne
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-it("keeps the key instruction while Linear access is unavailable", () => {
+it("asks to reconnect Linear when its key was replaced, and says where to save a missing key", () => {
   render(
     <ConnectorSetup
       disabled={false}
@@ -305,8 +305,8 @@ it("keeps the key instruction while Linear access is unavailable", () => {
     { wrapper: OverlayProvider },
   );
 
-  expect(screen.getByText(/to find teams and projects\./)).toHaveTextContent(
-    "Save a key in Linear settings to find teams and projects.",
+  expect(screen.getByText(/The Linear API key changed/)).toHaveTextContent(
+    "The Linear API key changed or was removed. Check Linear access, then reconnect it. If no key is saved, save one in Linear settings first.",
   );
   // The key is saved in Workspace → Integrations, not on the Connectors page.
   expect(screen.getByRole("link", { name: "Linear settings" })).toHaveAttribute(

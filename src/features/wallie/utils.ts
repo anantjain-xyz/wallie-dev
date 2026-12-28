@@ -34,17 +34,18 @@ export function getWallieSessionRunBlock(input: {
   archivedAt: string | null;
   phaseStatus: Enums<"pipeline_phase_status">;
 }): { code: "session_archived" | "session_not_runnable"; message: string } | null {
-  if (input.archivedAt) {
-    return {
-      code: "session_archived",
-      message: "This session is archived.",
-    };
-  }
-
+  // Final approval also sets archivedAt, so check for completion first.
   if (input.phaseStatus === "approved") {
     return {
       code: "session_not_runnable",
       message: "This session is complete. There is nothing left to run.",
+    };
+  }
+
+  if (input.archivedAt) {
+    return {
+      code: "session_archived",
+      message: "This session is archived.",
     };
   }
 

@@ -37,6 +37,7 @@ export type QualificationState =
   | "failed"
   | "inconclusive"
   | "not-run"
+  | "paused"
   | "qualified"
   | "stale"
   | "unavailable";
@@ -45,11 +46,28 @@ export const qualificationStates = {
   "not-run": { label: "Not run", value: "not_started" },
   unavailable: { label: "Unavailable", value: "blocked" },
   active: { label: "Qualifying", value: "running" },
+  paused: { label: "Paused", value: "needs_attention" },
   failed: { label: "Failed", value: "failed" },
   inconclusive: { label: "Inconclusive", value: "needs_attention" },
   qualified: { label: "Qualified", value: "complete" },
   stale: { label: "Stale", value: "needs_attention" },
 } satisfies Record<QualificationState, StatusLabel>;
+
+type Comparison = FactoryImprovementValidationReceipt["targeted"];
+
+/**
+ * One comparison's state. The receipt also says "inconclusive" while trials are
+ * unfinished, so those read as active or paused. A canceled schedule never
+ * finishes them, so it stays inconclusive.
+ */
+export function comparisonState(comparison: Comparison) {
+  const { reasons, scheduleState, status } = comparison;
+  return status === "inconclusive" &&
+    reasons.includes("pending_work") &&
+    (scheduleState === "active" || scheduleState === "paused")
+    ? scheduleState
+    : status;
+}
 
 export function qualificationState(
   receipt: FactoryImprovementValidationReceipt | null | undefined,
@@ -57,12 +75,16 @@ export function qualificationState(
   if (receipt === undefined) return "unavailable";
   if (receipt === null) return "not-run";
   if (receipt.status !== "inconclusive") return receipt.status;
-  return [receipt.targeted, receipt.holdout].some(
-    (comparison) =>
-      comparison.scheduleState === "active" && comparison.reasons.includes("pending_work"),
-  )
-    ? "active"
-    : "inconclusive";
+  const states = [receipt.targeted, receipt.holdout].map(comparisonState);
+  // Resuming only helps while the finished evidence can still qualify.
+  if (
+    states.includes("paused") &&
+    !states.includes("inconclusive") &&
+    !receipt.reasons.includes("diagnosis_evidence_unavailable")
+  ) {
+    return "paused";
+  }
+  return states.includes("active") ? "active" : "inconclusive";
 }
 
 const qualificationReasons: readonly [string, string][] = [
@@ -80,9 +102,20 @@ const qualificationReasons: readonly [string, string][] = [
   ["no_observed_improvement", "the targeted comparison didn’t show an improvement"],
 ];
 
-/** The first recorded reason, as a lower-case clause, or null when none is known. */
+/**
+ * The first recorded reason, as a lower-case clause, or null when none is known.
+ * An unfinished comparison's reasons may only mean that its trials are not done,
+ * and the receipt repeats them, so they are left out.
+ */
 export function qualificationReason(receipt: FactoryImprovementValidationReceipt) {
-  const reasons = [...receipt.reasons, ...receipt.targeted.reasons, ...receipt.holdout.reasons];
+  const comparisons = [receipt.targeted, receipt.holdout];
+  const unfinished = comparisons.filter((comparison) =>
+    ["active", "paused"].includes(comparisonState(comparison)),
+  );
+  const reasons = [
+    ...receipt.reasons.filter((code) => !unfinished.some((item) => item.reasons.includes(code))),
+    ...comparisons.filter((item) => !unfinished.includes(item)).flatMap((item) => item.reasons),
+  ];
   return qualificationReasons.find(([code]) => reasons.includes(code))?.[1] ?? null;
 }
 
@@ -535,6 +568,18 @@ export function improvementLifecycle(input: LifecycleInput): ImprovementLifecycl
         headline: `Qualifying: ${formatCount(pairs.resolved)} of ${formatCount(pairs.planned)} benchmark pairs resolved.`,
         detail: "Nothing is needed from you until the trials finish. Reload to see new results.",
       });
+    }
+    case "paused": {
+      const pairs = resolvedPairs(validation!);
+      return result(
+        { label: "Qualification paused", value: qualificationStates.paused.value },
+        {
+          tone: "warn",
+          headline: `Qualification is paused: ${formatCount(pairs.resolved)} of ${formatCount(pairs.planned)} benchmark pairs resolved.`,
+          detail:
+            "A paused comparison starts no new trials. Open each paused comparison below and resume its trials to get a result.",
+        },
+      );
     }
     case "failed":
     case "inconclusive":

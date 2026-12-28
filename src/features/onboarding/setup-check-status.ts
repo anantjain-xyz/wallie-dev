@@ -1,5 +1,9 @@
 import type { SetupCheckStatus } from "@/components/shared/setup-check-table";
-import { linearConnected, type VerifyChecklistItem } from "@/features/onboarding/runtime-readiness";
+import {
+  linearConnected,
+  linearNeedsReconnect,
+  type VerifyChecklistItem,
+} from "@/features/onboarding/runtime-readiness";
 import type { OnboardingSetupHealth, WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
 /**
@@ -75,7 +79,7 @@ export function setupCheckWaitingOn(
   if (item.passed) return [];
   const dependencies: readonly SetupCheckId[] = SETUP_CHECK_DEPENDENCIES[item.id];
   return checklist
-    .filter((other) => !other.passed && dependencies.includes(other.id))
+    .filter((other) => !other.passed && !other.standalone && dependencies.includes(other.id))
     .map((other) => other.id);
 }
 
@@ -109,6 +113,10 @@ export function setupCheckStatus(
   waitingOn: readonly SetupCheckId[],
   verificationStarting = false,
 ): SetupCheckStatus {
+  // Onboarding passes a finished Linear step, but its connector may have stopped since.
+  if (item.passed && item.id === "linear" && linearNeedsReconnect(context.setupHealth)) {
+    return "needs-action";
+  }
   if (item.passed) return isSkipped(item, context) ? "skipped" : "done";
   if (waitingOn.length) return "waiting";
   if (

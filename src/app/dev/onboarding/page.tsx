@@ -66,6 +66,7 @@ export default async function OnboardingPreview({
       "linear",
       "linear-new",
       "linear-saved",
+      "linear-reconnect",
       "runtime",
       "runtime-opencode",
       "finish",
@@ -366,8 +367,10 @@ export default async function OnboardingPreview({
     data.onboarding.skippedSteps = [];
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
-  if (state === "linear-saved") {
-    // A key is already saved: Continue is ready and the step points to routing settings.
+  if (state === "linear-saved" || state === "linear-reconnect") {
+    // A key is already saved: Continue is ready and the step points to routing settings. In
+    // `linear-reconnect` that key replaced the one the connector was set up with.
+    if (state === "linear-reconnect") data.setupHealth.linearConnector = "needs_reconnect";
     data.onboarding.currentStep = "linear";
     data.onboarding.skippedSteps = [];
     data.linearSecret = workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_…4f2c" });

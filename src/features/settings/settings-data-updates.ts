@@ -38,6 +38,15 @@ export function updateGithubInSettingsData(
   };
 }
 
+/** Every save stores a new version of the key, and `updatedAt` moves with it. */
+function isNewerSecret(
+  next: SettingsPageData["linearSecret"],
+  current: SettingsPageData["linearSecret"],
+) {
+  if (!next || !current) return Boolean(next);
+  return Date.parse(next.updatedAt) > Date.parse(current.updatedAt);
+}
+
 /** Only owners and admins save or delete secrets, so `secrets` is always the full list. */
 export function updateSecretsInSettingsData(
   currentData: SettingsPageData,
@@ -50,6 +59,12 @@ export function updateSecretsInSettingsData(
     linearSecret,
     setupHealth: {
       ...currentData.setupHealth,
+      // A connector is set up with one version of the key, so a new version leaves it behind.
+      linearConnector:
+        currentData.setupHealth.linearConnector &&
+        isNewerSecret(linearSecret, currentData.linearSecret)
+          ? "needs_reconnect"
+          : currentData.setupHealth.linearConnector,
       linearKey: {
         configured: Boolean(linearSecret),
       },
