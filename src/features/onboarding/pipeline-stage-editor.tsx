@@ -193,6 +193,7 @@ export function StageRowEditor({
   onMoveUp,
   onRemove,
   onRemoveRequest,
+  ownerApprovalReason,
   priorStages,
   stage,
   totalStages,
@@ -209,6 +210,8 @@ export function StageRowEditor({
   onMoveUp: () => void;
   onRemove: () => void;
   onRemoveRequest: () => void;
+  /** Why owners and admins approve a stage that was saved with nobody listed. */
+  ownerApprovalReason?: string | null;
   priorStages: readonly { slug: string }[];
   stage: DraftPipelineStage;
   totalStages: number;
@@ -219,7 +222,9 @@ export function StageRowEditor({
   const approvalPolicyName = `${fieldPrefix}-approval-policy`;
   const approverPreview =
     stage.approverMemberIds.length === 0
-      ? "Select at least one approver"
+      ? ownerApprovalReason
+        ? "Owners and admins"
+        : "Select at least one approver"
       : `${stage.approverMemberIds.length} member${stage.approverMemberIds.length === 1 ? "" : "s"}`;
 
   const promptField = (
@@ -366,7 +371,11 @@ export function StageRowEditor({
               </div>
               {!stage.anyoneCanApprove ? (
                 <MultiSelectField
-                  description="Choose who can approve this stage before the session advances."
+                  description={
+                    ownerApprovalReason
+                      ? `Owners and admins approve, ${ownerApprovalReason}.`
+                      : "Choose who can approve this stage before the session advances."
+                  }
                   disabled={!canManage}
                   emptyMessage="No human members are available."
                   error={errors.approvers}

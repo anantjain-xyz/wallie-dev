@@ -241,6 +241,7 @@ describe("canonical onboarding snapshot", () => {
         {
           anyone_can_approve: false,
           approver_member_ids: [],
+          approvers_left_at: NOW,
           description: null,
           id: "stage-plan",
           name: "Plan",
@@ -261,6 +262,7 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.workspaceSecrets).toHaveLength(1);
     expect(result.data.setupHealth.agentConfig.configured).toBe(true);
     expect(result.data.setupHealth.defaultPipeline.configured).toBe(true);
+    expect(result.data.pipeline?.stages[0]?.approversLeft).toBe(true);
     expect(result.data.setupHealth.codexConnection.status).toBe("connected");
     expect(result.data.setupHealth.codexConnection.accountEmail).toBe("owner@example.com");
     expect(result.data.setupHealth.claudeCodeConnection.connected).toBe(false);

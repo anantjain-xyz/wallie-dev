@@ -63,6 +63,8 @@ export default async function OnboardingPreview({
       "pipeline-reviewed",
       "pipeline-revisit",
       "pipeline-editor",
+      "pipeline-emptied",
+      "pipeline-editor-emptied",
       "linear",
       "linear-new",
       "linear-saved",
@@ -295,6 +297,14 @@ export default async function OnboardingPreview({
         initialNow="2026-09-06T19:20:00.000Z"
       />
     );
+  }
+
+  if (state === "pipeline-emptied" || state === "pipeline-editor-emptied") {
+    // The only approver chosen for the last stage left the workspace.
+    const data = state === "pipeline-emptied" ? reviewedPipelineData() : customizedPipelineData();
+    const stage = data.pipeline!.stages.at(-1)!;
+    Object.assign(stage, { anyoneCanApprove: false, approverMemberIds: [], approversLeft: true });
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
 
   if (state === "pipeline") {

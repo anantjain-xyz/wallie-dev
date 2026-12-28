@@ -265,6 +265,7 @@ type PipelineRow = Pick<Tables<"pipelines">, "id" | "is_default" | "name" | "ope
 type PipelineStageRow = Pick<
   Tables<"pipeline_stages">,
   | "approver_member_ids"
+  | "approvers_left_at"
   | "anyone_can_approve"
   | "archived_at"
   | "description"
@@ -384,7 +385,7 @@ function createOnboardingSnapshot(
         context.supabase
           .from("pipeline_stages")
           .select(
-            "id, pipeline_id, position, slug, name, description, prompt_template_md, anyone_can_approve, approver_member_ids, archived_at",
+            "id, pipeline_id, position, slug, name, description, prompt_template_md, anyone_can_approve, approver_member_ids, approvers_left_at, archived_at",
           )
           .eq("workspace_id", workspaceId)
           .eq("pipeline_id", pipelineId)
@@ -589,6 +590,7 @@ function derivePipeline(snapshot: OnboardingSnapshot): PipelineConfiguration | n
   if (!snapshot.pipelineRow) return null;
   const mapStage = (stage: PipelineStageRow): PipelineStage => ({
     approverMemberIds: stage.approver_member_ids ?? [],
+    approversLeft: Boolean(stage.approvers_left_at),
     anyoneCanApprove: stage.anyone_can_approve,
     description: stage.description,
     id: stage.id,

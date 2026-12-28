@@ -1,3 +1,4 @@
+import { ownerApprovalReason } from "@/features/pipeline/approver-fallback";
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 import type { PipelineConfiguration, PipelineStage } from "@/features/sessions/types";
 
@@ -223,11 +224,27 @@ export function stageDisplayName(stage: DraftPipelineStage, index: number): stri
   return trimmed || `Stage ${index + 1}`;
 }
 
+/**
+ * The reason to show when a saved stage lists nobody, so owners and admins
+ * approve it, and the draft has not changed that. Null for any other stage.
+ */
+export function unchangedOwnerApprovalReason(
+  stage: DraftPipelineStage,
+  savedStages: readonly PipelineStage[],
+): string | null {
+  if (stage.anyoneCanApprove || stage.approverMemberIds.length > 0) return null;
+  const saved = savedStages.find(({ id }) => id === stage.id);
+  return saved ? ownerApprovalReason(saved) : null;
+}
+
 export function validatePipelineDraft({
   name,
+  savedStages = [],
   stages,
 }: {
   name: string;
+  /** The stored stages. One that already lists nobody does not block other edits. */
+  savedStages?: readonly PipelineStage[];
   stages: DraftPipelineStage[];
 }): PipelineDraftValidationResult {
   const issues: PipelineDraftValidationIssue[] = [];
@@ -294,7 +311,11 @@ export function validatePipelineDraft({
       });
     }
 
-    if (!stage.anyoneCanApprove && stage.approverMemberIds.length === 0) {
+    if (
+      !stage.anyoneCanApprove &&
+      stage.approverMemberIds.length === 0 &&
+      !unchangedOwnerApprovalReason(stage, savedStages)
+    ) {
       issues.push({
         code: "missing-stage-approver",
         field: "stage-approvers",

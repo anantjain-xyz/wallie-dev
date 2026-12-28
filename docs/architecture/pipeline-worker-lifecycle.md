@@ -239,7 +239,10 @@ Approval is one transactional database operation:
   Removing a member prunes them from live stages. A pinned definition is
   immutable, so `internal.session_execution_stages` and `withActiveApprovers()`
   leave out its listed approvers who are no longer active human members. When
-  none is left, the list counts as empty.
+  none is left, the list counts as empty. When removal empties a live stage's
+  list, it sets `pipeline_stages.approvers_left_at`, so the pipeline page can say
+  why owners and admins approve. No approver check reads that column. Saving the
+  stage with an approver, or letting anyone approve it, clears it.
 - An active predecessor must have an exact successful job attempt and run for
   the reviewed stage. Approval completes only that job; PR delivery uses the
   durable checkpoint and does not require the coding-agent sandbox to remain alive.
