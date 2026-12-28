@@ -337,8 +337,6 @@ function SessionWalliePanelContent({
   usePublishExecution({
     sessionId: session.id,
     run: summaryRun ?? undefined,
-    connection: connectionState,
-    retryConnection: recovery.retry,
     nowMs,
     stallTimeoutMs: initialData.stallTimeoutMs,
   });

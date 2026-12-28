@@ -30,19 +30,19 @@ for (const mobile of [false, true]) {
     const ready = page.getByRole("button", { name: "Ready for review", exact: true });
     await ready.click();
     await expect(page.getByText("Build · Ready for your review")).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(2);
+    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(1);
     await expect(ready).toBeFocused();
     await page.getByRole("button", { name: "Refresh snapshot" }).click();
     await expect(page.getByText("Snapshot refreshes: 1")).toBeVisible();
-    expect(await page.evaluate(() => window.interactionAnimations)).toBe(2);
+    expect(await page.evaluate(() => window.interactionAnimations)).toBe(1);
     await page.getByRole("tab", { name: "Markdown", exact: true }).click();
-    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(3);
+    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(2);
     await page.getByRole("button", { name: "New artifact version" }).click();
     await expect(page.locator("pre")).toContainText("Version 2");
-    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(4);
+    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(3);
     await page.getByRole("button", { name: "Complete session" }).click();
     await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(6);
+    await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
