@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { isFactoryExecutionAuthorityJsonRequest } from "@/lib/factory-execution-grants/contracts";
 import {
   factorySecretBindingCommandSchema,
@@ -42,11 +43,7 @@ export async function GET(request: Request, { params }: RouteContext) {
   const admin = createSupabaseAdminClient();
   const { agentId, bindingId, grantId, grantVersion, provider } = scope.data;
   const openCodeProviderId = provider === "opencode" ? scope.data.openCodeProviderId : undefined;
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
   const [bindings, grant] = await Promise.all([
     admin.rpc("list_factory_secret_bindings", actor),
     context.access.supabase
@@ -130,11 +127,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   const admin = createSupabaseAdminClient();
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
   const mutation =
     input.action === "attach"
       ? admin.rpc("create_factory_secret_binding", {

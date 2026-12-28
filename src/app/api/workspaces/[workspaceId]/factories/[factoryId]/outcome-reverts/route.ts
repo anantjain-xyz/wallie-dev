@@ -1,4 +1,5 @@
 import { verifyFactoryRevertPullRequest } from "@/features/github/factory-revert-verification";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
 import {
@@ -46,11 +47,7 @@ export async function POST(request: Request, { params }: Context) {
   if (!command.ok) return command.response;
 
   const admin = createSupabaseAdminClient();
-  const scope = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const scope = factoryActorParams(context);
   const input = command.data;
   if (input.action === "coverage") {
     return reply(

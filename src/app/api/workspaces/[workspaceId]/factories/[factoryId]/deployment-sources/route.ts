@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryDeploymentMaxBodyBytes,
   factoryDeploymentSourceCommandSchema,
@@ -27,11 +28,7 @@ export async function POST(request: Request, { params }: Context) {
     },
   );
   if (!command.ok) return command.response;
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
   const admin = createSupabaseAdminClient();
   const input = command.data;
   const { data, error } =

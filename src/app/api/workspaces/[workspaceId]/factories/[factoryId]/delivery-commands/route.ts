@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryDeliveryCandidateSchema,
   factoryDeliveryCommandIdSchema,
@@ -29,11 +30,7 @@ export async function GET(request: Request, { params }: Context) {
   if (!context.ok) return context.response;
 
   const query = new URL(request.url).searchParams;
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
   const admin = createSupabaseAdminClient();
   if (query.size === 2) {
     const sessionId = factoryDeliveryCommandIdSchema.safeParse(query.get("sessionId"));
@@ -80,9 +77,7 @@ export async function POST(request: Request, { params }: Context) {
   const admin = createSupabaseAdminClient();
   const input = command.data;
   const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
+    ...factoryActorParams(context),
     p_command_id: input.commandId,
   };
   if (input.action === "cancel") {

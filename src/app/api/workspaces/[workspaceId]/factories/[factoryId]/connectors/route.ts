@@ -1,4 +1,5 @@
 import { connectorInventorySchema } from "@/lib/connectors/diagnostics-contracts";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -16,11 +17,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   const { data, error } = await createSupabaseAdminClient().rpc(
     "list_factory_connector_resources",
-    {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
-    },
+    factoryActorParams(context),
   );
   if (error) {
     return Response.json(
