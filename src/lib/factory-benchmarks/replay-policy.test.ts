@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { replaySha256 } from "./replay-contracts";
-import { exportBenchmarkReplayOperationReceipt, openBenchmarkReplayPolicy } from "./replay-policy";
+import { openBenchmarkReplayPolicy } from "./replay-policy";
 
 const id = (last: number) => `00000000-0000-4000-8000-${String(last).padStart(12, "0")}`;
 const scope = {
@@ -133,15 +133,10 @@ describe("benchmark replay operation boundary", () => {
       fixtureRevisionId,
       fixtureResponseSha256: replaySha256(responseJson),
     });
-    const exported = exportBenchmarkReplayOperationReceipt({
-      ...result.receipt,
-      fixtureKey,
-      responseJson,
-    });
-    expect(exported).toEqual(result.receipt);
-    expect(exported).not.toHaveProperty("fixtureKey");
-    expect(JSON.stringify(exported)).not.toContain(fixtureSecret);
-    expect(JSON.stringify(exported)).not.toContain(fixtureEndpoint);
+    expect(result.receipt).not.toHaveProperty("fixtureKey");
+    expect(result.receipt).not.toHaveProperty("responseJson");
+    expect(JSON.stringify(result.receipt)).not.toContain(fixtureSecret);
+    expect(JSON.stringify(result.receipt)).not.toContain(fixtureEndpoint);
   });
 
   it("accepts only a recorded read for the recorded-fixtures profile", async () => {
