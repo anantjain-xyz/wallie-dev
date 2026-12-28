@@ -1,5 +1,5 @@
 /**
- * What bot avatars pay attention to. One pointer listener gives every attentive avatar a focus
+ * What bot avatars pay attention to. One pointer listener gives every avatar a focus
  * point that fades 3.5 s after the pointer stops; `wallieLookAt` points them at something else
  * (the composer caret). `flashWallie` shows a mood for a moment and `pokeWallie` plays the hover
  * reaction. An avatar also reacts when the pointer enters its nearest `data-wallie-poke` host.
@@ -24,7 +24,6 @@ const MEASURE_EVERY = 12;
 export type WallieBotView = WallieView & {
   motionKey?: string;
   group?: string;
-  attentive?: boolean;
   eye?: WallieEyeScale;
   cx?: number;
   cy?: number;
@@ -36,7 +35,8 @@ let frameCount = 0;
 
 function* botViews(match?: string) {
   for (const view of wallieViews as Set<WallieBotView>) {
-    if (!("attentive" in view)) continue;
+    // Only bot avatars set `eye`; a plain `<Wallie>` does not.
+    if (!("eye" in view)) continue;
     if (match === undefined || view.motionKey === match || view.group === match) yield view;
   }
 }
@@ -64,7 +64,7 @@ function frame(dt: number, now: number) {
     done.add(sim);
     if (view.eye) sim.eye = view.eye;
     let offset = null;
-    if (attending && view.attentive) {
+    if (attending) {
       // Reads only, before this frame writes anything, and staggered across avatars.
       if (view.cx === undefined || (frameCount + index) % MEASURE_EVERY === 0) {
         const box = view.el.getBoundingClientRect();
@@ -78,12 +78,12 @@ function frame(dt: number, now: number) {
   for (const [key, flash] of flashes) if (flash.until <= now) flashes.delete(key);
 }
 
-/** Point every attentive avatar at a viewport position, such as the text caret. */
+/** Point every avatar at a viewport position, such as the text caret. */
 export function wallieLookAt(x: number, y: number) {
   focus.x = x;
   focus.y = y;
   focus.t = performance.now();
-  wakeWallies(simsOf([...botViews()].filter((view) => view.on && view.attentive)));
+  wakeWallies(simsOf([...botViews()].filter((view) => view.on)));
 }
 
 /** Show `mood` for `ms` on every avatar whose `motionKey` or `group` is `key`. */
