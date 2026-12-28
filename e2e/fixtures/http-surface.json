@@ -170,7 +170,7 @@
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/sandbox-capability-check": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/sandbox-connections/00000000-0000-4000-8000-000000000000/factory-checks": "404 {\"error\":\"Unsupported sandbox provider.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/session-factories": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
-  "GET /api/workspaces/00000000-0000-4000-8000-000000000000/session-repositories": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
+  "GET /api/workspaces/00000000-0000-4000-8000-000000000000/session-repositories": "400 {\"error\":\"Factory id is invalid.\"}",
   "GET /api/workspaces/slug-preview": "400 {\"error\":\"Use lowercase letters, numbers, and single hyphens only.\"}",
   "GET /auth/callback": "303 /login?error=auth_callback_failed&next=%2F",
   "GET /auth/callback/codex": "401 {\"error\":\"Unauthorized\"}",
