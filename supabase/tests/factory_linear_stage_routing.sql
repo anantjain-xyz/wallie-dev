@@ -15,13 +15,6 @@ create temp table ids as select
   'c1b2c3d4-0001-4000-8000-000000000001'::uuid as owner_member_id;
 grant select on ids to authenticated;
 
--- Seed contains fixed session numbers beyond the allocation counter.
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select ids.workspace_id, coalesce(max(session.number), 0)
-from ids left join public.sessions session on session.workspace_id = ids.workspace_id
-group by ids.workspace_id
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 select ok(has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'SELECT')
   and not has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'INSERT')
   and not has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'UPDATE')

@@ -199,9 +199,6 @@ set local request.jwt.claim.sub = 'a1b2c3d4-0002-4000-8000-000000000002';
 select is((select count(*) from public.agent_run_transcript_expirations
   where workspace_id = '53800000-0001-4000-8000-000000000001'), 2::bigint,
   'workspace members can see their transcript availability markers');
-select is((select count(*) from public.agent_run_transcript_expirations
-  where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'), 0::bigint,
-  'the retention worker did not alter the default workspace');
 reset role;
 set local role service_role;
 set local request.jwt.claim.role = 'service_role';

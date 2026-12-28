@@ -5,6 +5,8 @@ set local request.jwt.claim.role = 'service_role';
 
 -- Workspace members may read PR, setup, and refresh state, but never the
 -- worker-only fencing tokens minted and checked inside service-role RPCs.
+-- internal_token_column_privileges_followups.sql reads rows of the PR epoch
+-- and asset withholding tables listed here.
 
 create function pg_temp.tok_id(slot integer) returns uuid language sql immutable as $$
   select ('7c4e0000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
@@ -72,23 +74,33 @@ insert into public.session_pr_refresh_queue(session_id, workspace_id, status, cl
 
 create temp table token_cases (
   tbl text primary key, token text not null, visible text[] not null,
-  authenticated_writes text[] not null, service_writes text[] not null);
+  authenticated_writes text[] not null, service_writes text[] not null,
+  service_column_updates text[] not null default '{}'); -- beyond a table-wide UPDATE
 insert into token_cases values
   ('session_pull_requests', 'github_observation_token', array[
     'branch_name', 'created_at', 'github_repository_id', 'github_updated_at', 'id', 'is_draft',
     'pull_request_number', 'pull_request_state', 'pull_request_url', 'session_id', 'updated_at',
     'workspace_id'],
-    array[]::text[], array['INSERT', 'UPDATE', 'DELETE']),
+    array[]::text[], array['INSERT', 'UPDATE', 'DELETE'], default),
   ('repository_onboarding_status', 'setup_pr_observation_token', array[
     'conflict_report', 'created_at', 'github_repository_id', 'id', 'installed_skill_hash',
     'installed_skill_version', 'last_error', 'setup_branch_name', 'setup_pr_number', 'setup_pr_state',
     'setup_pr_updated_at', 'setup_pr_url', 'status', 'updated_at', 'workspace_id'],
-    array['INSERT', 'UPDATE', 'DELETE'], array['INSERT', 'UPDATE', 'DELETE']),
+    array['INSERT', 'UPDATE', 'DELETE'], array['INSERT', 'UPDATE', 'DELETE'], default),
   ('session_pr_refresh_queue', 'claim_token', array[
     'attempt_count', 'claim_generation', 'context', 'last_error_code', 'last_observation_id',
     'lease_expires_at', 'next_attempt_at', 'requested_generation', 'session_id', 'status',
     'updated_at', 'workspace_id'],
-    array[]::text[], array[]::text[]);
+    array[]::text[], array[]::text[], default),
+  ('session_pr_epochs', 'observation_id', array[
+    'acknowledged_fence_sha', 'acknowledged_head_sha', 'base_branch', 'branch_name', 'create_attempted',
+    'created_at', 'epoch_number', 'fence_branch', 'github_repository_id', 'id', 'is_draft', 'pr_head_sha',
+    'pr_number', 'pr_state', 'pr_updated_at', 'pr_url', 'repository_full_name', 'repository_id',
+    'session_id', 'workspace_id'],
+    array[]::text[], array[]::text[], default),
+  ('session_validation_asset_withholdings', 'cleanup_claim_id', array[
+    'asset_id', 'cleanup_available_at', 'purged_at', 'recorded_at', 'state', 'workspace_id'],
+    array[]::text[], array['INSERT'], array['cleanup_available_at', 'cleanup_claim_id', 'purged_at']);
 grant select on token_cases to service_role, authenticated, anon;
 
 -- Catalog: grants -----------------------------------------------------------
@@ -150,11 +162,21 @@ select is(
 from token_cases order by tbl;
 
 select is(
+  array(select a.attname::text from pg_attribute a
+        where a.attrelid = ('public.' || tbl)::regclass and a.attnum > 0 and not a.attisdropped
+          and not has_table_privilege('service_role', a.attrelid, 'UPDATE')
+          and has_column_privilege('service_role', a.attrelid, a.attnum, 'UPDATE')
+        order by a.attname),
+  service_column_updates,
+  tbl || ': service_role keeps exactly its existing column UPDATE privileges')
+from token_cases order by tbl;
+
+select is(
   (select array_agg(tablename::text order by tablename) from pg_publication_tables
    where pubname = 'supabase_realtime' and schemaname = 'public'
      and tablename in (select tbl from token_cases)),
   array['session_pr_refresh_queue', 'session_pull_requests'],
-  'published tables stay published; Realtime drops columns the subscriber cannot select');
+  'only these two tables are published; Realtime drops columns the subscriber cannot select');
 
 -- service_role reads every column ------------------------------------------
 
@@ -207,6 +229,9 @@ select throws_ok(format('select count(*) from public.%I where %I is not null', t
 from token_cases order by tbl;
 select throws_ok(format('select * from public.%I', tbl), '42501', null,
   tbl || ': select * is denied')
+from token_cases order by tbl;
+select throws_ok(format('select t from public.%I t', tbl), '42501', null,
+  tbl || ': a whole-row reference is denied')
 from token_cases order by tbl;
 
 -- Security-invoker readers built on these tables still evaluate as a member.

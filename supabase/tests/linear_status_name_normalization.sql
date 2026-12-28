@@ -49,11 +49,6 @@ select ok(
 
 -- End to end through the deciding RPC. linear_status_name_invariants.sql covers
 -- the route it records for every spelling of a status and of a mapping.
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update
-  set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
 create temp table status_pipeline as
 with inserted as (
   insert into public.pipelines(workspace_id, name)
