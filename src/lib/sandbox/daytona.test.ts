@@ -399,6 +399,25 @@ describe("Daytona sandbox driver", () => {
     });
   });
 
+  it("logs a failed stop without the provider's message and does not throw", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sandbox } = fixture();
+    const handle = await createDaytonaSessionSandbox(request(), connection);
+    sandbox.delete.mockRejectedValueOnce(
+      Object.assign(new Error("bad key synthetic-secret"), { statusCode: 401 }),
+    );
+
+    await expect(handle.stop()).resolves.toBeUndefined();
+
+    expect(log).toHaveBeenCalledExactlyOnceWith("[sandbox] failed to stop sandbox", {
+      errorName: "Error",
+      provider: "daytona",
+      sandboxId: handle.id,
+      status: 401,
+    });
+    log.mockRestore();
+  });
+
   it("supports files, idempotent deletion, validation, listing, and cleanup by id", async () => {
     const { dispose, executeCommand, sandbox } = fixture();
     const handle = await createDaytonaSessionSandbox(request(), connection);

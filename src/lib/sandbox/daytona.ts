@@ -8,7 +8,12 @@ import { SandboxLogBuffer, shellEnvPrefix, shellJoin, shellQuote } from "./comma
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
 import { observeUntilAbort } from "@/lib/observe-until-abort";
-import { confirmKill, deferred, finalizeSandboxAcquisition } from "./lifecycle";
+import {
+  confirmKill,
+  deferred,
+  finalizeSandboxAcquisition,
+  logHandleStopFailure,
+} from "./lifecycle";
 import {
   outboundWebSocketTrace,
   type OutboundWebSocketFailure,
@@ -392,8 +397,9 @@ class DaytonaSandboxHandle implements SandboxHandle {
     this.stopped = true;
     try {
       await this.sandbox.delete(60, true);
-    } catch {
+    } catch (error) {
       // The sandbox may already have been destroyed by its TTL.
+      if (!(error instanceof DaytonaNotFoundError)) logHandleStopFailure("daytona", this.id, error);
     } finally {
       await this[Symbol.asyncDispose]();
     }

@@ -226,6 +226,26 @@ describe("E2B sandbox driver", () => {
     expect(fixture.sandbox.kill).toHaveBeenCalledTimes(1);
   });
 
+  it("logs a failed stop without the provider's message and does not throw", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fixture = e2bSandbox();
+    mocked.create.mockResolvedValue(fixture.sandbox);
+    const handle = await createE2BSessionSandbox(request(), connection);
+    fixture.sandbox.kill.mockRejectedValueOnce(
+      Object.assign(new Error("bad key synthetic-secret"), { statusCode: 401 }),
+    );
+
+    await expect(handle.stop()).resolves.toBeUndefined();
+
+    expect(log).toHaveBeenCalledExactlyOnceWith("[sandbox] failed to stop sandbox", {
+      errorName: "Error",
+      provider: "e2b",
+      sandboxId: handle.id,
+      status: 401,
+    });
+    log.mockRestore();
+  });
+
   it("cleans up when setup fails and supports validation/list/stop", async () => {
     const fixture = e2bSandbox();
     mocked.create.mockResolvedValue(fixture.sandbox);

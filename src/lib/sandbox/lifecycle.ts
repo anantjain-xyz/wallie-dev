@@ -53,6 +53,21 @@ export async function finalizeSandboxAcquisition(input: {
   }
 }
 
+/**
+ * A handle's `stop()` never throws, because cleanup must not replace the caller's
+ * own result. The provider's message may hold credentials, so only the error's
+ * name and HTTP status are logged.
+ */
+export function logHandleStopFailure(provider: SandboxProvider, sandboxId: string, error: unknown) {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  console.error("[sandbox] failed to stop sandbox", {
+    errorName: error instanceof Error ? error.name : typeof error,
+    provider,
+    sandboxId,
+    ...(typeof status === "number" ? { status } : {}),
+  });
+}
+
 const KILL_ANSWER_LIMIT_MS = 30_000;
 
 /** The provider refused or never answered a kill, so the command can still be running. */
