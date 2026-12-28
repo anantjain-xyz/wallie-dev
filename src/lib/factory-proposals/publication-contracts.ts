@@ -70,6 +70,8 @@ export const factoryImprovementPublicationSchema = z.object({
       number: safeInteger,
       url: z.string().url(),
       state: z.enum(["draft", "open", "closed", "merged"]),
+      /** GitHub's time for `state`; null until GitHub reports on the published pull request. */
+      updatedAt: z.string().datetime({ offset: true }).nullable().optional(),
     })
     .nullable(),
   current: z.boolean(),

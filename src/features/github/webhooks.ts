@@ -223,7 +223,7 @@ export async function handleGitHubPullRequestEvent(
   const branchName = payload.pull_request.head.ref;
   // Only PRs from Wallie-managed branches map back to Wallie state. Pipeline
   // branches use `wallie/<stage-slug>-<sessionId>`; repository setup branches
-  // use `wallie/setup-...`.
+  // use `wallie/setup-...`; published improvements use `wallie/improvements/...`.
   if (!branchName.startsWith("wallie/")) return;
 
   const installationId = payload.installation.id;

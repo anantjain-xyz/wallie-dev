@@ -433,3 +433,110 @@ it("keeps a moved hosted draft out of the receipt and preserves the armed creati
   ]);
   await expect(scenario.read()).resolves.toMatchObject({ pullRequest: null, creationArmed: true });
 });
+
+type RecordedPull = NonNullable<FactoryImprovementPublication["pullRequest"]>;
+const event = z.object({
+  target_workspace_id: z.string(),
+  target_repository_id: z.string(),
+  target_branch_name: z.string(),
+  source_pull_request_number: z.number(),
+  source_pull_request_state: z.enum(["open", "closed", "merged"]),
+  source_is_draft: z.boolean(),
+  source_updated_at: z.string(),
+});
+
+/** The database accepts the first GitHub report of a record, as the pgTAP suite proves. */
+function recordedFixture(recorded: Omit<RecordedPull, "number" | "url">) {
+  let stored: RecordedPull = { number: pullRequest.number, url: pullRequest.url, ...recorded };
+  const events: z.infer<typeof event>[] = [];
+  const get = vi.fn<ReturnType<typeof createCanonicalPrApi>["get"]>();
+  vi.mocked(createCanonicalPrApi).mockReturnValue({
+    find: vi.fn(),
+    get,
+    updateBody: vi.fn(),
+    merge: vi.fn(),
+    create: vi.fn(),
+  });
+  const client = createClient<Database>("https://fixture.invalid", "test-database", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).pathname.endsWith("/get_factory_improvement_publication"))
+          return Response.json({ ...publication, creationArmed: true, pullRequest: stored });
+        expect(new URL(request.url).pathname).toBe("/rest/v1/rpc/apply_github_pull_request_event");
+        const applied = event.parse(await request.json());
+        events.push(applied);
+        const { source_pull_request_state: state, source_is_draft: draft } = applied;
+        stored = {
+          ...stored,
+          state: state === "open" && draft ? "draft" : state,
+          updatedAt: applied.source_updated_at,
+        };
+        return Response.json(true);
+      },
+    },
+  });
+  return {
+    events,
+    get,
+    read: () =>
+      readFactoryImprovementPublication(
+        { ...ids, client, signal: new AbortController().signal },
+        { getToken: async () => "local-fixture" },
+      ),
+  };
+}
+
+it.each(["merged", "closed"] as const)(
+  "shows and saves that GitHub %s a pull request recorded before any webhook reached it",
+  async (state) => {
+    const scenario = recordedFixture({ state: "draft", updatedAt: null });
+    const updatedAt = "2026-11-23T07:00:00Z";
+    scenario.get.mockResolvedValue({ ...pullRequest, draft: false, state, updatedAt });
+
+    expect((await scenario.read())?.pullRequest).toEqual({
+      number: pullRequest.number,
+      url: pullRequest.url,
+      state,
+      updatedAt,
+    });
+    expect(scenario.events).toEqual([
+      {
+        target_workspace_id: ids.workspaceId,
+        target_repository_id: publication.target.repositoryId,
+        target_branch_name: publication.target.headBranch,
+        source_pull_request_number: pullRequest.number,
+        source_pull_request_state: state,
+        source_is_draft: false,
+        source_updated_at: updatedAt,
+      },
+    ]);
+    expect((await scenario.read())?.pullRequest?.state).toBe(state);
+    expect(scenario.get).toHaveBeenCalledOnce();
+  },
+);
+
+it("reads GitHub only for a recorded pull request that can still change unreported", async () => {
+  for (const recorded of [
+    { state: "open", updatedAt: createdAt },
+    { state: "merged", updatedAt: null },
+    { state: "open" },
+  ] satisfies Array<Omit<RecordedPull, "number" | "url">>) {
+    const scenario = recordedFixture(recorded);
+    expect((await scenario.read())?.pullRequest).toMatchObject(recorded);
+    expect(scenario.get).not.toHaveBeenCalled();
+  }
+});
+
+it("keeps the recorded state when GitHub cannot be read, and asks again next time", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const scenario = recordedFixture({ state: "draft", updatedAt: null });
+  scenario.get.mockRejectedValue(new CanonicalPrApiError("pr_api_failed", { status: 503 }));
+
+  expect((await scenario.read())?.pullRequest?.state).toBe("draft");
+  expect((await scenario.read())?.pullRequest?.state).toBe("draft");
+  expect(scenario.get).toHaveBeenCalledTimes(2);
+  expect(scenario.events).toEqual([]);
+  expect(warn).toHaveBeenCalledTimes(2);
+});
