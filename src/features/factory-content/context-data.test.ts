@@ -36,6 +36,7 @@ const source = {
 function setup({
   detail = false,
   missingGrantVersion = false,
+  grantReadFails = false,
   release = false,
   pinnedReadFails = false,
 } = {}) {
@@ -92,6 +93,7 @@ function setup({
               },
             ]);
           case "factory_execution_grants":
+            if (grantReadFails) return Response.json({ message: "unavailable" }, { status: 400 });
             return Response.json([
               {
                 id: grantId,
@@ -146,6 +148,13 @@ describe("Context read scope", () => {
       }
     },
   );
+
+  it("keeps a failed grant read apart from a missing grant", async () => {
+    const list = await loadContextPage(setup({ grantReadFails: true }).scope, {});
+    expect(list.options[0].grant).toBeUndefined();
+    const { scope } = setup({ detail: true, grantReadFails: true });
+    expect((await loadContextPage(scope, { source: sourceId })).sourceGrant).toBeUndefined();
+  });
 
   it("does not fall back to the current revision when the exact requested one is missing", async () => {
     const { scope, reads } = setup({ detail: true });

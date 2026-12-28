@@ -57,7 +57,8 @@ export type ContextRepositoryOption = {
   grant_version: number;
   repository_id: string;
   repository_full_name: string;
-  grant: ContextGrantName | null;
+  /** null: the grant isn't available. undefined: it couldn't be read. */
+  grant: ContextGrantName | null | undefined;
 };
 
 export type MemoryIdentity = Pick<
@@ -200,7 +201,8 @@ export async function loadContextPage(
         : [];
     }),
   );
-  function grantName(id: string, version: number): ContextGrantName | null {
+  function grantName(id: string, version: number): ContextRepositoryOption["grant"] {
+    if (grants?.error) return undefined;
     const grant = grants?.data?.find((row) => row.id === id && row.version === version);
     return grant
       ? {
