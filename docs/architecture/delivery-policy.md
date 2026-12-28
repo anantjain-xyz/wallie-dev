@@ -203,8 +203,9 @@ factory draft.
   through RLS and returns the default-off setting with `revision: 0` when none
   is saved.
 - `PUT /api/workspaces/{workspaceId}/review-ready-hold` accepts
-  `{ pipelineId, expectedRevision, holdUntilReviewReady, settleTimeoutSeconds }`
-  and calls the service-only `save_pipeline_review_ready_hold` RPC, which locks
+  `{ pipelineId, expectedRevision, holdUntilReviewReady, settleTimeoutSeconds, autoRepairCi, autoRepairReviewComments }`,
+  every field required, and calls the service-only
+  `save_pipeline_review_ready_settings` RPC, which locks
   the pipeline, requires an active human owner/admin (`42501`), checks bounds
   (`22023`) and the expected revision (`PT409` → 409), and upserts the row.
 
@@ -325,12 +326,9 @@ before review** (`pipeline_review_ready_settings.auto_repair_ci`, default
 the hold, and turning the hold off turns it off). Off, every hold behaves
 exactly as above.
 
-`PUT /api/workspaces/{workspaceId}/review-ready-hold` accepts an optional
-`autoRepairCi`. With it, the route calls `save_pipeline_review_ready_settings`,
-which saves both flags under the same pipeline lock, manager check, and
-revision check (`22023` when repair is requested without the hold); without
-it, the original `save_pipeline_review_ready_hold` keeps the saved flag while
-the hold stays on, so older clients never turn repair off by accident.
+`PUT /api/workspaces/{workspaceId}/review-ready-hold` saves `autoRepairCi`
+with the hold under the same pipeline lock, manager check, and revision check
+(`22023` when repair is requested without the hold).
 
 ### When a repair starts
 
@@ -440,11 +438,8 @@ second instance of the automatic-repair pattern above and reuses its fence,
 per-stage cap, budget, start RPC, and settle path. Off, nothing below changes
 any decision.
 
-`PUT /api/workspaces/{workspaceId}/review-ready-hold` accepts an optional
-`autoRepairReviewComments`, only together with `autoRepairCi`; with both, the
-route calls the eight-argument `save_pipeline_review_ready_settings`. The
-six- and seven-argument saves keep a saved comment flag while the hold stays
-on, so older clients never turn it off by accident.
+`PUT /api/workspaces/{workspaceId}/review-ready-hold` saves
+`autoRepairReviewComments` with the other flags.
 
 ### Which threads count
 

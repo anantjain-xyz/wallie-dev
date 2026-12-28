@@ -52,29 +52,16 @@ export async function PUT(request: Request, context: RouteContext) {
   if (!parsed.ok) return parsed.response;
 
   const admin = createSupabaseAdminClient();
-  const args = {
+  const { error } = await admin.rpc("save_pipeline_review_ready_settings", {
     p_workspace_id: access.context.workspace.id,
     p_pipeline_id: parsed.data.pipelineId,
     p_actor_user_id: access.context.user.id,
     p_expected_revision: parsed.data.expectedRevision,
     p_hold_until_review_ready: parsed.data.holdUntilReviewReady,
     p_settle_timeout_seconds: parsed.data.settleTimeoutSeconds,
-  };
-  // Every flag is saved under one revision check. A client that does not
-  // send a repair flag keeps the saved one (the SQL clears it with the hold).
-  const { error } =
-    parsed.data.autoRepairCi === undefined
-      ? await admin.rpc("save_pipeline_review_ready_hold", args)
-      : parsed.data.autoRepairReviewComments === undefined
-        ? await admin.rpc("save_pipeline_review_ready_settings", {
-            ...args,
-            p_auto_repair_ci: parsed.data.autoRepairCi,
-          })
-        : await admin.rpc("save_pipeline_review_ready_settings", {
-            ...args,
-            p_auto_repair_ci: parsed.data.autoRepairCi,
-            p_auto_repair_review_comments: parsed.data.autoRepairReviewComments,
-          });
+    p_auto_repair_ci: parsed.data.autoRepairCi,
+    p_auto_repair_review_comments: parsed.data.autoRepairReviewComments,
+  });
   if (error) {
     return settingSaveErrorResponse(error.code, ["22023", "23514"], {
       stale: "The review-ready hold changed. Reload it before saving again.",
