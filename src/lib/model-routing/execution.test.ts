@@ -86,6 +86,26 @@ describe("loadRoutedFactoryExecution", () => {
     ]);
   });
 
+  it("runs a stage routed to an OpenRouter candidate on that exact model", async () => {
+    const modelKey = "openrouter/deepseek/deepseek-chat-v3.1";
+    const execution: RoutedFactoryExecution = {
+      ...routed,
+      configuration: { ...routed.configuration, modelKey, harness: "opencode" },
+      modelName: modelKey,
+      effort: null,
+    };
+    const loaded = await loadRoutedFactoryExecution(
+      routingClient(() => execution) as never,
+      session,
+      buildId,
+    );
+    expect(loaded).toEqual(execution);
+    expect(resolveRoutedFactoryExecutionProfile(definition, loaded, null, buildId)).toMatchObject({
+      provider: "opencode",
+      model: modelKey,
+    });
+  });
+
   it("lets the database read the current stage only when the caller has none", async () => {
     const client = routingClient(() => routed);
     await loadRoutedFactoryExecution(client as never, session, null);

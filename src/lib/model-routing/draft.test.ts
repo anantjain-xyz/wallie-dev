@@ -67,10 +67,10 @@ function query(table: string, data: unknown) {
   return chain;
 }
 
-function scope() {
+function scope(selected = candidate) {
   const admin = {
     from: (table: string) =>
-      query(table, table === "factory_benchmark_experiment_candidates" ? candidate : null),
+      query(table, table === "factory_benchmark_experiment_candidates" ? selected : null),
   };
   return {
     admin,
@@ -130,6 +130,21 @@ describe("benchmark routing drafts", () => {
       version: 2,
       taskClasses: [{ slug: "build", name: "Build" }],
     });
+  });
+
+  it("drafts a rule for an OpenRouter candidate", async () => {
+    withPolicy(2);
+    const modelKey = "openrouter/deepseek/deepseek-chat-v3.1";
+    await expect(
+      createRoutingDraft(
+        scope({ ...candidate, canonical_model_key: modelKey, harness: "opencode" }),
+        request,
+      ),
+    ).resolves.toMatchObject({ ok: true });
+    const [{ command }] = mocks.mutateFactoryDefinition.mock.calls[0]!;
+    expect(command.source.value.modelRouting.rules).toMatchObject([
+      { configuration: { modelKey, harness: "opencode" } },
+    ]);
   });
 
   it("refuses a per-stage class that names no stage and lists the stage slugs", async () => {

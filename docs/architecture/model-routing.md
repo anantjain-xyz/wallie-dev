@@ -11,6 +11,8 @@ Use the Model routing controls or JSON mode in **Factory → Runtime & Releases*
 | `onUnavailable` | Escalate or try one explicitly qualified fallback under the same constraints. Escalate if the fallback is unavailable or fails those constraints.                                                                     |
 | `onUnmatched`   | Escalate or try one explicitly qualified fallback with its own constraints. Escalate if that fallback is unavailable or fails those constraints.                                                                      |
 
+A model key is accepted in every form a benchmark candidate can have. That includes OpenRouter keys such as `openrouter/deepseek/deepseek-chat-v3.1`, whose model ID contains a slash. The benchmark [provider registry](qualified-benchmark-replay.md) decides which keys those are. OpenRouter variants (`:free`) and aliases (`~vendor/...`) are refused.
+
 The compiler resolves primary and fallback configurations against frozen candidates and digest-verified definitions in the same factory. The frozen configuration records compatibility. A policy can exist before its benchmark has produced usable outcome evidence.
 
 ## Evidence requirements

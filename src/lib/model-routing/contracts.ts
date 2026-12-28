@@ -10,6 +10,15 @@ const basisPoints = z.number().int().min(0).max(10_000);
 /** The most task classes, and the most rules, one routing policy can hold. */
 export const MAX_MODEL_ROUTING_ENTRIES = 100;
 
+/**
+ * One `provider/model` pair, or an OpenRouter key, whose model id is itself
+ * `vendor/model`. It accepts every key the benchmark provider registry accepts,
+ * which a test checks: importing the registry would add it to every page that
+ * ships this schema.
+ */
+const MODEL_KEY_PATTERN =
+  /^(?:[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?:\[1m\])?|openrouter(?:\/[a-z0-9][a-z0-9.-]+){2})$/;
+
 export const modelRoutingConfigurationSchema = z.strictObject({
   agentId: id,
   definitionRevisionId: id,
@@ -19,10 +28,7 @@ export const modelRoutingConfigurationSchema = z.strictObject({
   modelKey: z
     .string()
     .max(200)
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?:\[1m\])?$/,
-      "Use the provider and model ID from the qualification receipt.",
-    ),
+    .regex(MODEL_KEY_PATTERN, "Use the provider and model ID from the qualification receipt."),
   harness: z.enum(AGENT_PROVIDERS),
   workerRuntime: z.enum(["node", "workerd"]),
 });
