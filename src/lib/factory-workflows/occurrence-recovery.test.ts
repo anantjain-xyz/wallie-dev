@@ -116,7 +116,6 @@ it("recovers an approved occurrence without consulting the live approver catalog
     resultId,
     transitionId,
     targetOccurrenceId: targetId,
-    nextNodeId: "check",
   });
   expect(from).not.toHaveBeenCalled();
 });

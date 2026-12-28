@@ -128,7 +128,6 @@ type CommandProgress =
       status: "terminal";
       outcome: CapturedCommandResult["outcome"];
       resultId: string;
-      successorBlocked?: typeof workflowVisitLimitBlocker.code;
     }
   | {
       status: "admitted";
@@ -231,12 +230,7 @@ export async function runDeterministicWorkflowCommand(
   });
   if ("status" in transition) {
     if (transition.code === workflowVisitLimitBlocker.code)
-      return {
-        status: "terminal",
-        outcome: "succeeded",
-        resultId,
-        successorBlocked: transition.code,
-      };
+      return { status: "terminal", outcome: "succeeded", resultId };
     return transition;
   }
   return {

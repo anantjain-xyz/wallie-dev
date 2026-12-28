@@ -113,7 +113,7 @@ it("leaves stale branch ownership to the current generation", async () => {
       p_ownership_token: id(10),
       workflowDigest: graph.canonicalDigest,
     }),
-  ).resolves.toEqual({ status: "stale", currentGeneration: 3 });
+  ).resolves.toEqual({ status: "stale" });
   expect(call).toHaveBeenCalledTimes(1);
 });
 
