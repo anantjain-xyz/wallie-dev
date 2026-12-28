@@ -45,11 +45,11 @@ The PR description is the home for proof-of-testing screenshots. They are hosted
    ```sh
    pr=$(gh pr view --json number -q .number)
    body=$(gh pr view --json body -q .body)
-   block=$(printf '\n\n## Screenshots\n\n')
+   block=$'\n\n## Screenshots\n\n'
    for f in .symphony/screenshots/*.png; do
      name=$(basename "$f" .png)
      url="${repo_url}/raw/${sha}/.symphony/screenshots/${name}.png"
-     block+=$(printf '**%s**\n\n![%s](%s)\n\n' "$name" "$name" "$url")
+     block+="**${name}**"$'\n\n'"![${name}](${url})"$'\n\n'
    done
    gh pr edit "$pr" --body "${body}${block}"
    ```

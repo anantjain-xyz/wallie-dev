@@ -174,4 +174,26 @@ describe("useDictation", () => {
     unmount();
     expect(trackStop).toHaveBeenCalled();
   });
+
+  it("drops the recording when unmounted before a stopped recorder's last events", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const lastEvents = Promise.withResolvers<void>();
+    vi.spyOn(MediaRecorder.prototype, "stop").mockImplementation(function (this: MediaRecorder) {
+      Object.assign(this, { state: "inactive" });
+      void lastEvents.promise.then(() => {
+        this.ondataavailable?.({ data: new Blob(["audio"]) } as BlobEvent);
+        this.onstop?.(new Event("stop"));
+      });
+    });
+    const { result, unmount } = renderHook(() =>
+      useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
+    );
+    act(() => result.current.start());
+    await waitFor(() => expect(result.current.state).toBe("recording"));
+    act(() => result.current.stop());
+    unmount();
+    lastEvents.resolve();
+    await act(async () => {});
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

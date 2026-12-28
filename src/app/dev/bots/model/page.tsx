@@ -1,3 +1,7 @@
+import { notFound } from "next/navigation";
+
+import { isProductionDeploy } from "@/env/deploy";
+
 import { FixtureModel } from "../fixture-model";
 import { Scenario } from "../fixture-scenario";
 
@@ -6,6 +10,8 @@ import { Scenario } from "../fixture-scenario";
  * workspace default, a chosen model, the picker and its failures. The picker works; Save model stores nothing.
  */
 export default function BotModelFixturePage() {
+  if (isProductionDeploy()) notFound();
+
   return (
     <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">
       <header className="grid gap-1">

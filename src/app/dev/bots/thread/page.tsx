@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { isProductionDeploy } from "@/env/deploy";
 
 import { FixtureChat } from "../fixture-chat";
 import { THREAD_STATES, threadFixture, type ThreadState } from "../fixture-thread-states";
@@ -49,6 +52,8 @@ export default async function BotThreadFixturePage({
 }: {
   searchParams: Promise<{ state?: string }>;
 }) {
+  if (isProductionDeploy()) notFound();
+
   const { state: requested } = await searchParams;
   const state = isThreadState(requested) ? requested : "conversation";
   // Relative to the real clock so the day lines read Today and Yesterday.

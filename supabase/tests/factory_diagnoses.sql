@@ -52,6 +52,18 @@ create function pg_temp.read_diagnosis(p_label text) returns jsonb language sql 
     (receipt->>'diagnosis_id')::uuid) from diagnosis_requests where label = p_label;
 $$;
 
+create function pg_temp.save_judge(p_model text default 'openai/gpt-4.1-mini', p_route text default 'openai',
+  p_media boolean default false, p_ciphertext text default null) returns integer language sql as $$
+  select (public.configure_factory_judge_profile(scope.workspace_id, scope.owner_id,
+    (public.get_factory_judge_profile(scope.workspace_id, scope.owner_id)).revision,
+    p_model, p_route, p_media, p_media, p_ciphertext)).revision from diagnosis_scope scope;
+$$;
+
+create function pg_temp.revoke_judge() returns boolean language sql as $$
+  select (public.revoke_factory_judge_profile(scope.workspace_id, scope.owner_id,
+    (public.get_factory_judge_profile(scope.workspace_id, scope.owner_id)).revision)).enabled from diagnosis_scope scope;
+$$;
+
 select ok(not has_table_privilege('authenticated', 'internal.factory_diagnoses', 'SELECT,INSERT,UPDATE,DELETE')
   and not has_table_privilege('service_role', 'internal.factory_diagnoses', 'SELECT,INSERT,UPDATE,DELETE')
   and not has_function_privilege('authenticated', 'public.begin_factory_diagnosis(uuid,uuid,uuid,uuid,uuid,text)', 'EXECUTE')
@@ -181,6 +193,48 @@ select ok((select status = 'timeout' and result is null and finished_at >= deadl
   from internal.factory_diagnoses where request_id = pg_temp.diagnosis_fixture_id(71)),
   'the settlement instant consistently determines the deadline breach and recorded finish time');
 
+insert into diagnosis_requests(label, receipt) values ('settings', pg_temp.request_diagnosis(72));
+select (pg_temp.save_judge(p_media => true) > 0) as saved;
+update diagnosis_requests set claim = public.claim_factory_diagnosis() where label = 'settings';
+select ok(pg_temp.prepare_diagnosis('settings') @> jsonb_build_object('profile_revision_id', provider.id),
+  'a queued diagnosis keeps its pinned profile when judge media settings change') from approved_provider provider;
+select (pg_temp.save_judge('openai/gpt-4.1') > 0) as saved;
+select is(pg_temp.begin_diagnosis('settings')->>'encrypted_api_key', :'diagnosis_inference_ciphertext',
+  'a claimed diagnosis starts with the same key after the judge model changes');
+select (pg_temp.save_judge() > 0) as saved;
+select ok(pg_temp.diagnosis_is_current('settings'), 'a running diagnosis stays authorized when a judge setting changes');
+select ok(pg_temp.finish_diagnosis('settings', pg_temp.diagnosis_result('settings')),
+  'the running diagnosis settles after three judge settings changes');
+
+insert into diagnosis_requests(label, receipt) values ('new-key', pg_temp.request_diagnosis(73));
+select (pg_temp.save_judge(p_ciphertext => replace(:'diagnosis_inference_ciphertext', 'YWJj', 'ZGVm')) > 0) as saved;
+select (pg_temp.save_judge(p_media => true) > 0) as saved;
+update diagnosis_requests set claim = public.claim_factory_diagnosis() where label = 'new-key';
+select is(pg_temp.begin_diagnosis('new-key'), null::jsonb,
+  'replacing the judge key stops a queued diagnosis, even after a later settings change');
+
+insert into diagnosis_requests(label, receipt) values ('new-key-running', pg_temp.request_diagnosis(74));
+update diagnosis_requests set claim = public.claim_factory_diagnosis() where label = 'new-key-running';
+select is(pg_temp.begin_diagnosis('new-key-running')->>'encrypted_api_key',
+  replace(:'diagnosis_inference_ciphertext', 'YWJj', 'ZGVm'), 'a new diagnosis uses the replacement key');
+select (pg_temp.save_judge(p_ciphertext => :'diagnosis_inference_ciphertext') > 0) as saved;
+select ok(not pg_temp.diagnosis_is_current('new-key-running')
+    and pg_temp.finish_diagnosis('new-key-running', pg_temp.diagnosis_result('new-key-running')),
+  'replacing the judge key stops a running diagnosis');
+
+insert into diagnosis_requests(label, receipt) values ('no-key', pg_temp.request_diagnosis(75));
+update diagnosis_requests set claim = public.claim_factory_diagnosis() where label = 'no-key';
+select pg_temp.revoke_judge();
+select (pg_temp.save_judge(p_ciphertext => :'diagnosis_inference_ciphertext') > 0) as saved;
+select is(pg_temp.begin_diagnosis('no-key'), null::jsonb,
+  'removing the judge key stops a claimed diagnosis, even after judging is set up again');
+
+insert into diagnosis_requests(label, receipt) values ('new-route', pg_temp.request_diagnosis(76));
+update diagnosis_requests set claim = public.claim_factory_diagnosis() where label = 'new-route';
+select (pg_temp.save_judge(p_route => 'azure') > 0) as saved;
+select is(pg_temp.begin_diagnosis('new-route'), null::jsonb,
+  'evidence is not sent to a provider route that is no longer approved');
+
 insert into diagnosis_requests(label, receipt) values ('revoked', pg_temp.request_diagnosis(67, 2));
 update diagnosis_requests set claim = public.claim_factory_diagnosis() where label = 'revoked';
 select public.revoke_factory_membership(workspace_id, factory_id, owner_id, pg_temp.diagnosis_fixture_id(22)) from diagnosis_scope;
@@ -203,6 +257,10 @@ select is(pg_temp.read_diagnosis('budget')->>'status', 'budget_exhausted', 'an o
 select is(pg_temp.read_diagnosis('canceled')->>'status', 'canceled', 'late settlement preserves cancellation');
 select is(pg_temp.read_diagnosis('expired')->>'status', 'lease_expired', 'expiry produces a distinct terminal reason');
 select is(pg_temp.read_diagnosis('revoked')->>'status', 'authorization_revoked', 'revocation records a distinct terminal reason');
+select ok(job.status = case when job.label = 'settings' then 'completed' else 'authorization_revoked' end,
+  format('the %s diagnosis records %s', job.label, job.status))
+from (select label, pg_temp.read_diagnosis(label)->>'status' as status from diagnosis_requests
+  where label in ('settings', 'new-key', 'new-key-running', 'no-key', 'new-route') order by label) job;
 select is(pg_temp.read_diagnosis('withheld')->>'status', 'evidence_unavailable', 'retention records evidence unavailability');
 reset role;
 

@@ -87,6 +87,12 @@ export async function createWorkspaceSessionSandbox(
   input: CreateSessionSandboxInput & {
     onSandboxCreated: NonNullable<CreateSessionSandboxInput["onSandboxCreated"]>;
     onSandboxReserved?: (operationId: string) => Promise<void>;
+    /**
+     * When the caller will certainly have stopped working. Once the sandbox ID
+     * is recorded, cleanup of a dead caller waits only until then instead of
+     * for the longest time an unknown sandbox could live.
+     */
+    recordedRecoveryAfter?: Date;
     workspaceId: string;
   },
 ) {
@@ -108,6 +114,13 @@ export async function createWorkspaceSessionSandbox(
         const accepted = await recordWorkspaceSandbox(admin, operationId, metadata.sandboxId);
         recorded = true;
         if (!accepted) throw new WorkspaceDeletingError();
+        if (input.recordedRecoveryAfter) {
+          const { error } = await admin
+            .from("workspace_resource_operations")
+            .update({ recovery_after: input.recordedRecoveryAfter.toISOString() })
+            .eq("id", operationId);
+          if (error) throw error;
+        }
         await input.onSandboxCreated(metadata);
       },
     });

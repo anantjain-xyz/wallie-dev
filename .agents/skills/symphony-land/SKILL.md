@@ -24,18 +24,29 @@ If the PR is already `MERGED` when entering this skill, skip the merge: record t
 3. Push the merge result with the `symphony-push` skill.
 4. **Wait for CI to be green.** Don't rely on `gh pr merge --auto` — it only blocks on checks that branch protection marks as required, and many repos either configure no required checks or only a subset. Poll `gh pr checks` explicitly so the gate works the same whether the repo enforces checks at the GitHub level or not — every 30s, up to 30 minutes, before merging:
    ```sh
-   for _ in $(seq 1 60); do
-     gh pr checks
+   for attempt in $(seq 1 60); do
+     out=$(gh pr checks 2>&1)
      rc=$?
-     case "$rc" in
-       0) break ;;       # all checks passed
-       8) sleep 30 ;;    # checks still pending — keep waiting
+     echo "$out"
+     case "$rc:$out" in
+       0:*) break ;;       # all checks passed
+       8:*) sleep 30 ;;    # checks still pending — keep waiting
+       *"no checks reported"*)
+         # A fresh push has none yet. After 2 minutes, accept none only if the base
+         # branch has none either; otherwise CI is late, so keep waiting.
+         if [ "$attempt" -gt 4 ]; then
+           base=$(gh pr view --json baseRefName -q .baseRefName)
+           runs=$(gh api "repos/{owner}/{repo}/commits/$base/check-runs" -q .total_count)
+           statuses=$(gh api "repos/{owner}/{repo}/commits/$base/status" -q .total_count)
+           if [ "$runs:$statuses" = "0:0" ]; then rc=0; break; fi
+         fi
+         sleep 30 ;;
        *) echo "PR checks failed (exit $rc)" >&2; exit 1 ;;
      esac
    done
    [ "$rc" -eq 0 ] || { echo "Timed out waiting for checks" >&2; exit 1; }
    ```
-   `gh pr checks` exits 0 only when every check passed; 8 while any are pending; non-zero/non-8 if any failed. A failure or timeout falls into the failure-mode handler below: record the cause and move the issue to `Rework`.
+   `gh pr checks` exits 0 only when every check passed; 8 while any are pending; 1 if any failed, or if none are reported yet. A failure or timeout falls into the failure-mode handler below: record the cause and move the issue to `Rework`.
 5. Squash-merge:
    ```sh
    gh pr merge --squash

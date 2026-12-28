@@ -17,6 +17,7 @@ export function workspaceFailureDestination(
   workspaceSlug: string,
   pathname: string,
   returnTo: string | null,
+  factory?: string | null,
 ) {
   const base = workspaceBasePath(workspaceSlug);
   const sessions = { href: workspaceSessionsPath(workspaceSlug), label: "Back to sessions" };
@@ -49,5 +50,10 @@ export function workspaceFailureDestination(
     [workspaceSettingsPath(workspaceSlug)]: "settings",
   };
   const name = sectionNames[parent];
-  return name ? { href: parent, label: `Back to ${name}` } : sessions;
+  if (!name) return sessions;
+  const inFactory = factory && parent !== workspaceSettingsPath(workspaceSlug);
+  return {
+    href: inFactory ? `${parent}?${new URLSearchParams({ factory })}` : parent,
+    label: `Back to ${name}`,
+  };
 }

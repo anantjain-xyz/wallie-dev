@@ -151,7 +151,11 @@ export class CursorRunner implements AgentRunner {
       const redactedStderr = redactRunSensitiveText(safety.redact(stderr.trim()));
       const reason = `Cursor CLI exited with code ${code}: ${redactedStderr.slice(0, 500)}`;
       if (!("scope" in credential) && isAuthFailure(stderr)) {
-        await this.options.onAuthenticationFailure?.(reason, credential);
+        // Later runs fail with this text, which is how the database knows their cause.
+        await this.options.onAuthenticationFailure?.(
+          "Cursor rejected the saved credential. Reconnect Cursor in Settings.",
+          credential,
+        );
       }
       yield {
         message: reason,

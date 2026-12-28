@@ -25,6 +25,7 @@ function validation(
   options: { pending?: boolean; reasons?: string[] } = {},
 ) {
   const comparison = {
+    status: status === "stale" ? "inconclusive" : status,
     scheduleState: "active",
     reasons: options.pending ? ["pending_work"] : [],
     resolvedPairs: options.pending ? 3 : 8,
@@ -110,6 +111,30 @@ function input(overrides: Partial<LifecycleInput> = {}): LifecycleInput {
   };
 }
 
+type PartialComparison = Partial<FactoryImprovementValidationReceipt["targeted"]>;
+
+/** A receipt still marked inconclusive, built from its two comparisons. */
+function inconclusive(
+  targeted: PartialComparison,
+  holdout: PartialComparison,
+  reasons: string[] = [],
+) {
+  const value = validation("inconclusive");
+  value.targeted = { ...value.targeted, ...targeted };
+  value.holdout = { ...value.holdout, ...holdout };
+  // The database lists every comparison's reasons on the receipt too.
+  value.reasons = [...reasons, ...value.targeted.reasons, ...value.holdout.reasons];
+  return value;
+}
+
+const unfinished: PartialComparison = {
+  status: "inconclusive",
+  resolvedPairs: 3,
+  reasons: ["insufficient_independent_tasks", "insufficient_coverage", "pending_work"],
+};
+const paused: PartialComparison = { ...unfinished, scheduleState: "paused" };
+const qualified: PartialComparison = { status: "qualified", reasons: [] };
+
 describe("qualification state", () => {
   it("keeps missing, unreadable and pending receipts distinct", () => {
     expect(qualificationState(null)).toBe("not-run");
@@ -117,6 +142,38 @@ describe("qualification state", () => {
     expect(qualificationState(validation("inconclusive", { pending: true }))).toBe("active");
     expect(qualificationState(validation("inconclusive"))).toBe("inconclusive");
     expect(qualificationState(validation("stale"))).toBe("stale");
+  });
+
+  it.each([
+    ["both comparisons are paused", paused, paused],
+    ["one is paused and the other still runs", unfinished, paused],
+    ["one is paused and the other qualified", qualified, paused],
+  ])("is paused when %s", (_, targeted, holdout) => {
+    expect(qualificationState(inconclusive(targeted, holdout))).toBe("paused");
+  });
+
+  it.each([
+    [
+      "the finished comparison showed no improvement",
+      inconclusive({ status: "inconclusive", reasons: ["no_observed_improvement"] }, paused),
+      "the targeted comparison didn’t show an improvement",
+    ],
+    [
+      "the other comparison was canceled",
+      inconclusive(
+        { ...unfinished, scheduleState: "canceled", reasons: ["schedule_canceled"] },
+        paused,
+      ),
+      "a comparison schedule was canceled",
+    ],
+    [
+      "the diagnosis evidence is gone",
+      inconclusive(paused, paused, ["diagnosis_evidence_unavailable"]),
+      "the source diagnosis evidence is no longer available",
+    ],
+  ])("stays inconclusive with paused trials when %s", (_, receipt, reason) => {
+    expect(qualificationState(receipt)).toBe("inconclusive");
+    expect(qualificationReason(receipt)).toBe(reason);
   });
 
   it("names the first known reason and nothing for unknown codes", () => {
@@ -215,6 +272,17 @@ describe("improvement lifecycle", () => {
     expect(lifecycle.verdict.action).toBeUndefined();
   });
 
+  it("asks a manager to resume paused trials instead of dismissing the proposal", () => {
+    const lifecycle = improvementLifecycle(input({ validation: inconclusive(paused, paused) }));
+    expect(lifecycle.status.label).toBe("Qualification paused");
+    expect(lifecycle.verdict.headline).toBe(
+      "Qualification is paused: 6 of 16 benchmark pairs resolved.",
+    );
+    expect(lifecycle.verdict.detail).toContain("resume");
+    expect(lifecycle.verdict.action).toBeUndefined();
+    expect(lifecycle.steps[2]).toMatchObject({ caption: "Paused", state: "current" });
+  });
+
   it("does not reveal manager-only records to readers", () => {
     const lifecycle = improvementLifecycle(input({ canManage: false }));
     expect(lifecycle.status.label).toBe("Open");
@@ -260,10 +328,18 @@ describe("improvement lifecycle", () => {
     expect(improvementLifecycle(input({ adoption, outcomes: degraded })).verdict.action).toEqual({
       kind: "rollback",
     });
-    expect(
-      improvementLifecycle(input({ adoption, outcomes: degraded, workspaceOperator: false }))
-        .verdict.action,
-    ).toBeUndefined();
+  });
+
+  it.each([
+    [{ workspaceOperator: false }, "A workspace owner or admin can review rollback."],
+    [{ factoryActive: false }, "Rollback is unavailable for an archived factory."],
+    [{}, /is no longer current/],
+  ])("says why a degraded release can't be rolled back (%o)", (viewer, detail) => {
+    // The server reports a restore as ineligible in all of these cases.
+    const degraded = outcomes({ status: "degraded", restore: { eligible: false, receipt: null } });
+    const { verdict } = improvementLifecycle(input({ adoption, outcomes: degraded, ...viewer }));
+    expect(verdict.action).toBeUndefined();
+    expect(verdict.detail).toMatch(detail);
   });
 
   it("separates measuring from inconclusive outcomes", () => {

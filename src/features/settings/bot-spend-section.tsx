@@ -243,9 +243,10 @@ export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
     return () => controller.abort();
   }, [revision, workspaceId]);
 
-  const reload = useCallback(() => {
+  /** Reads the stored limits again; `keep` is a message to show over the reload. */
+  const reload = useCallback((keep: FlashMessage | null = null) => {
     setLoad((current) => (current === "ready" ? "ready" : "loading"));
-    setMessage(null);
+    setMessage(keep);
     setRevision((value) => value + 1);
   }, []);
 
@@ -271,13 +272,14 @@ export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        setMessage({
+        const code = workspaceBotSpendErrorFromResponse(response.status, body);
+        const failure: FlashMessage = {
           kind: "error",
-          text: workspaceBotSpendErrorCopy(
-            workspaceBotSpendErrorFromResponse(response.status, body),
-            "save",
-          ),
-        });
+          text: workspaceBotSpendErrorCopy(code, "save"),
+        };
+        // Someone else saved meanwhile: show what is stored now.
+        if (code === "stale") reload(failure);
+        else setMessage(failure);
         return;
       }
       const saved = readWorkspaceBotSpendLimits((body as { limits?: unknown } | null)?.limits);
@@ -312,7 +314,7 @@ export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
         setDraft(next);
         setMessage(null);
       }}
-      onReload={reload}
+      onReload={() => reload()}
       onSave={() => void save()}
       payload={payload}
       saving={saving}

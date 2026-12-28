@@ -269,6 +269,13 @@ describe("SessionWalliePanel run history lifecycle", () => {
       eligible: false,
     },
     {
+      label: "completed, which also set the archive time,",
+      phaseStatus: "approved",
+      status: "success",
+      archivedAt: "2026-11-08T20:00:00.000Z",
+      eligible: false,
+    },
+    {
       label: "awaiting review",
       phaseStatus: "awaiting_review",
       status: "success",
@@ -351,8 +358,9 @@ describe("SessionWalliePanel run history lifecycle", () => {
       expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
     if (scenario.phaseStatus === "approved")
       expect(history.getByText(/Historical attempts are read-only/)).toBeTruthy();
-    if (scenario.archivedAt)
-      expect(screen.getByText("Wallie is inactive in this archived session.")).toBeTruthy();
+    expect(screen.queryAllByText("Wallie is inactive in this archived session.")).toHaveLength(
+      scenario.label === "archived" ? 1 : 0,
+    );
     if (active) expect(history.getByText(/Wait for it to finish before retrying/)).toBeTruthy();
   });
 
@@ -1372,6 +1380,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
   it("cancels the selected paginated row in place without a route refresh", async () => {
     const initialRun = run(1);
     const olderRun = run(21, {
+      attemptCount: 3,
       canCancel: true,
       finishedAt: null,
       isActive: true,
@@ -1380,6 +1389,8 @@ describe("SessionWalliePanel run history lifecycle", () => {
     });
     const canceledRun = {
       ...olderRun,
+      // The route answers 1 when it cannot read the attempt.
+      attemptCount: 1,
       canCancel: false,
       finishedAt: "2026-07-18T13:01:00.000Z",
       isActive: false,
@@ -1409,6 +1420,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       const updatedArticle = view.container.querySelector('[data-run-id="run-21"]');
       expect(updatedArticle).not.toBeNull();
       expect(within(updatedArticle as HTMLElement).getByText("Canceled")).not.toBeNull();
+      expect(updatedArticle?.textContent).toContain("Attempt 3");
     });
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/agent-runs/run-21/cancel",

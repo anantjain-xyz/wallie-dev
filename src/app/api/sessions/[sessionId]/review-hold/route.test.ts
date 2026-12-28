@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import { POST } from "./route";
 
 const artifactId = "57100000-0000-4000-8000-000000000009";
-const context = { params: Promise.resolve({ sessionId: "session-1" }) };
+const context = { params: Promise.resolve({ sessionId: "51000000-0000-4000-8000-000000000001" }) };
 const request = (body: unknown = { artifactId }) =>
   new Request("http://localhost", { method: "POST", body: JSON.stringify(body) });
 
@@ -42,7 +42,7 @@ function serverClient(
             ? {
                 data:
                   options.session === undefined
-                    ? { id: "session-1", workspace_id: "workspace-1" }
+                    ? { id: "51000000-0000-4000-8000-000000000001", workspace_id: "workspace-1" }
                     : options.session,
                 error: null,
               }
@@ -73,7 +73,7 @@ describe("POST /api/sessions/[sessionId]/review-hold", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ outcome: "released" });
     expect(mocked.rpc).toHaveBeenCalledExactlyOnceWith("release_session_review_hold", {
-      p_session_id: "session-1",
+      p_session_id: "51000000-0000-4000-8000-000000000001",
       p_workspace_id: "workspace-1",
       p_artifact_id: artifactId,
       p_member_id: "member-1",

@@ -374,9 +374,7 @@ describe("ClaudeCodeRunner", () => {
     expect(events).toEqual([
       { type: "progress", text: "Validation passed. Blocker: release pending." },
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code reported usage before an unsuccessful result",
+        type: "usage",
         usage: { inputTokens: 12, outputTokens: 8, provenance: "measured" },
       },
       {
@@ -428,8 +426,7 @@ describe("ClaudeCodeRunner", () => {
 
     expect(events[0]).toEqual({ type: "progress", text: "done" });
     expect(events[1]).toMatchObject({
-      type: "completion",
-      taskComplete: false,
+      type: "usage",
       usage: {
         inputTokens: 12,
         outputTokens: 8,
@@ -712,8 +709,7 @@ describe("parseStreamJsonLine", () => {
     { input_tokens: 1, output_tokens: -1 },
     { input_tokens: 1.5, output_tokens: 1 },
     { input_tokens: Number.MAX_SAFE_INTEGER + 1, output_tokens: 1 },
-    { input_tokens: Number.NaN, output_tokens: 1 },
-    { input_tokens: 1, output_tokens: Number.POSITIVE_INFINITY },
+    { input_tokens: null, output_tokens: 1 },
     { input_tokens: "1", output_tokens: 1 },
   ])("omits malformed or partial Claude usage %j", (usage) => {
     expect(
@@ -747,6 +743,17 @@ describe("parseStreamJsonLine", () => {
     },
   );
 
+  it.each([
+    ['{"input_tokens":1e400,"output_tokens":3}', "0.1", "usage"],
+    ['{"input_tokens":2,"output_tokens":3}', "1e400", "usage.costUsd"],
+  ])("omits Claude numbers that overflow to Infinity: %s, cost %s", (usage, cost, omitted) => {
+    const [event] = parseStreamJsonLine(
+      `{"type":"result","subtype":"success","usage":${usage},"total_cost_usd":${cost}}`,
+    );
+    expect(event).toMatchObject({ type: "completion", taskComplete: true });
+    expect(event).not.toHaveProperty(omitted);
+  });
+
   it("preserves measured usage on an error result without marking the task complete", () => {
     const events = parseStreamJsonLine(
       JSON.stringify({
@@ -760,9 +767,7 @@ describe("parseStreamJsonLine", () => {
     );
     expect(events).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code result was unsuccessful",
+        type: "usage",
         usage: {
           inputTokens: 9,
           outputTokens: 4,
@@ -920,9 +925,7 @@ describe("Claude Code tool capture", () => {
     expect(events).toEqual([
       { type: "tool_use", callId: "pending", tool: "Read", input: '{"file_path":"README.md"}' },
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code result was unsuccessful",
+        type: "usage",
         usage: { inputTokens: 8, outputTokens: 2, provenance: "measured" },
       },
       { type: "capture_gap", reason: "missing_tool_result", callId: "pending" },
@@ -1010,9 +1013,7 @@ describe("Claude Code terminal outcomes", () => {
 
     expect(events).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code result was unsuccessful",
+        type: "usage",
         usage: {
           inputTokens: 8,
           outputTokens: 2,

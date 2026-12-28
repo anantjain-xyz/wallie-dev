@@ -9,6 +9,7 @@ import {
   loadPipelineDashboardSnapshot,
 } from "@/features/pipeline/data";
 import { PIPELINE_SEARCH_MAX_LENGTH, PIPELINE_STATUS_FILTERS } from "@/features/pipeline/types";
+import { serverFailure } from "@/lib/http/server-failure";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 type RouteContext = {
@@ -120,9 +121,10 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ lane }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof PipelineWorkspaceUnavailableError) return workspaceUnavailable();
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load pipeline lane." },
-      { status: 500 },
+    return serverFailure(
+      "pipeline-dashboard lane read",
+      error,
+      "Couldn’t load more sessions. Try again.",
     );
   }
 }

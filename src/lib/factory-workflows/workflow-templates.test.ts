@@ -55,6 +55,7 @@ const catalog = {
   agentPromptRevisions: [2, 3, 4, 8].map((slot) => ({
     id: id(slot),
     workspaceId: id(1),
+    promptMd: "Check the scope and the tests.",
   })),
   approvers: [5, 6].map((slot) => ({ id: id(slot), workspaceId: id(1) })),
   approvedGrants: [{ ...base.grant, workspaceId: id(1) }],

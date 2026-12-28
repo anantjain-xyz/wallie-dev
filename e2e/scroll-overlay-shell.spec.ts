@@ -100,10 +100,11 @@ test("back navigation and settings anchors use document positions", async ({ pag
   await page.setViewportSize({ height: 600, width: 1024 });
   const settingsPath = workspacePath + "/settings";
   await signIn(page, settingsPath);
-  const pipelineSection = page.locator("#pipeline");
-  await expect(pipelineSection).toBeVisible();
+  const providerAccess = page.locator("#provider-access");
+  await expect(providerAccess).toBeVisible();
 
-  const savedPosition = 900;
+  // Above the provider list, which grows once its connections load.
+  const savedPosition = 200;
   await page.evaluate((y) => window.scrollTo(0, y), savedPosition);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(savedPosition);
 
@@ -118,15 +119,15 @@ test("back navigation and settings anchors use document positions", async ({ pag
   await expect(page).toHaveURL(workspacePath + "/sessions");
   await page.goBack();
   await expect(page).toHaveURL(settingsPath);
-  await expect(pipelineSection).toBeVisible();
+  await expect(providerAccess).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(savedPosition);
 
-  await page.goto(settingsPath + "#pipeline");
-  await expect(pipelineSection).toBeVisible();
+  await page.goto(settingsPath + "#provider-access");
+  await expect(providerAccess).toBeVisible();
   await expect
     .poll(async () => {
       const [sectionTop, headerBottom] = await Promise.all([
-        pipelineSection.evaluate((element) => element.getBoundingClientRect().top),
+        providerAccess.evaluate((element) => element.getBoundingClientRect().top),
         page
           .locator("[data-shell-header]")
           .evaluate((element) => element.getBoundingClientRect().bottom),
@@ -135,7 +136,7 @@ test("back navigation and settings anchors use document positions", async ({ pag
     })
     .toBeGreaterThanOrEqual(0);
   const anchorOffset = await Promise.all([
-    pipelineSection.evaluate((element) => element.getBoundingClientRect().top),
+    providerAccess.evaluate((element) => element.getBoundingClientRect().top),
     page
       .locator("[data-shell-header]")
       .evaluate((element) => element.getBoundingClientRect().bottom),

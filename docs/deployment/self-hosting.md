@@ -180,7 +180,7 @@ This mirrors the [README → Create a GitHub App](../../README.md#5-create-a-git
 - **Webhook secret:** a strong random string → also set as `GITHUB_WEBHOOK_SECRET`
 - **Repository permissions:**
   - **Contents** → **Read and write** — repo onboarding creates branches, trees, and commits (`src/lib/repo-onboarding/server.ts`); merging a session's PR on final approval also needs it.
-  - **Pull requests** → **Read and write** — onboarding opens a setup PR, session completion opens PRs (`src/lib/pipeline/pull-request.ts`), and final approval squash-merges them (`src/lib/pipeline/pr-merge.ts`); webhook ingestion also reads PR state. Wallie does not request the **Workflows** permission, so a PR that changes `.github/workflows` is not merged and the session shows `workflow_permission`; merge those on GitHub.
+  - **Pull requests** → **Read and write** — onboarding opens a setup PR, session completion opens PRs (`src/lib/pipeline/canonical-pr-publisher.ts`), and final approval squash-merges them (`src/lib/pipeline/pr-merge.ts`); webhook ingestion also reads PR state. Wallie does not request the **Workflows** permission, so a PR that changes `.github/workflows` is not merged and the session shows `workflow_permission`; merge those on GitHub.
   - **Issues** → **Read-only** for labeled requests and comment webhooks. Use **Read and write** to publish replies on GitHub issues.
   - **Checks** → **Read-only**, to read check runs and the Apps that reported them.
   - **Commit statuses** → **Read-only**, to read commit status contexts.

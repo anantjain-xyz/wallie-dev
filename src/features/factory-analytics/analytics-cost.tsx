@@ -9,7 +9,7 @@ import {
   attemptsWithoutCost,
   compareCost,
   costAttempts,
-  costBadges,
+  costBadge,
   costOf,
   costTile,
   formatCostRatio,
@@ -154,7 +154,7 @@ function CostPanel({
     comparison?.comparable && value !== null && before !== null
       ? compareMeasures(value, before, { better: "lower", format: "usd" })
       : null;
-  const badge = costBadges[measure.ratioState];
+  const badge = costBadge(measure, periods.primary, current);
   const metric = basis === "delivery" ? "delivery-cost" : "operating-cost";
   const previousText = capitalize(previousLabel(query));
   return (

@@ -195,11 +195,15 @@ export function trialVerdict(
       };
   }
   if (!score) {
+    const total = detail.scores.length;
+    const scored = detail.scores.filter(({ status }) => status === "pass" || status === "fail");
     return {
       tone: "neutral",
-      headline: detail.scores.length
-        ? `The run completed and ${formatCount(detail.scores.length)} scorers scored it.`
-        : "The run completed. No scorer result is available.",
+      headline: !total
+        ? "The run completed. No scorer result is available."
+        : scored.length === total
+          ? `The run completed and ${formatCount(total)} scorers scored it.`
+          : `The run completed. ${scored.length ? formatCount(scored.length) : "None"} of the ${formatCount(total)} scorers ${scored.length > 1 ? "have" : "has"} a result.`,
       detail: detail.scores.length
         ? "Choose a scorer on the comparison to see which one decides. Each verdict is under How it was scored."
         : attempt,

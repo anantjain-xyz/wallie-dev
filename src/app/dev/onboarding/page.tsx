@@ -63,9 +63,12 @@ export default async function OnboardingPreview({
       "pipeline-reviewed",
       "pipeline-revisit",
       "pipeline-editor",
+      "pipeline-emptied",
+      "pipeline-editor-emptied",
       "linear",
       "linear-new",
       "linear-saved",
+      "linear-reconnect",
       "runtime",
       "runtime-opencode",
       "finish",
@@ -296,6 +299,14 @@ export default async function OnboardingPreview({
     );
   }
 
+  if (state === "pipeline-emptied" || state === "pipeline-editor-emptied") {
+    // The only approver chosen for the last stage left the workspace.
+    const data = state === "pipeline-emptied" ? reviewedPipelineData() : customizedPipelineData();
+    const stage = data.pipeline!.stages.at(-1)!;
+    Object.assign(stage, { anyoneCanApprove: false, approverMemberIds: [], approversLeft: true });
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+
   if (state === "pipeline") {
     const [stage] = configuredPipeline.stages;
     const pipeline = {
@@ -366,8 +377,10 @@ export default async function OnboardingPreview({
     data.onboarding.skippedSteps = [];
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
-  if (state === "linear-saved") {
-    // A key is already saved: Continue is ready and the step points to routing settings.
+  if (state === "linear-saved" || state === "linear-reconnect") {
+    // A key is already saved: Continue is ready and the step points to routing settings. In
+    // `linear-reconnect` that key replaced the one the connector was set up with.
+    if (state === "linear-reconnect") data.setupHealth.linearConnector = "needs_reconnect";
     data.onboarding.currentStep = "linear";
     data.onboarding.skippedSteps = [];
     data.linearSecret = workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_…4f2c" });
@@ -507,7 +520,7 @@ function reviewedPipelineData() {
   const stage = configuredPipeline.stages[0];
   const longPrompt = Array.from(
     { length: 24 },
-    (_, index) => `${index + 1}. Read {{session.description}} and list the files to change.`,
+    (_, index) => `${index + 1}. Read {{session.prompt}} and list the files to change.`,
   ).join("\n");
   return onboardingData({
     onboarding: { completedSteps: ["github", "repository", "pipeline"], currentStep: "pipeline" },
@@ -541,7 +554,7 @@ function reviewedPipelineData() {
           id: "stage-build",
           name: "Build",
           position: 2,
-          promptTemplateMd: "Implement {{artifacts.plan}}.",
+          promptTemplateMd: "Implement {{artifact.previousStages.plan}}.",
           slug: "build",
         },
       ],

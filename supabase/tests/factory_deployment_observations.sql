@@ -347,6 +347,9 @@ select is((pg_temp.deployment_report(122, 6, 'succeeded',
   p_source => (select (result->>'sourceId')::uuid from replacement_source))
   ->>'deploymentId'), (select result->>'deploymentId' from deployment_observed where label = 'changed success'),
   'replacement source approval preserves the logical deployment identity');
+select is(internal.factory_deployment_coverage_from(pg_temp.deployment_id(4), pg_temp.deployment_factory(), 'production'),
+  (select (result->>'approvedAt')::timestamptz from deployment_sources where result->>'environment' = 'production'),
+  'replacing the reporter keeps the date deployment tracking started');
 
 select ok(not has_table_privilege('authenticated', 'internal.factory_deployment_sources', 'select')
   and not has_table_privilege('service_role', 'internal.factory_deployment_observation_revisions', 'insert')

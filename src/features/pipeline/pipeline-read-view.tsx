@@ -1,4 +1,5 @@
 import { Disclosure } from "@/components/ui/disclosure";
+import { ownerApprovalReason } from "@/features/pipeline/approver-fallback";
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 import type { PipelineConfiguration } from "@/features/sessions/types";
 
@@ -57,7 +58,7 @@ export function PipelineReadView({
                     ? stage.approverMemberIds
                         .map((id) => names.get(id) ?? "Member details unavailable")
                         .join(", ")
-                    : "Workspace owners and admins"}
+                    : `Workspace owners and admins, ${ownerApprovalReason(stage)}`}
               </p>
               {stage.promptTemplateMd ? (
                 <Disclosure summary="Prompt" summaryClassName="text-xs">

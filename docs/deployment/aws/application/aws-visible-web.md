@@ -103,10 +103,11 @@ Preserve the certificate flag and all existing application variables. Set `enabl
 | `web_egress_security_group_ids` | `runtime_https_egress.task_security_group_ids` in output order |
 | `web_task_definition_arn`       | Exact verified hosted web revision                             |
 
-Keep `web_desired_count = 0`. The enabled plan must contain only two new security groups, three named rules, one public ALB, one IP target group, one HTTPS listener, and one zero-task web ECS service. It must preserve the existing cluster, log groups, and runtime secret containers. The staging ALB has only public TCP/443 ingress; its outbound port 3000 reaches only the dedicated web-ingress group. Web tasks have no public IP and retain the two reviewed egress groups. Render the second expiring grant for the exact staging VPC and web security-group names:
+Keep `web_desired_count = 0`. The enabled plan must contain only two new security groups, three named rules, one public ALB, one IP target group, one HTTPS listener, and one zero-task web ECS service. It must preserve the existing cluster, log groups, and runtime secret containers. The staging ALB has only public TCP/443 ingress; its outbound port 3000 reaches only the dedicated web-ingress group. Web tasks have no public IP and retain the two reviewed egress groups. Render the second expiring grant for the exact staging VPC (`web_vpc_id` above) and web security-group names:
 
 ```sh
-node scripts/prepare-aws-visible-web-grant.mjs infrastructure --account 111614490109 --region us-west-2 --expires-at "$EXPIRES_AT" > .wallie/aws/visible-web-infrastructure-grant.json
+STAGING_VPC_ID=$(terraform -chdir=infra/aws/staging-network output -raw vpc_id)
+node scripts/prepare-aws-visible-web-grant.mjs infrastructure --account 111614490109 --region us-west-2 --vpc-id "$STAGING_VPC_ID" --expires-at "$EXPIRES_AT" > .wallie/aws/visible-web-infrastructure-grant.json
 ```
 
 Review both grants and their temporary attachment swaps before applying a saved plan. Restore the original attachment set after verification. The ALB, Fargate tasks, NAT, and logs incur charges.

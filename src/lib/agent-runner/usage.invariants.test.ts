@@ -152,15 +152,18 @@ describe("reported usage", () => {
           for await (const event of runner().start({ sandbox, sessionId: "s", prompt: "p" }))
             events.push(event);
 
-          const completions = events.filter((event) => event.type === "completion");
-          const usages = completions.flatMap(({ usage }) =>
-            usage ? [{ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }] : [],
+          const usages = events.flatMap((event) =>
+            (event.type === "completion" || event.type === "usage") && event.usage
+              ? [{ inputTokens: event.usage.inputTokens, outputTokens: event.usage.outputTokens }]
+              : [],
           );
           const expected = expectedUsage(steps, nullCacheIsZero);
           expect(usages).toEqual(expected ? [expected] : []);
           expect(events.some((event) => event.type === "error")).toBe(outcome !== "success");
-          for (const completion of completions)
-            expect(completion.taskComplete).toBe(outcome === "success");
+          // A failed run ends with its error alone.
+          expect(events.flatMap((event) => (event.type === "completion" ? [event] : []))).toEqual(
+            outcome === "success" ? [expect.objectContaining({ taskComplete: true })] : [],
+          );
         },
       ),
       { numRuns: 400 },

@@ -70,11 +70,11 @@ export function WorkspaceMembersSection({
       });
       const payload = await readResponseJson<WorkspaceMemberResponse>(response);
 
+      // Read here, so an answer without a member is caught rather than thrown while rendering.
+      const { id, role } = payload.member;
       setMembers((currentMembers) =>
         currentMembers.map((existingMember) =>
-          existingMember.id === payload.member.id
-            ? { ...existingMember, role: payload.member.role }
-            : existingMember,
+          existingMember.id === id ? { ...existingMember, role } : existingMember,
         ),
       );
       setFlashMessage({
@@ -83,8 +83,12 @@ export function WorkspaceMembersSection({
       });
       setMemberRoleTarget(null);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Wallie could not update that role.";
-      setDialogError(message);
+      setDialogError(
+        writeErrorMessage(
+          error,
+          "Couldn’t confirm the role was changed. Refresh the page to check before trying again.",
+        ),
+      );
     } finally {
       finishAction();
     }

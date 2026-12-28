@@ -12,6 +12,7 @@ import {
 } from "@/lib/agent-credentials/remove-personal";
 import { CODEX_CREDENTIAL_TYPES, mapCodexCredentialConnectionStatus } from "@/lib/codex/contracts";
 import { readJsonBody } from "@/lib/http/json-body";
+import { serverFailure } from "@/lib/http/server-failure";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -56,7 +57,7 @@ const requestSchema = z
   });
 
 const statusColumns =
-  "account_email, access_token_expires_at, auth_cache_last_refresh, auth_reconnect_reason, auth_reconnect_required, credential_generation, credential_type, credential_version, updated_at";
+  "account_email, access_token_expires_at, auth_reconnect_required, credential_generation, credential_type, credential_version, updated_at";
 
 export async function GET() {
   const supabase = await createSupabaseServerClient();
@@ -73,7 +74,11 @@ export async function GET() {
     .maybeSingle();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverFailure(
+      "codex-connection read",
+      error,
+      "Couldn’t load the Codex connection. Try again.",
+    );
   }
 
   const checkedAt = new Date().toISOString();
@@ -141,7 +146,11 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverFailure(
+      "codex-connection save",
+      error,
+      "Couldn’t confirm the Codex credential was saved. Refresh to check.",
+    );
   }
 
   return NextResponse.json({

@@ -17,6 +17,7 @@ import {
   type GovernanceChoice as Choice,
 } from "./governance-fields";
 import { GrantScopeSummary, PolicyLimits, type GovernancePolicy } from "./governance-grant-summary";
+import { RequestDeadlineError } from "@/features/settings/access-request-deadline";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -379,8 +380,10 @@ export function ApproveGrant({
         ),
       );
     },
-    onError: (message) => {
-      if (message === approvalUnavailable) setUnconfirmed(true);
+    onError: (message, error) => {
+      if (message === approvalUnavailable || error instanceof RequestDeadlineError) {
+        setUnconfirmed(true);
+      }
     },
     setFlashMessage: setFeedback,
   });

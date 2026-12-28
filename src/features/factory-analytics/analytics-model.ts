@@ -131,9 +131,9 @@ export const deploymentSetupHint =
 
 /**
  * Merges landed in the period but no deployment linked to them: the source is
- * connected yet silent or mismatched. Only merges since deployment coverage
- * started count, since no deployment can link to an earlier one. Null when
- * there is nothing to warn about.
+ * connected yet silent or mismatched. Only merges made while deployments were
+ * being recorded count, since no other is expected to link. Null when there is
+ * nothing to warn about.
  */
 export function deploymentGapWarning(period: AnalyticsPeriodData) {
   const tracking = deploymentTrackingOf(period);
@@ -454,10 +454,18 @@ export function deliveryTile(
 
 type CostMeasure = CostSummary["costs"]["delivery"];
 
-export const costBadges: Partial<Record<CostMeasure["ratioState"], string>> = {
+const costBadges: Partial<Record<CostMeasure["ratioState"], string>> = {
   partial: "Partial",
   estimated: "Estimated",
 };
+
+/** Marks a cost per merged PR that is estimated or doesn't cover the whole period. */
+export function costBadge(measure: CostMeasure, period: AnalyticsPeriodData, summary: CostSummary) {
+  if (measure.knownCostPerObservedMergeUsd === null) return undefined;
+  return (
+    costBadges[measure.ratioState] ?? (partialCostCoverage(period, summary) ? "Partial" : undefined)
+  );
+}
 
 /** Why a measure has no cost per merged PR. */
 export function missingCostReason(measure: CostMeasure) {
@@ -504,9 +512,7 @@ export function costTile(periods: Periods, query: AnalyticsQuery): OutcomeTile {
   return {
     ...base,
     value: formatCostRatio(value, measure.ratioState),
-    badge:
-      costBadges[measure.ratioState] ??
-      (partialCostCoverage(periods.primary, current) ? "Partial" : undefined),
+    badge: costBadge(measure, periods.primary, current),
     delta: change ? { ...change, versus: `vs ${previousLabel(query)}` } : undefined,
     note: joinNotes(
       missing > 0 && `${plural(missing, "attempt")} ${missing === 1 ? "has" : "have"} no cost yet.`,

@@ -343,6 +343,7 @@ function AccessOverview({
         ) : grantList.entries.length ? (
           <GrantRows
             data={data}
+            eventDependenciesUnavailable={eventDependenciesUnavailable(subscriptions)}
             scope={scope}
             subscriptionUses={(grant) => grantSubscriptionDependencies(subscriptions, grant)}
           />

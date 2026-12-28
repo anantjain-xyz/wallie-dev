@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 
 declare global {
@@ -19,6 +19,19 @@ function deferred() {
   const { promise: promise, resolve: release } = Promise.withResolvers<void>();
   releaseGates.add(release);
   return { promise, release };
+}
+
+/** The destination rows, without the bots above them or the pages listed under the current one. */
+async function expectDestinations(navigation: Locator) {
+  await expect(navigation.getByRole("link", { name: "Wallie", exact: true })).toBeVisible();
+  await expect(navigation.locator(":scope > ul > li > a")).toHaveText([
+    /^Inbox\d*$/u,
+    "Sessions",
+    "Analytics",
+    "Factory",
+    "Workspace",
+    "Settings",
+  ]);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -148,14 +161,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
     await trigger.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link")).toHaveText([
-      "Wallie",
-      "Inbox",
-      "Sessions",
-      "Analytics",
-      "Factory",
-      "Settings",
-    ]);
+    await expectDestinations(drawer.getByRole("navigation", { name: "Workspace navigation" }));
     const item = drawer.getByRole("link", { name: destination, exact: true });
     await expect(item).toHaveAttribute("href", href);
     for (let index = 0; index < (await drawer.getByRole("link").count()) + 2; index++) {
@@ -234,14 +240,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(sidebar).toBeVisible();
   await expect(sidebar).not.toHaveAttribute("data-collapsed");
   await expect(sessions).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("link")).toHaveText([
-    "Wallie",
-    "Inbox",
-    "Sessions",
-    "Analytics",
-    "Factory",
-    "Settings",
-  ]);
+  await expectDestinations(navigation);
   await expect(navigation.getByRole("link", { name: "Factory", exact: true })).toHaveAttribute(
     "href",
     /^\/w\/acme-corp\/factory\?factory=[a-f\d-]{36}$/u,
@@ -254,10 +253,8 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
     fullPage: true,
   });
 
-  // A destination lists its pages only while you are in it, and the rail has no
-  // disclosure buttons: away from Factory and Analytics, both are one row.
-  await expect(navigation.getByRole("button")).toHaveCount(0);
-  await expect(navigation.getByRole("navigation")).toHaveCount(0);
+  // A destination lists its pages only while you are in it.
+  await expect(page.getByRole("navigation", { name: "Analytics views" })).toHaveCount(0);
 
   await page.setViewportSize({ width: 1200, height: 900 });
   await expect(navigation).toBeHidden();

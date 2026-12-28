@@ -193,6 +193,7 @@ export function StageRowEditor({
   onMoveUp,
   onRemove,
   onRemoveRequest,
+  ownerApprovalReason,
   priorStages,
   stage,
   totalStages,
@@ -209,6 +210,8 @@ export function StageRowEditor({
   onMoveUp: () => void;
   onRemove: () => void;
   onRemoveRequest: () => void;
+  /** Why owners and admins approve a stage that was saved with nobody listed. */
+  ownerApprovalReason?: string | null;
   priorStages: readonly { slug: string }[];
   stage: DraftPipelineStage;
   totalStages: number;
@@ -219,7 +222,9 @@ export function StageRowEditor({
   const approvalPolicyName = `${fieldPrefix}-approval-policy`;
   const approverPreview =
     stage.approverMemberIds.length === 0
-      ? "Select at least one approver"
+      ? ownerApprovalReason
+        ? "Owners and admins"
+        : "Select at least one approver"
       : `${stage.approverMemberIds.length} member${stage.approverMemberIds.length === 1 ? "" : "s"}`;
 
   const promptField = (
@@ -366,7 +371,11 @@ export function StageRowEditor({
               </div>
               {!stage.anyoneCanApprove ? (
                 <MultiSelectField
-                  description="Choose who can approve this stage before the session advances."
+                  description={
+                    ownerApprovalReason
+                      ? `Owners and admins approve, ${ownerApprovalReason}.`
+                      : "Choose who can approve this stage before the session advances."
+                  }
                   disabled={!canManage}
                   emptyMessage="No human members are available."
                   error={errors.approvers}
@@ -416,14 +425,17 @@ export function RemoveStageDialog({
 
 export function PipelineEditorControls({
   canManage,
-  isPending,
+  disabled,
+  isSaving,
   onAddStage,
   onCancel,
   onSave,
   saveVariant = "primary",
 }: {
   canManage: boolean;
-  isPending: boolean;
+  /** Also true while the page saves or moves to another step. */
+  disabled: boolean;
+  isSaving: boolean;
   onAddStage: () => void;
   /** Shows a Cancel button before Save. */
   onCancel?: () => void;
@@ -439,24 +451,24 @@ export function PipelineEditorControls({
         id="pipeline-add-stage"
         type="button"
         className="ui-button"
-        disabled={isPending}
+        disabled={disabled}
         onClick={onAddStage}
       >
         + Add stage
       </Button>
       <div className="flex flex-wrap items-center gap-2">
         {onCancel ? (
-          <Button className="ui-button" disabled={isPending} onClick={onCancel} type="button">
+          <Button className="ui-button" disabled={disabled} onClick={onCancel} type="button">
             Cancel
           </Button>
         ) : null}
         <Button
           type="button"
           className={saveVariant === "primary" ? "ui-button-primary" : "ui-button"}
-          disabled={isPending}
+          disabled={disabled}
           onClick={onSave}
         >
-          <ActionButtonLabel idle="Save pipeline" pending={isPending} pendingLabel="Saving…" />
+          <ActionButtonLabel idle="Save pipeline" pending={isSaving} pendingLabel="Saving…" />
         </Button>
       </div>
     </div>

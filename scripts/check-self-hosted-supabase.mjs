@@ -307,10 +307,12 @@ try {
   if (!testNames.length) throw new Error("No database tests found");
   let assertions = 0;
   console.log(`[self-hosted] Running ${testNames.length} database test files`);
+  // psql resolves a test's `\ir fixtures/...` beside that file, so it must read both in the container.
+  await compose(["cp", join(root, "supabase", "tests"), "db:/tmp/wallie-tests"]);
   for (const name of testNames) {
     const connection = `host=db port=5432 dbname=postgres user=supabase_admin password=${env.POSTGRES_PASSWORD}`;
     const output = await sql(
-      `set wallie.test_db_connection = '${connection}';\n${await readFile(join(root, "supabase", "tests", name), "utf8")}`,
+      `set wallie.test_db_connection = '${connection}';\n\\i /tmp/wallie-tests/${name}\n`,
       "supabase_admin",
     );
     assertions += assertTapPassed(output, name);

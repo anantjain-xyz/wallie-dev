@@ -1233,28 +1233,28 @@ function SessionDetailContent({
                     "id" | "pull_request_number" | "pull_request_url" | "updated_at"
                   >;
                   trackRecoveryChange("pullRequests", row.id);
+                  if (payload.eventType === "DELETE") {
+                    pullRequestUpdatedAtRef.current.delete(row.id);
+                    setSession((current) => removePullRequestRealtimeRow(current, row));
+                    return;
+                  }
+
+                  // Outside the updater, which React may call twice for one event.
+                  const previousUpdatedAt = pullRequestUpdatedAtRef.current.get(row.id);
+                  if (
+                    previousUpdatedAt &&
+                    compareSessionTimestamps(row.updated_at, previousUpdatedAt) <= 0
+                  ) {
+                    return;
+                  }
+                  pullRequestUpdatedAtRef.current.set(row.id, row.updated_at);
                   setSession((current) => {
                     const existing = current.pullRequests.find(
                       (pullRequest) => pullRequest.id === row.id,
                     );
-
-                    if (payload.eventType === "DELETE") {
-                      pullRequestUpdatedAtRef.current.delete(row.id);
-                      return removePullRequestRealtimeRow(current, row);
-                    }
-
-                    const previousUpdatedAt = pullRequestUpdatedAtRef.current.get(row.id);
-                    if (
-                      previousUpdatedAt &&
-                      compareSessionTimestamps(row.updated_at, previousUpdatedAt) <= 0
-                    ) {
-                      return current;
-                    }
-
                     const pullRequests = current.pullRequests.filter(
                       (pullRequest) => pullRequest.id !== row.id,
                     );
-                    pullRequestUpdatedAtRef.current.set(row.id, row.updated_at);
                     if (
                       existing?.pullRequestNumber === row.pull_request_number &&
                       existing.pullRequestUrl === row.pull_request_url

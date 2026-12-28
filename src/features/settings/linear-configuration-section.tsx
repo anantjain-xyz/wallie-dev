@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Dispatch, SetStateAction } from "react";
 
 import { LinearKeyControls } from "@/features/settings/linear-key-controls";
+import { LinearReconnectNotice } from "@/features/settings/linear-reconnect-notice";
 import { LinearStatusMappingsEditor } from "@/features/settings/linear-routing-editor";
 import { upsertSecretPreview } from "@/features/settings/secret-previews";
 import type { SettingsPageData } from "@/features/settings/data";
@@ -12,6 +13,8 @@ import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 
 type LinearConfigurationSectionProps = {
   canManage: boolean;
+  /** Factory → Connectors, passed while the Linear connector must be reconnected there. */
+  connectorsHref?: string;
   linearSecret: WorkspaceSecretPreview | null;
   onRoutingSaved?: (routing: SettingsPageData["linearRouting"]) => void;
   routing: SettingsPageData["linearRouting"];
@@ -23,6 +26,7 @@ type LinearConfigurationSectionProps = {
 
 export function LinearConfigurationSection({
   canManage,
+  connectorsHref,
   linearSecret,
   onRoutingSaved,
   routing,
@@ -33,14 +37,21 @@ export function LinearConfigurationSection({
   return (
     <Section
       anchorId="linear"
-      disclosure={{ summary: linearSecret ? "API key saved" : "No API key saved" }}
+      disclosure={{
+        attention: connectorsHref ? "Reconnect needed" : undefined,
+        summary: linearSecret ? "API key saved" : "No API key saved",
+      }}
       tagline={
         <>
           Workspace key and status mappings, plus stage routing for each factory. For
           factory-specific rules, use{" "}
-          <a className="underline" href="#connector-resources">
-            Factory connectors
-          </a>
+          {stageRoutingHref ? (
+            <Link className="underline" href={stageRoutingHref}>
+              Factory connectors
+            </Link>
+          ) : (
+            "Factory connectors"
+          )}
           .
         </>
       }
@@ -54,6 +65,7 @@ export function LinearConfigurationSection({
               Used for reading issues referenced in sessions and syncing status updates.
             </p>
           </div>
+          {connectorsHref ? <LinearReconnectNotice connectorsHref={connectorsHref} /> : null}
           <LinearKeyControls
             canManage={canManage}
             linearSecret={linearSecret}

@@ -21,18 +21,20 @@ test("Pipeline filters work while the realtime SDK loads", async ({ browser, pag
     const cards = page.locator("[data-session-id]");
     const initialCount = await cards.count();
     expect(initialCount).toBeGreaterThan(0);
-    const search = page.getByRole("searchbox", { name: "Search pipeline sessions" });
+    const search = page.getByRole("searchbox", { name: "Search Board sessions" });
     await search.fill("no-matching-session-first-load-proof");
+    await search.press("Enter");
     await expect(cards).toHaveCount(0);
     await search.fill("");
+    await search.press("Enter");
     await expect(cards).toHaveCount(initialCount);
     sdk.release();
 
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
+      page.getByRole("heading", { name: "Settings", exact: true, level: 1 }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Provider access", exact: true })).toBeVisible();
   } finally {
     sdk.release();
     await context.close();

@@ -107,5 +107,40 @@ select ok(public.start_session_job_attempt(job_id, 2, pg_temp.workflow_fixture_i
   'the resumed explicit retry starts through the canonical worker command')
 from manual_retry;
 
+-- Resume gives a paused job a fresh claim, and that claim is not a retry. The
+-- pinned definition allows three retries, and three claims are not three failures.
+insert into lifecycle_children
+select 'late-registration', child.* from pg_temp.admit_scoped_child('late-registration') child;
+create temp view paused_twice as select job.*
+from lifecycle_children child join public.agent_jobs job on job.id = child.job_id
+where child.scenario = 'late-registration';
+create function pg_temp.start_paused_twice() returns uuid language sql as $$
+  select public.start_session_job_attempt(job.id, job.attempt_count, job.stage_id, 0,
+    'codex', 'gpt-5.5', 'code', 'wallie/paused-twice') from paused_twice job
+$$;
+create function pg_temp.charged_attempts() returns integer language sql as $$
+  select internal.git_continuity_effective_attempt_count(job.id, job.workspace_id, job.session_id, job.attempt_count)
+  from paused_twice job
+$$;
+select is(pg_temp.claim_lifecycle_job(id), 1, 'the scheduler claims the child') from paused_twice;
+select ok(pg_temp.start_paused_twice() is not null, 'the first claim runs before the first pause');
+select pg_temp.control_retry_workflow('late-registration', 1, 'pause');
+select pg_temp.control_retry_workflow('late-registration', 2, 'resume');
+select is(pg_temp.claim_lifecycle_job(id), 2, 'the first resume gets claim two') from paused_twice;
+select pg_temp.control_retry_workflow('late-registration', 3, 'pause');
+select pg_temp.control_retry_workflow('late-registration', 4, 'resume');
+select is(pg_temp.claim_lifecycle_job(id), 3, 'the second resume gets claim three') from paused_twice;
+select is(pg_temp.charged_attempts(), 1, 'claims that a pause interrupted are not charged');
+create temp table first_failure as select pg_temp.start_paused_twice() as run_id;
+select is(public.fail_session_job_attempt(job.id, 3, 'First transient failure', true, 3, failed.run_id), 'queued',
+  'the first failure after two pauses is retried') from paused_twice job cross join first_failure failed;
+select ok(status = 'queued' and scheduled_at = now() + interval '10 seconds',
+  'the first failure after two pauses waits as long as any first failure') from paused_twice;
+update public.agent_jobs set scheduled_at = null where id = (select id from paused_twice);
+select is(pg_temp.claim_lifecycle_job(id), 4, 'the retry gets claim four') from paused_twice;
+select is(pg_temp.charged_attempts(), 2, 'a claim after a real failure is charged');
+select is(internal.git_continuity_effective_attempt_count(job.id, job.workspace_id, job.session_id, 1), 1,
+  'a resume does not credit the claims before it') from paused_twice job;
+
 select * from finish();
 rollback;

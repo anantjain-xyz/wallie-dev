@@ -296,6 +296,42 @@ describe("comparison still running", () => {
     );
   });
 
+  it.each([
+    {
+      scheduleState: "canceled" as const,
+      counts: { pending: 0, running: 0, canceled: 9 },
+      reason: "no_eligible_candidate" as const,
+      headline: "No recommendation: the schedule was canceled with 9 trials not run.",
+    },
+    {
+      scheduleState: "paused" as const,
+      counts: { pending: 0, running: 0 },
+      reason: "comparison_in_progress" as const,
+      headline: "Paused with scores still to come.",
+    },
+  ])("explains a $scheduleState schedule with nothing left to start", (state) => {
+    const stopped = {
+      ...comparison,
+      counts: { ...comparison.counts, ...state.counts },
+      scheduleState: state.scheduleState,
+    };
+    const unavailable = {
+      ...frontier,
+      recommendation: { ...frontier.recommendation, reason: state.reason },
+    } as typeof frontier;
+    render(
+      <ComparisonVerdict
+        comparison={stopped}
+        frontier={unavailable}
+        mode={comparisonMode(unavailable, stopped, false)}
+        names={names}
+        routingAvailable
+        suiteHref="/suite"
+      />,
+    );
+    expect(screen.getByRole("heading", { name: state.headline })).toBeVisible();
+  });
+
   it("shows progress and whether each configuration can be ranked", () => {
     render(
       <>

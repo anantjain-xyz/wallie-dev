@@ -99,6 +99,7 @@ describe("the sandbox of a capability check", () => {
               id: "repository",
               workspace_id: "workspace",
             },
+            startedAt: new Date().toISOString(),
             userId: "user",
             workspaceId: "workspace",
           });

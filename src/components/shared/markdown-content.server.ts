@@ -141,9 +141,15 @@ function resolveEvidenceLinks(links: ReadonlyMap<string, string>) {
   return (tree: unknown) => visit(tree as HtmlNode);
 }
 
-function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, index = -1) {
+function styleNode(
+  node: HtmlNode,
+  images: "link" | "text",
+  parent?: HtmlNode,
+  index = -1,
+  inLink = false,
+) {
   for (const [childIndex, child] of (node.children ?? []).entries()) {
-    styleNode(child, images, node, childIndex);
+    styleNode(child, images, node, childIndex, inLink || node.tagName === "a");
   }
 
   if (node.type !== "element" || !node.tagName) return;
@@ -185,7 +191,8 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
   }
 
   // Never auto-load agent-controlled image URLs. Images become explicit links
-  // that a reviewer can choose to open.
+  // that a reviewer can choose to open. Inside a link they become its text,
+  // because a nested link would end the outer one.
   if (node.tagName === "img" && parent?.children && index >= 0) {
     const href = typeof node.properties.src === "string" ? node.properties.src : undefined;
     const alt = typeof node.properties.alt === "string" ? node.properties.alt.trim() : "";
@@ -193,8 +200,17 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
       parent.children[index] = { type: "text", value: alt || "Image" };
       return;
     }
+    const label = {
+      type: "text",
+      value: `🖼 ${alt || href || "image"}`,
+      position: node.position,
+    };
+    if (inLink) {
+      parent.children[index] = label;
+      return;
+    }
     parent.children[index] = {
-      children: [{ type: "text", value: `🖼 ${alt || href || "image"}`, position: node.position }],
+      children: [label],
       properties: {
         href,
         rel: ["noopener", "noreferrer", "nofollow"],

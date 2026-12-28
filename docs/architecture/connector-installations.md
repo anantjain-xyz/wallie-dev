@@ -118,8 +118,12 @@ worker rechecks credential and mapping authority before processing the receipt.
 5. Each participant opens **Settings → Slack account** while signed
    in to Wallie and chooses **Link my Slack account**. Wallie binds the signed
    Slack user and team IDs to the current Wallie member. The list shows each
-   Slack workspace mapped to one of the participant's factories once, and the
-   participant can unlink it there.
+   Slack workspace mapped to one of the participant's factories once. Starting a
+   link needs one of those factories. An existing link belongs to the member and
+   the Wallie workspace, so the participant can always see and unlink it there,
+   also with no factory or after the Slack workspace is disconnected
+   (`list_own_slack_links` and `revoke_own_slack_link`, which take the member
+   from the session).
    Linking a Slack account that another member holds, or a second account, returns
    `slackResult=already_linked` and asks for the existing link to be removed first.
 
@@ -138,6 +142,13 @@ Slack workspace administrators manage the app's installation in Slack.
 - A change to the existing Linear key invalidates connector authority until
   provider setup verifies and records its new material revision. A suspended
   GitHub installation or unavailable repository also blocks live access.
+- `read_workspace_linear_connector_status` reports that state next to the saved
+  key. **Workspace → Integrations** (the Linear section and Verify setup) and
+  onboarding (the Linear step and its setup check) then ask to reconnect Linear
+  in **Factory → Connectors** instead of showing Linear as connected. The
+  onboarding check does not block finishing setup, because sessions can start
+  without a connector. A connector that was disconnected on purpose is not
+  reported.
 - Disconnect clears live connector credential references. Existing conversation
   sources keep their session access rules. GitHub and Linear credentials used
   by existing integrations have their own lifecycle.

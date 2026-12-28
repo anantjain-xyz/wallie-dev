@@ -145,6 +145,33 @@ const setupData = fc
   });
 
 describe("OnboardingPageClient with the shipped steps", () => {
+  it("stays on the Linear step and reports a refused key after setup was completed", async () => {
+    const base = onboardingData();
+    const completed = {
+      ...base,
+      onboarding: {
+        ...base.onboarding,
+        completedSteps: [...WORKSPACE_ONBOARDING_STEPS],
+        currentStep: "verify" as const,
+        status: "completed" as const,
+      },
+    };
+    await renderSetup({
+      ...completed,
+      onboarding: { ...completed.onboarding, currentStep: "linear" },
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/secrets")
+        return Response.json({ secret: workspaceSecret("LINEAR_API_KEY") });
+      return String(input).startsWith("/api/linear/")
+        ? Response.json({ error: "Linear API key invalid." }, { status: 400 })
+        : Response.json(completed);
+    });
+    fireEvent.change(document.querySelector("#linear-api-key")!, { target: { value: "bad" } });
+    await press("Save and test key");
+    expect(document.querySelector("section")?.textContent).toContain("Key saved, but Wallie");
+  });
+
   // Fix: d997fb8d (#1261)
   it.each([...WORKSPACE_ONBOARDING_STEPS])(
     "with no save or check in flight, the %s step of an unfinished setup always shows its primary footer button, and a disabled one names the reason it is linked to",

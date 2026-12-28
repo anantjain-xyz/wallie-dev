@@ -868,38 +868,46 @@ describe("ShellHeader", () => {
     },
   );
 
-  it("opens a fresh composer after the earlier launch completes in the background", async () => {
-    const header = { viewerId: "launch-start-after-completion" };
-    const canonicalUrl = "/w/acme-corp/sessions/42";
-    const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
-    clientMocks.createSessionFromClient.mockReset().mockReturnValueOnce(pending.promise);
-    mockWorkflowSessionOptions();
-    mocked.pathname = "/w/acme-corp/sessions";
-    mocked.searchParams = new URLSearchParams({
-      factory: creationFactory.id,
-      create: "1",
-      returnTo: workflowOrigin,
-      workflowActivation: releaseWorkflow.activationId,
-    });
-    const view = mountShell(header);
-    fireEvent.change(await screen.findByLabelText("Prompt"), {
-      target: { value: "Prepare the release checklist" },
-    });
-    const submit = screen.getByRole("button", { name: "Start session" });
-    await waitFor(() => expect(submit).toBeEnabled());
-    fireEvent.click(submit);
-    mocked.searchParams = new URLSearchParams({ factory: creationFactory.id });
-    view.rerender(shellElement(header));
-    fireEvent.click(screen.getByRole("button", { name: /Back to workspace/ }));
-    await act(async () => pending.resolve({ canonicalUrl, number: 42 }));
-    expect(mocked.push).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    expect(await screen.findByLabelText("Prompt")).toHaveValue("");
-    expect(screen.queryByText("Session #42 created.")).toBeNull();
-    expect(await screen.findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
-      "Default pipeline",
-    );
-  });
+  it.each(["button", "shortcut"])(
+    "opens a fresh composer with the %s after the earlier launch completes in the background",
+    async (opener) => {
+      const header = { viewerId: `launch-start-after-completion-${opener}` };
+      const canonicalUrl = "/w/acme-corp/sessions/42";
+      const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
+      clientMocks.createSessionFromClient.mockReset().mockReturnValueOnce(pending.promise);
+      mockWorkflowSessionOptions();
+      mocked.pathname = "/w/acme-corp/sessions";
+      mocked.searchParams = new URLSearchParams({
+        factory: creationFactory.id,
+        create: "1",
+        returnTo: workflowOrigin,
+        workflowActivation: releaseWorkflow.activationId,
+      });
+      const view = mountShell(header);
+      fireEvent.change(await screen.findByLabelText("Prompt"), {
+        target: { value: "Prepare the release checklist" },
+      });
+      const submit = screen.getByRole("button", { name: "Start session" });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      mocked.searchParams = new URLSearchParams({ factory: creationFactory.id });
+      view.rerender(shellElement(header));
+      fireEvent.click(screen.getByRole("button", { name: /Back to workspace/ }));
+      await act(async () => pending.resolve({ canonicalUrl, number: 42 }));
+      expect(mocked.push).not.toHaveBeenCalled();
+      if (opener === "shortcut") {
+        await waitFor(() =>
+          expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull(),
+        );
+        fireEvent.keyDown(document.body, { key: "c" });
+      } else fireEvent.click(screen.getByRole("button", { name: "New session" }));
+      expect(await screen.findByLabelText("Prompt")).toHaveValue("");
+      expect(screen.queryByText("Session #42 created.")).toBeNull();
+      expect(await screen.findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
+        "Default pipeline",
+      );
+    },
+  );
 
   it.each(["viewer", "workspace"] as const)(
     "does not carry a saved workflow launch across a change of %s at the same URL",

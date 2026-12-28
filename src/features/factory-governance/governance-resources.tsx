@@ -158,14 +158,23 @@ function GrantRow({
   data,
   grant,
   subscriptionUses,
-}: ScopeProps & { grant: Grant; subscriptionUses?: SubscriptionUses }) {
+  eventDependenciesUnavailable,
+}: ScopeProps & {
+  grant: Grant;
+  subscriptionUses?: SubscriptionUses;
+  eventDependenciesUnavailable?: boolean;
+}) {
   const state = grantState(data, grant);
   const uses = state.current ? knownUses(data, grant, subscriptionUses?.(grant)) : [];
+  const usesText = uses.length
+    ? `Known uses: ${joinWithAnd(uses)}`
+    : eventDependenciesUnavailable || data.evidence.dependencies[grant.id]?.readFailed
+      ? "Uses couldn’t be checked"
+      : "No known uses";
   const facts = state.current
     ? [
         <>
-          Expires <GovernanceDate value={grant.expires_at} /> ·{" "}
-          {uses.length ? `Known uses: ${joinWithAnd(uses)}` : "No known uses"}
+          Expires <GovernanceDate value={grant.expires_at} /> · {usesText}
         </>,
       ]
     : [
@@ -212,7 +221,11 @@ export function GrantRows({
   scope,
   data,
   subscriptionUses,
-}: ScopeProps & { subscriptionUses?: SubscriptionUses }) {
+  eventDependenciesUnavailable,
+}: ScopeProps & {
+  subscriptionUses?: SubscriptionUses;
+  eventDependenciesUnavailable?: boolean;
+}) {
   const grants = data.grantList.entries;
   const current = grants.filter((grant) => grantState(data, grant).current);
   const history = grants.filter((grant) => !grantState(data, grant).current);
@@ -225,6 +238,7 @@ export function GrantRows({
           key={grant.id}
           scope={scope}
           subscriptionUses={subscriptionUses}
+          eventDependenciesUnavailable={eventDependenciesUnavailable}
         />
       ))}
       {history.length ? (
@@ -242,6 +256,7 @@ export function GrantRows({
                   key={grant.id}
                   scope={scope}
                   subscriptionUses={subscriptionUses}
+                  eventDependenciesUnavailable={eventDependenciesUnavailable}
                 />
               ))}
             </ul>

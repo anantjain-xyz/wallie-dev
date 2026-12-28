@@ -260,6 +260,21 @@ describe("Context source workflow", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [null, /Grant unavailable/, 1],
+    [undefined, /Couldn’t load grant details/, 0],
+  ])("sends people to review grants only for a missing one (%s)", (grant, label, links) => {
+    render(
+      <ContextRegistration
+        scope={{ workspaceId, workspaceSlug: "atlas", factoryId }}
+        options={[{ ...registrationOption, grant }]}
+      />,
+    );
+    expect(screen.queryAllByRole("link", { name: "Review repository grants" })).toHaveLength(links);
+    fireEvent.click(screen.getByRole("combobox", { name: "Repository and grant" }));
+    expect(screen.getByRole("option", { name: label })).toBeInTheDocument();
+  });
+
   it.each(["path", "repository"])(
     "clears registration conflict recovery when the %s changes without resetting form values",
     async (field) => {

@@ -335,6 +335,27 @@ describe("revision review workspace", () => {
     expect(screen.getByText("<script>saved comment</script>")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Load more revision outputs" })).toBeNull();
   });
+  it.each([
+    ["unresolved threads", "/reviews?", threads],
+    ["feedback batches", "feedback-batches?", history],
+  ])("asks for more %s again after a page fails to load", async (name, path, page) => {
+    const nextPages = vi.fn();
+    const nextCursor = { createdAt: "2026-11-05T00:00:00Z", id: "last" };
+    setup((url) => {
+      if (!url.includes(path)) return undefined;
+      if (!url.includes("cursorId=")) return Promise.resolve({ ...page, nextCursor });
+      nextPages();
+      return Promise.reject(new Error("Connection lost."));
+    });
+    const button = await screen.findByRole("button", { name: `Load more ${name}` });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(await screen.findByText(/Connection lost\./)).toBeVisible();
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(nextPages).toHaveBeenCalledTimes(2));
+  });
+
   it("does not display a mismatched artifact as comparison evidence", async () => {
     setup((url) =>
       url.includes("artifactId=old")

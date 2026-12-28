@@ -77,12 +77,12 @@ export function RunInspector({
   artifact,
   budget,
   canOpenRoutingPolicy = false,
-  credential,
+  credential: credentialRead,
   executionProfile,
   executionProfileAttempt,
   frozenContext,
   memoryProposalHref,
-  mcp,
+  mcp: mcpRead,
   routingDecision,
   skills,
   workspaceId,
@@ -102,12 +102,12 @@ export function RunInspector({
   artifact: RunInspectorArtifact;
   budget?: RunInspectorBudget;
   canOpenRoutingPolicy?: boolean;
-  credential?: RunInspectorCredential | null;
+  credential?: RunInspectorCredential | "unavailable" | null;
   executionProfile?: RunInspectorExecutionProfile;
   executionProfileAttempt?: number;
   frozenContext?: RunInspectorContext;
   memoryProposalHref?: string | null;
-  mcp?: RunInspectorMcpManifest | null;
+  mcp?: RunInspectorMcpManifest | "unavailable" | null;
   routingDecision?: RunInspectorRoutingDecision;
   skills: RunInspectorSkills;
   workspaceId: string;
@@ -122,6 +122,8 @@ export function RunInspector({
   newerRunHref?: string;
   names?: RunInspectorNames;
 }) {
+  const credential = credentialRead === "unavailable" ? null : credentialRead;
+  const mcp = mcpRead === "unavailable" ? null : mcpRead;
   const recovery = recoveryNotice(run, archivedFactory, newerRunHref);
   const cause =
     run.status === "error"
@@ -301,10 +303,11 @@ export function RunInspector({
             title="Recorded configuration"
           >
             <RecordedConfiguration
+              credentialUnavailable={credentialRead === "unavailable"}
               executionProfile={executionProfile}
               executionProfileAttempt={executionProfileAttempt}
               frozenContext={frozenContext}
-              mcp={mcp}
+              mcp={mcpRead}
               names={names}
               routingDecision={routingDecision}
               skills={skills}
@@ -1349,6 +1352,7 @@ function RunNextSteps({
 const recordStates = { unrecorded: "Not recorded", unavailable: "Unavailable" } as const;
 
 function RecordedConfiguration({
+  credentialUnavailable,
   executionProfile,
   executionProfileAttempt,
   frozenContext,
@@ -1358,10 +1362,11 @@ function RecordedConfiguration({
   skills,
   workflow,
 }: {
+  credentialUnavailable: boolean;
   executionProfile?: RunInspectorExecutionProfile;
   executionProfileAttempt?: number;
   frozenContext?: RunInspectorContext;
-  mcp?: RunInspectorMcpManifest | null;
+  mcp?: RunInspectorMcpManifest | "unavailable" | null;
   names?: RunInspectorNames;
   routingDecision?: RunInspectorRoutingDecision;
   skills: RunInspectorSkills;
@@ -1420,7 +1425,21 @@ function RecordedConfiguration({
           : "None included"
         : recordStates[skills.kind],
   });
-  if (mcp && mcp.manifest.servers.length > 0)
+  if (credentialUnavailable)
+    rows.push({
+      id: "service-credential",
+      label: "Service credential",
+      recorded: false,
+      value: recordStates.unavailable,
+    });
+  if (mcp === "unavailable")
+    rows.push({
+      id: "mcp-manifest",
+      label: "MCP manifest",
+      recorded: false,
+      value: recordStates.unavailable,
+    });
+  else if (mcp && mcp.manifest.servers.length > 0)
     rows.push({
       id: "mcp-manifest",
       label: mcp.kind === "planned" ? "Planned MCP manifest" : "Pinned MCP manifest",

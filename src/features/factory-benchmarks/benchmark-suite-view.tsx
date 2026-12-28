@@ -141,7 +141,7 @@ export function suiteVerdict({
         return {
           action: runHref ? primary(runHref, "Run comparison") : action,
           detail: coverage,
-          headline: `The latest comparison, saved ${saved}, was canceled after ${counts.terminal} of ${plural(counts.eligible, "trial")}.`,
+          headline: `The latest comparison, saved ${saved}, was canceled after ${counts.terminal - counts.canceled} of ${plural(counts.eligible, "trial")}.`,
         };
       case "nothing_to_run":
         return {

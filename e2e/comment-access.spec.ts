@@ -11,7 +11,7 @@ import type {
   ReviewThreadListPayload,
 } from "../src/features/sessions/review/types";
 
-type SessionState = "editable" | "approved" | "archived";
+type SessionState = "editable" | "approved" | "completed" | "archived";
 
 function reviewSnapshot(state: SessionState) {
   return {
@@ -23,7 +23,7 @@ function reviewSnapshot(state: SessionState) {
     viewer: {
       memberId: "22222222-2222-4222-8222-222222222222",
       canReview: false,
-      readOnlyReason: state === "editable" ? null : state,
+      readOnlyReason: state === "editable" ? null : state === "completed" ? "approved" : state,
     },
   };
 }
@@ -32,7 +32,7 @@ async function openFixture(page: Page, state: SessionState) {
   await page.goto(`/dev/interaction-motion?reviewState=${state}`);
   await expect(
     page.getByText(
-      `Session fixture: ${state === "editable" ? "Editable" : "Approved"} · ${state === "archived" ? "Archived" : "Unarchived"}`,
+      `Session fixture: ${state === "approved" || state === "completed" ? "Approved" : "Not approved"} · ${state === "completed" || state === "archived" ? "Archived" : "Unarchived"}`,
     ),
   ).toBeVisible();
   const comments = page.getByRole("button", { name: "Comments", exact: true });
@@ -80,18 +80,18 @@ async function expectNoAuthoring(page: Page, loading = false) {
 }
 
 for (const width of [1440, 390]) {
-  for (const state of ["approved", "archived"] satisfies SessionState[]) {
+  for (const state of ["approved", "completed", "archived"] satisfies SessionState[]) {
     test(`${state} comments use the real read-only reason at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.route("**/api/sessions/preview/reviews?*", (route) =>
         route.fulfill({ json: reviewSnapshot(state) }),
       );
       const opener = await openFixture(page, state);
-      const notice = `Comments are read-only in this ${state === "approved" ? "completed" : "archived"} session.`;
+      const notice = `Comments are read-only in this ${state === "archived" ? "archived" : "completed"} session.`;
       await expect(page.getByText("0 open · 0 blocking requests")).toBeVisible();
       await expect(page.getByText(notice, { exact: true })).toHaveCount(2);
       await expect(page.getByText(notice).first()).toBeVisible();
-      if (state === "approved") {
+      if (state !== "archived") {
         await expect(
           page.getByText("Comments are read-only in this archived session."),
         ).toHaveCount(0);

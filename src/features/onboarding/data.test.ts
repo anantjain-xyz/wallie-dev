@@ -117,6 +117,7 @@ function createFixture(options: {
   agentConfig?: unknown[];
   claudeCredentials?: unknown;
   codexCredentials?: unknown;
+  linearConnector?: "connected" | "needs_reconnect" | null;
   memberRole?: "member" | "owner";
   memberRows?: unknown[];
   openCodeProviderCredentials?: unknown[];
@@ -163,6 +164,7 @@ function createFixture(options: {
         ) ?? null,
       secret_rows: options.secrets?.slice(0, 1_000) ?? [],
     },
+    read_workspace_linear_connector_status: options.linearConnector ?? null,
   };
 
   const supabase = {
@@ -228,7 +230,6 @@ describe("canonical onboarding snapshot", () => {
       codexCredentials: {
         account_email: "owner@example.com",
         access_token_expires_at: "2099-01-01T00:00:00.000Z",
-        auth_reconnect_reason: null,
         auth_reconnect_required: false,
         credential_type: "platform_api_key",
         updated_at: NOW,
@@ -240,6 +241,7 @@ describe("canonical onboarding snapshot", () => {
         {
           anyone_can_approve: false,
           approver_member_ids: [],
+          approvers_left_at: NOW,
           description: null,
           id: "stage-plan",
           name: "Plan",
@@ -260,6 +262,7 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.workspaceSecrets).toHaveLength(1);
     expect(result.data.setupHealth.agentConfig.configured).toBe(true);
     expect(result.data.setupHealth.defaultPipeline.configured).toBe(true);
+    expect(result.data.pipeline?.stages[0]?.approversLeft).toBe(true);
     expect(result.data.setupHealth.codexConnection.status).toBe("connected");
     expect(result.data.setupHealth.codexConnection.accountEmail).toBe("owner@example.com");
     expect(result.data.setupHealth.claudeCodeConnection.connected).toBe(false);
@@ -313,7 +316,6 @@ describe("canonical onboarding snapshot", () => {
       codexCredentials: {
         account_email: "owner@example.com",
         access_token_expires_at: null,
-        auth_reconnect_reason: "Refresh token was rejected.",
         auth_reconnect_required: true,
         credential_type: "chatgpt_auth_json",
         updated_at: NOW,
@@ -373,8 +375,8 @@ describe("canonical onboarding snapshot", () => {
   });
 
   it.each([
-    ["running", 30],
-    ["error", 61],
+    ["running", 14],
+    ["error", 16],
   ])("reports a sandbox check left running as %s after %i minutes", async (status, minutes) => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.parse(NOW) + minutes * 60_000) });
     const fixture = createFixture({
@@ -469,6 +471,38 @@ describe("canonical onboarding snapshot", () => {
       ok: true,
     });
     expect(fixture.counts.get("load_workspace_onboarding_secret_previews")).toBe(1);
+  });
+
+  it.each(["connected", "needs_reconnect", null] as const)(
+    "reports a Linear connector that is %s apart from the saved key",
+    async (linearConnector) => {
+      const fixture = createFixture({ linearConnector });
+
+      const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
+
+      expect(result).toMatchObject({ data: { setupHealth: { linearConnector } }, ok: true });
+      expect(mocked.admin.rpc).toHaveBeenCalledWith("read_workspace_linear_connector_status", {
+        p_workspace_id: workspace.id,
+      });
+    },
+  );
+
+  it("still loads setup when the Linear connector status cannot be read", async () => {
+    const fixture = createFixture({});
+    const answer = mocked.admin.rpc.getMockImplementation()!;
+    mocked.admin.rpc.mockImplementation(function (this: unknown, name: string) {
+      if (name === "read_workspace_linear_connector_status") {
+        return Promise.resolve({ data: null, error: { code: "PGRST202", message: "not found" } });
+      }
+      return answer.call(this, name);
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
+
+    expect(result).toMatchObject({ data: { setupHealth: { linearConnector: null } }, ok: true });
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 
   it("uses authenticated member access even when the capped display list omits that member", async () => {
@@ -683,70 +717,76 @@ describe("updateWorkspaceOnboardingData", () => {
     expect(supabase.from).toHaveBeenCalledTimes(2);
   });
 
-  it("restores authoritative repository health for a stale non-repository action", async () => {
-    const selectedRepositoryId = "11111111-1111-4111-8111-111111111111";
-    const currentRow = {
-      ...onboardingRow(),
-      selected_github_repository_id: selectedRepositoryId,
-      updated_at: "2026-07-17T12:02:00.000Z",
-    };
-    const readQuery = query({ data: currentRow, error: null });
-    const supabase = { from: vi.fn(() => readQuery) };
-    mocked.access.mockResolvedValue({ context: { supabase, workspace }, ok: true });
-    mocked.admin.from.mockImplementation((table: string) => {
-      if (table === "github_repositories") {
-        return query({
-          data: { full_name: "northwind/app", id: selectedRepositoryId, is_archived: false },
-          error: null,
-        });
-      }
-      if (table === "workspace_repository_profiles") {
-        return query({ data: { github_repository_id: selectedRepositoryId }, error: null });
-      }
-      if (table === "repository_onboarding_status") {
-        return query({
-          data: { github_repository_id: selectedRepositoryId, status: "ready" },
-          error: null,
-        });
-      }
-      throw new Error(`Unexpected table: ${table}`);
-    });
-    mocked.sandboxCheck.mockResolvedValue({
-      capabilities: {},
-      checkedAt: "2026-07-17T11:00:00.000Z",
-      errorText: null,
-      githubRepositoryId: selectedRepositoryId,
-      id: "check-selected",
-      sandboxProvider: "vercel",
-      sandboxVercelProjectId: "project-selected",
-      sandboxVercelTeamId: "team-selected",
-      status: "success",
-    });
+  it.each([
+    ["the saved selection", "11111111-1111-4111-8111-111111111111"],
+    ["the primary profile when no selection is saved", null],
+  ])(
+    "restores repository health for a stale navigation from %s",
+    async (_source, savedSelection) => {
+      const selectedRepositoryId = "11111111-1111-4111-8111-111111111111";
+      const currentRow = {
+        ...onboardingRow(),
+        selected_github_repository_id: savedSelection,
+        updated_at: "2026-07-17T12:02:00.000Z",
+      };
+      const readQuery = query({ data: currentRow, error: null });
+      const supabase = { from: vi.fn(() => readQuery) };
+      mocked.access.mockResolvedValue({ context: { supabase, workspace }, ok: true });
+      mocked.admin.from.mockImplementation((table: string) => {
+        if (table === "github_repositories") {
+          return query({
+            data: { full_name: "northwind/app", id: selectedRepositoryId, is_archived: false },
+            error: null,
+          });
+        }
+        if (table === "workspace_repository_profiles") {
+          return query({ data: { github_repository_id: selectedRepositoryId }, error: null });
+        }
+        if (table === "repository_onboarding_status") {
+          return query({
+            data: { github_repository_id: selectedRepositoryId, status: "ready" },
+            error: null,
+          });
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      });
+      mocked.sandboxCheck.mockResolvedValue({
+        capabilities: {},
+        checkedAt: "2026-07-17T11:00:00.000Z",
+        errorText: null,
+        githubRepositoryId: selectedRepositoryId,
+        id: "check-selected",
+        sandboxProvider: "vercel",
+        sandboxVercelProjectId: "project-selected",
+        sandboxVercelTeamId: "team-selected",
+        status: "success",
+      });
 
-    const result = await updateWorkspaceOnboardingData(workspace.id, {
-      action: "navigate",
-      changes: { currentStep: "linear", status: "in_progress" },
-      expectedUpdatedAt: NOW,
-      step: "linear",
-    });
-
-    expect(result).toMatchObject({
-      conflict: {
+      const result = await updateWorkspaceOnboardingData(workspace.id, {
         action: "navigate",
-        authoritative: {
-          onboarding: { selectedGithubRepositoryId: selectedRepositoryId },
-          setupHealth: {
-            latestSandboxCapabilityCheck: { id: "check-selected" },
-            primaryRepositoryProfile: { repositoryId: selectedRepositoryId },
-            repositorySetup: { repositoryId: selectedRepositoryId, status: "ready" },
-            selectedRepository: { repositoryId: selectedRepositoryId },
+        changes: { currentStep: "linear", status: "in_progress" },
+        expectedUpdatedAt: NOW,
+        step: "linear",
+      });
+
+      expect(result).toMatchObject({
+        conflict: {
+          action: "navigate",
+          authoritative: {
+            onboarding: { selectedGithubRepositoryId: savedSelection },
+            setupHealth: {
+              latestSandboxCapabilityCheck: { id: "check-selected" },
+              primaryRepositoryProfile: { repositoryId: selectedRepositoryId },
+              repositorySetup: { repositoryId: selectedRepositoryId, status: "ready" },
+              selectedRepository: { repositoryId: selectedRepositoryId },
+            },
           },
         },
-      },
-      ok: false,
-      status: 409,
-    });
-  });
+        ok: false,
+        status: 409,
+      });
+    },
+  );
 });
 
 describe("buildWorkspaceOnboardingUpdatePayload", () => {

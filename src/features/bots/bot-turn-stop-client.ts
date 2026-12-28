@@ -28,7 +28,12 @@ export async function stopBotTurnFromClient(
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) return { ok: false, error: botStopErrorFromResponse(response.status, body) };
-    return { ok: true, value: body as BotStopResult };
+    const result = body as BotStopResult | null;
+    // The answer was cut off. Stop is safe to repeat, so offer it again.
+    if (result?.status !== "stopped" && result?.status !== "finished") {
+      return { ok: false, error: "network" };
+    }
+    return { ok: true, value: result };
   } catch {
     return { ok: false, error: "network" };
   }

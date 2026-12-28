@@ -5,10 +5,12 @@ import { PageFailure } from "@/components/ui/page-failure";
 import { workspaceFailureDestination } from "@/features/workspaces/workspace-failure-destination";
 export default function WorkspaceNotFoundPage() {
   const { workspaceSlug } = useParams<{ workspaceSlug: string }>();
+  const search = useSearchParams();
   const { href, label } = workspaceFailureDestination(
     workspaceSlug,
     usePathname(),
-    useSearchParams().get("returnTo"),
+    search.get("returnTo"),
+    search.get("factory"),
   );
   return (
     <PageFailure

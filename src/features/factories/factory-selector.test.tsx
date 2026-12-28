@@ -251,4 +251,17 @@ describe("FactorySelector", () => {
     expect(active.querySelector(".break-words")).toHaveClass("whitespace-normal");
     expect(within(listbox).queryByRole("option", { name: /archived/i })).toBeNull();
   });
+
+  it("tells factories with the same name apart by their slug", async () => {
+    const options = [
+      { ...factories[0], slug: "web" },
+      { ...factories[1], name: factories[0].name, slug: "mobile" },
+    ];
+    renderSelector({ options });
+    expect(screen.getByRole("combobox", { name: "Factory" })).toHaveTextContent(
+      "Default factory · web",
+    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Factory" }));
+    expect(screen.getByRole("option", { name: "Default factory · mobile" })).toBeVisible();
+  });
 });

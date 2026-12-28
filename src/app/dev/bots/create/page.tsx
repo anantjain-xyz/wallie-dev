@@ -1,3 +1,6 @@
+import { notFound } from "next/navigation";
+
+import { isProductionDeploy } from "@/env/deploy";
 import { BOT_LIMITS } from "@/features/bots/bot-management-contracts";
 
 import { FixtureCreateDialog } from "../fixture-details";
@@ -11,6 +14,8 @@ export default async function BotCreateFixturePage({
 }: {
   searchParams: Promise<{ cap?: string }>;
 }) {
+  if (isProductionDeploy()) notFound();
+
   const params = await searchParams;
   return <FixtureCreateDialog activeCount={params.cap === "1" ? BOT_LIMITS.activePerMember : 3} />;
 }

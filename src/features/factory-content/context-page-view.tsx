@@ -559,8 +559,10 @@ function ContextSourceSteps({
                       {data.sourceGrant.principalName} · Grant v{source.grant_version}
                       {data.sourceGrant.published ? " · Used by release" : ""}
                     </Link>
-                  ) : (
+                  ) : data.sourceGrant === null ? (
                     "Grant unavailable"
+                  ) : (
+                    "Couldn’t load grant details"
                   )
                 }
               />

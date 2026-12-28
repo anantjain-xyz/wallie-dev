@@ -1,4 +1,7 @@
+import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+
+import { isProductionDeploy } from "@/env/deploy";
 
 import { FIXTURE_BOTS } from "../../fixture-bot-list";
 import { FIXTURE_SIDEBAR_SESSIONS } from "../../fixture-session-list";
@@ -20,6 +23,8 @@ function Scenario({ title, children }: { title: string; children: ReactNode }) {
  * the phone drawer, and the list's other states. No sign-in or database.
  */
 export default function BotSidebarFixturePage() {
+  if (isProductionDeploy()) notFound();
+
   return (
     <div className="flex min-h-svh">
       <FixtureSidebar />

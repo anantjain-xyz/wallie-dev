@@ -52,6 +52,7 @@ import {
   failureGroupRule,
   FailureGroupStatus,
   failureGroupTitle,
+  failureGroupTitleIsCode,
   pluralize,
 } from "./failure-group-summary";
 
@@ -198,7 +199,6 @@ export function FailureGroupDetailView({
   const evidenceFiltered = Boolean(runSearch || observedOn);
   const agentName = agentNames.get(cohort.agent_id);
   const title = failureGroupTitle(cohort);
-  const titleIsCode = cohort.symptom_kind === "validation" && !cohort.review.label;
   const open = !cohort.partition && cohort.review.disposition === "open";
   const qualified = cohort.qualification === "qualified";
   const reviewEndpoint = `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/failure-groups/${cohort.id}/review`;
@@ -334,7 +334,14 @@ export function FailureGroupDetailView({
           eyebrowAsPlain
           title={
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className={cn(PAGE_HEADER_TITLE_CLASS, titleIsCode && "font-mono")}>{title}</h1>
+              <h1
+                className={cn(
+                  PAGE_HEADER_TITLE_CLASS,
+                  failureGroupTitleIsCode(cohort) && "font-mono",
+                )}
+              >
+                {title}
+              </h1>
               <FailureGroupStatus
                 cohort={cohort}
                 proposalToReview={open && Boolean(proposals?.toReview)}

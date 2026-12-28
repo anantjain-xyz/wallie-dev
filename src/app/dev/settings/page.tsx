@@ -35,6 +35,7 @@ import type { WorkspaceInvitation } from "@/lib/workspace-invitations/contracts"
 
 import { WorkspaceBotModelFixture, WorkspaceBotModelFixtures } from "./bot-model-fixtures";
 import { BotSpendFixtures } from "./bot-spend-fixtures";
+import { PersonalSlackFixture } from "./personal-slack-fixture";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
 const pipelineId = "55555555-5555-4555-8555-555555555555";
@@ -228,7 +229,7 @@ export default async function SettingsPreviewPage({
       status: "missing",
     };
   }
-  if (state === "linear-connected") {
+  if (state === "linear-connected" || state === "linear-reconnect") {
     // A saved Linear key with only the default routing row that every workspace gets: Verify
     // setup counts Linear as connected, as onboarding's Verify step does.
     data.workspaceSecrets = [
@@ -238,6 +239,8 @@ export default async function SettingsPreviewPage({
     data.setupHealth.linearKey = {
       configured: true,
     };
+    // The key was replaced after the connector was set up: Linear asks to be reconnected.
+    if (state === "linear-reconnect") data.setupHealth.linearConnector = "needs_reconnect";
   }
   if (state === "linear-undecided") {
     // No Linear key and Linear not skipped in setup: Verify setup offers the fix, and the
@@ -336,6 +339,11 @@ export default async function SettingsPreviewPage({
               workspaceId={workspaceId}
               workspaceSlug={data.workspace.slug}
             />
+          }
+          personalSlack={
+            state === "slack-no-factory" ? (
+              <PersonalSlackFixture workspaceId={workspaceId} />
+            ) : undefined
           }
           workspaceId={workspaceId}
           workspaceProfile={Promise.resolve({

@@ -22,7 +22,8 @@ export type BotStreamInline =
   | { kind: "strong" | "em"; children: BotStreamInline[] }
   | { kind: "code"; text: string };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
+// A backtick fence has no other backtick on its line; ```code``` in a line is inline code.
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/u;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u;
 const BULLET = /^ {0,3}[-*+][ \t]+(.*)$/u;
 const NUMBERED = /^ {0,3}(\d{1,9})[.)][ \t]+(.*)$/u;
@@ -203,9 +204,23 @@ function findCloser(source: string, from: number, marker: string) {
       continue;
     }
     if (marker === "_" && /[\p{L}\p{N}]/u.test(source[index + 1] ?? "")) continue;
-    return index;
+    // Of three, the first ends a span still open inside `**`, and the last two close it.
+    return source[index + 2] === marker[0] && leavesOpen(source.slice(from, index), marker)
+      ? index + 1
+      : index;
   }
   return -1;
+}
+
+/** Whether text inside `**` still has a single marker waiting for its partner. */
+function leavesOpen(inner: string, marker: string) {
+  if (marker.length !== 2) return false;
+  const single = marker[0]!;
+  // Joined, because an opener can be followed by a link, code or another span.
+  const text = botStreamInline(inner)
+    .map((node) => (node.kind === "text" ? node.text : "x"))
+    .join("");
+  return [...text].some((char, at, chars) => char === single && /\S/u.test(chars[at + 1] ?? ""));
 }
 
 function renderInline(nodes: readonly BotStreamInline[], keyPrefix: string): ReactNode[] {

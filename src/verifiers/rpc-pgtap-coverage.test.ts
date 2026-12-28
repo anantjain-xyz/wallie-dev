@@ -14,7 +14,6 @@ const untestedRpcs = new Set([
   "claim_factory_actions_dispatch",
   "claim_factory_workflow_join_conflict_cleanup",
   "defer_factory_actions_dispatch",
-  "get_factory_judge_profile",
   "is_factory_workflow_exact_review_active",
   "is_factory_workflow_join_attempt_active",
   "is_factory_workflow_repository_validation_active",
@@ -32,7 +31,6 @@ const untestedRpcs = new Set([
   "read_factory_workflow_repository_delivery",
   "release_run_export",
   "reserve_factory_actions_observations",
-  "set_active_sandbox_provider",
   "settle_factory_actions_dispatch",
   "settle_factory_actions_observation",
 ]);

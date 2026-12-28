@@ -30,6 +30,9 @@ it.each(["agents", "analytics", "benchmarks", "inbox", "runs", "scorers"])(
       href: `/w/acme/${section}`,
       label: `Back to ${section}`,
     });
+    expect(
+      workspaceFailureDestination("acme", `/w/acme/${section}/missing`, null, "factory-b").href,
+    ).toBe(`/w/acme/${section}?factory=factory-b`);
   },
 );
 

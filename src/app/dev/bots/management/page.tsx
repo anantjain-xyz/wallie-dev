@@ -1,3 +1,7 @@
+import { notFound } from "next/navigation";
+
+import { isProductionDeploy } from "@/env/deploy";
+
 import { FIXTURE_BOTS_AT_CAP } from "../fixture-bot-list";
 import { FixtureChat } from "../fixture-chat";
 import { FixtureCreate, FixtureProfile } from "../fixture-management";
@@ -19,6 +23,8 @@ const longJob =
  * (`/dev/bots/create`, `/dev/bots/details`), since each covers the page.
  */
 export default function BotManagementFixturePage() {
+  if (isProductionDeploy()) notFound();
+
   return (
     <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">
       <header className="grid gap-1">

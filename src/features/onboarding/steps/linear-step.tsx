@@ -6,16 +6,18 @@ import { useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import { linearNeedsReconnect } from "@/features/onboarding/runtime-readiness";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
+import { LinearReconnectNotice } from "@/features/settings/linear-reconnect-notice";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter, InlineActionMessage } from "@/features/settings/settings-ui";
 import {
   LINEAR_KEY_ACCEPTED,
   useLinearKeyActions,
 } from "@/features/settings/use-linear-key-actions";
-import { workspaceIntegrationsPath } from "@/lib/routes";
+import { workspaceConnectorsPath, workspaceIntegrationsPath } from "@/lib/routes";
 import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 
 import { linearStepActionState, type LinearKeyCheck } from "./action-states";
@@ -40,7 +42,13 @@ export default function LinearStep({
   const [savedPreview, setSavedPreview] = useState<WorkspaceSecretPreview | null>(null);
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const workspaceId = data.workspace.id;
-  const savedSecret = data.linearSecret ?? savedPreview;
+  // A key saved here is newer than the page data until a refresh succeeds.
+  const savedSecret =
+    savedPreview &&
+    (!data.linearSecret ||
+      Date.parse(savedPreview.updatedAt) > Date.parse(data.linearSecret.updatedAt))
+      ? savedPreview
+      : data.linearSecret;
   const keyPresent = data.setupHealth.linearKey.configured || Boolean(savedSecret);
 
   const { saveKey, testKey } = useLinearKeyActions({
@@ -61,11 +69,18 @@ export default function LinearStep({
   useReportStepDraft(onDraftStateChange, { dirty: Boolean(draft.trim()), pending: busy });
   useReportStepActionState(onStepActionStateChange, linearStepActionState(data, keyCheck));
 
+  const reconnectNotice = linearNeedsReconnect(data.setupHealth) ? (
+    <LinearReconnectNotice connectorsHref={workspaceConnectorsPath(data.workspace.slug)} />
+  ) : null;
+
   if (!data.canManage) {
     return (
-      <p className="type-secondary text-muted">
-        {keyPresent ? "A Linear API key is saved." : "No Linear API key is saved."}
-      </p>
+      <div className="max-w-[76ch] space-y-4">
+        {reconnectNotice}
+        <p className="type-secondary text-muted">
+          {keyPresent ? "A Linear API key is saved." : "No Linear API key is saved."}
+        </p>
+      </div>
     );
   }
 
@@ -81,6 +96,7 @@ export default function LinearStep({
 
   return (
     <div className="max-w-[76ch] space-y-4">
+      {reconnectNotice}
       {savedSecret ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="type-secondary flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-muted">

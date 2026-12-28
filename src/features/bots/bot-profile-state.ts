@@ -191,6 +191,8 @@ export function useBotProfileEditor({
       announceRef.current(botManagementErrorCopy(result.error));
       return;
     }
+    // Known at once, for a save already queued behind this one.
+    botRef.current = { ...botRef.current, name: result.value };
     changedRef.current({ name: result.value });
     dispatch({
       type: "save-succeeded",
@@ -217,6 +219,7 @@ export function useBotProfileEditor({
       announceRef.current(botManagementErrorCopy(result.error));
       return;
     }
+    botRef.current = { ...botRef.current, job: result.value.job };
     changedRef.current({ job: result.value.job });
     dispatch({
       type: "save-succeeded",

@@ -601,10 +601,11 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     expect(captured.records.map((record) => record.status)).toEqual(["stale", "stale"]);
   });
 
-  it("invalidates evidence for new untracked files or a later commit", async () => {
-    const { sandbox, plan, sha } = await fixture([
-      command("new", "printf changed > new-source.txt"),
-    ]);
+  it.each([
+    ["new untracked files", "printf changed > new-source.txt"],
+    ["a later commit", "git commit -q --allow-empty -m later"],
+  ])("invalidates evidence for %s", async (_name, script) => {
+    const { sandbox, plan, sha } = await fixture([command("change", script)]);
     expect(
       (await captureValidationEvidence({ sandbox, plan, commitSha: sha })).records[0].status,
     ).toBe("stale");

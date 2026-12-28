@@ -407,10 +407,6 @@
     --panel-fill: var(--surface-sheet);
   }
 
-  .ui-drawer-footer {
-    background: var(--surface-overlay);
-  }
-
   .ui-shell-header {
     background: var(--page);
   }

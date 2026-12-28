@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import type { AgentRunCancelResponse } from "@/features/wallie/contracts";
 import { loadAttemptOrdinalForRun } from "@/features/wallie/server";
+import { logServerFailure } from "@/lib/http/server-failure";
 import { buildAgentRunActionErrorResponse, buildAgentRunCancelResponse } from "@/lib/wallie/http";
 import { cancelWallieRun } from "@/lib/wallie/service";
 
@@ -20,7 +21,10 @@ export async function POST(request: Request, { params }: AgentRunActionContext) 
     });
 
     const attemptCount = await loadAttemptOrdinalForRun(result.run.session_id, result.run.id).catch(
-      () => 1,
+      (error: unknown) => {
+        logServerFailure("run-cancel attempt lookup", error);
+        return 1;
+      },
     );
 
     const response: AgentRunCancelResponse = buildAgentRunCancelResponse({

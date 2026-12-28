@@ -1,11 +1,34 @@
-function patchLineKind(line: string) {
-  if (line.startsWith("@@")) return "hunk";
-  if (line.startsWith("+") && !line.startsWith("+++")) return "added";
-  if (line.startsWith("-") && !line.startsWith("---")) return "removed";
-  return "context";
+/** How to color each line. "---" and "+++" are file headers only outside a hunk's own lines. */
+function patchLineKinds(lines: readonly string[]) {
+  let oldLeft = 0;
+  let newLeft = 0;
+  return lines.map((line) => {
+    const inHunk = oldLeft > 0 || newLeft > 0;
+    if (!inHunk && line.startsWith("@@")) {
+      const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+      oldLeft = hunk ? Number(hunk[1] ?? 1) : 0;
+      newLeft = hunk ? Number(hunk[2] ?? 1) : 0;
+      return "hunk";
+    }
+    if (line.startsWith("+") && (inHunk || !line.startsWith("+++"))) {
+      newLeft -= 1;
+      return "added";
+    }
+    if (line.startsWith("-") && (inHunk || !line.startsWith("---"))) {
+      oldLeft -= 1;
+      return "removed";
+    }
+    if (!line.startsWith("\\")) {
+      oldLeft -= 1;
+      newLeft -= 1;
+    }
+    return "context";
+  });
 }
 
 export function ReviewUnifiedDiff({ patch, label }: { patch: string; label: string }) {
+  const lines = patch.split("\n");
+  const kinds = patchLineKinds(lines);
   return (
     <pre
       aria-label={label}
@@ -13,8 +36,8 @@ export function ReviewUnifiedDiff({ patch, label }: { patch: string; label: stri
       tabIndex={0}
     >
       <code>
-        {patch.split("\n").map((line, index) => {
-          const kind = patchLineKind(line);
+        {lines.map((line, index) => {
+          const kind = kinds[index];
           return (
             <span
               key={`${index}:${line.slice(0, 20)}`}

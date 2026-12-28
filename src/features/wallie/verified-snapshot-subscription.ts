@@ -44,6 +44,7 @@ export function createVerifiedSnapshotSubscription<
   let snapshot = hidden.loading;
   let revision = 0;
   let lastVerifiedAt = 0;
+  let scheduleRecheck = () => {};
   let cleanup: (() => void) | null = null;
   const listeners = new Set<() => void>();
   const recovery = createRealtimeRecovery({ available: () => online() });
@@ -58,6 +59,7 @@ export function createVerifiedSnapshotSubscription<
   function publishVerified(value: Value) {
     revision++;
     lastVerifiedAt = Date.now();
+    scheduleRecheck();
     publish(options.toSnapshot(value));
   }
 
@@ -124,28 +126,35 @@ export function createVerifiedSnapshotSubscription<
     function offline() {
       publish(hidden.offline);
     }
-    function recheck() {
+    function recheck(due: boolean) {
       if (!isVisible()) return;
-      if (!online()) {
-        offline();
-        return;
-      }
-      if (Date.now() - lastVerifiedAt >= VERIFIED_SNAPSHOT_RECHECK_MS) recovery.invalidate();
+      if (!online()) offline();
+      else if (due) recovery.invalidate();
     }
+    const recheckOld = () => recheck(Date.now() - lastVerifiedAt >= VERIFIED_SNAPSHOT_RECHECK_MS);
 
-    // Recovery itself reads again when the connection returns.
-    const interval = window.setInterval(recheck, VERIFIED_SNAPSHOT_RECHECK_MS);
-    window.addEventListener("focus", recheck);
+    // Counted from the last verified value. Recovery itself reads again when the connection returns.
+    let timer: number | undefined;
+    scheduleRecheck = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        scheduleRecheck();
+        recheck(true);
+      }, VERIFIED_SNAPSHOT_RECHECK_MS);
+    };
+    scheduleRecheck();
+    window.addEventListener("focus", recheckOld);
     window.addEventListener("offline", offline);
-    document.addEventListener("visibilitychange", recheck);
+    document.addEventListener("visibilitychange", recheckOld);
     if (!online()) offline();
     recovery.readFirst();
 
     return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", recheck);
+      window.clearTimeout(timer);
+      scheduleRecheck = () => {};
+      window.removeEventListener("focus", recheckOld);
       window.removeEventListener("offline", offline);
-      document.removeEventListener("visibilitychange", recheck);
+      document.removeEventListener("visibilitychange", recheckOld);
       unregister();
       detachRecovery();
     };

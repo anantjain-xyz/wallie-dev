@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
@@ -264,7 +264,7 @@ it("rebases and publishes after removing the previous primary grant and retainin
       { kind: "structured", value },
       {
         workspaceId,
-        agentPromptRevisions: [{ id: missingPrompt, workspaceId }],
+        agentPromptRevisions: [{ id: missingPrompt, workspaceId, promptMd: "" }],
         approvers: [],
         approvedGrants: [current, secondary].map((grant) => ({ ...grant, workspaceId })),
       },
@@ -399,6 +399,66 @@ it("focuses the same diagnostic again after selecting another step", async () =>
   fireEvent.click(diagnostic);
   const field = screen.getByRole("textbox", { name: "Step ID" });
   expect(field).toHaveValue("verify");
+  expect(field).toHaveFocus();
+});
+
+it("keeps a diagnostic on its step and transition after an earlier step is removed", async () => {
+  const step = (id: string) => ({ id, kind: "deterministic", operation: "checkpoint" });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        {
+          error: "Resolve the workflow diagnostics.",
+          diagnostics: [
+            { path: ["nodes", 0, "id"], message: "Check the first step." },
+            { path: ["nodes", 1, "id"], message: "Check the second step." },
+            { path: ["edges", 1, "id"], message: "Check the second transition." },
+          ],
+        },
+        { status: 422 },
+      ),
+    ),
+  );
+  openEditor({
+    ...initial,
+    graph: workflowGraphSchema.parse({
+      schemaVersion: 1,
+      kind: "graph",
+      entryNodeId: "prepare",
+      nodes: [step("prepare"), step("verify"), step("finish")],
+      edges: [
+        { id: "first", kind: "next", from: "prepare", to: "verify" },
+        { id: "second", kind: "next", from: "verify", to: "finish" },
+        { id: "third", kind: "next", from: "finish", to: "verify" },
+      ],
+      grants: [],
+    }),
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
+    target: { value: "prepare-source" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: /Check the first step/ });
+  fireEvent.click(screen.getByRole("button", { name: "Remove step" }));
+
+  expect(screen.queryByRole("button", { name: /Check the first step/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Check the second step/ }));
+  expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("verify");
+  fireEvent.click(screen.getByRole("button", { name: /Check the second transition/ }));
+  expect(screen.getByRole("textbox", { name: "Transition ID" })).toHaveValue("second");
+});
+
+it("leaves focus in a field chosen while the confirmation is closing", async () => {
+  openEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+  const back = screen.getByRole("link", { name: "Back to workflows" });
+  back.focus();
+  fireEvent.click(back);
+  const field = screen.getByLabelText("Step ID");
+  fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+  field.focus();
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
   expect(field).toHaveFocus();
 });
 

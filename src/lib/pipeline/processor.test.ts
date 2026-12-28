@@ -3781,14 +3781,14 @@ describe("processPipelineJob (generic stage runner)", () => {
   });
 
   it("refuses an explicit session repository change before binding the selected generation to a run", async () => {
-    const { admin, insertedRuns } = buildAdminMock({
+    const { admin, rpc } = buildAdminMock({
       session: baseSession({ github_repository_id: "replacement-repository" }),
       priorGitInput: { repository_id: "repo-1" },
     });
     expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("error");
     expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
     expect(mocked.octokitRequest).not.toHaveBeenCalled();
-    expect(insertedRuns).toEqual([]);
+    expect(rpc).not.toHaveBeenCalledWith("start_session_job_attempt", expect.anything());
   });
 
   it("refuses a selected input from another repository before provisioning", async () => {
@@ -5435,17 +5435,12 @@ describe("processPipelineJob (generic stage runner)", () => {
     ]);
   });
 
-  it("retains provider blockers and usage after an unsuccessful terminal result", async () => {
+  it("retains provider blockers and usage when the provider reports an error", async () => {
     const blocker = "Provider stopped: publication credentials unavailable.";
     mocked.createAgentRunner.mockReturnValueOnce(
       makeRunner([
         { type: "progress", text: "Validation passed; publication is blocked." },
-        {
-          type: "completion",
-          taskComplete: false,
-          summary: "Provider stopped",
-          usage: { inputTokens: 123, outputTokens: 45 },
-        },
+        { type: "usage", usage: { inputTokens: 123, outputTokens: 45 } },
         { type: "error", message: blocker },
       ]),
     );

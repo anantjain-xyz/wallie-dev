@@ -418,6 +418,18 @@ describe("SandboxProviderSection saves", () => {
     });
   });
 
+  it("locks the E2B fields during a save", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
+    renderSection({ variant: "onboarding" });
+    await user.click(screen.getByRole("radio", { name: /E2B/ }));
+    const key = screen.getByLabelText("API key");
+    await user.type(key, "synthetic-e2b-key");
+    await user.click(screen.getByRole("button", { name: "Save connection" }));
+    expect(key).toBeDisabled();
+    expect(screen.getByLabelText("Template (optional)")).toBeDisabled();
+  });
+
   it("locks Daytona fields during a save and preserves the draft after failure", async () => {
     const user = userEvent.setup();
     let resolveSave!: (response: Response) => void;

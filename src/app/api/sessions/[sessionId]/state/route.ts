@@ -5,6 +5,7 @@ import type {
   SessionPhaseMutationResult,
 } from "@/features/sessions/mutation-contracts";
 import { readSessionCommand } from "@/lib/sessions/commands";
+import { isSessionId } from "@/lib/sessions/session-id";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,13 @@ export async function GET(_request: Request, { params }: Params) {
     return NextResponse.json<SessionMutationErrorResponse>(
       { code: "unauthorized", error: "Unauthorized" },
       { status: 401 },
+    );
+  }
+
+  if (!isSessionId(sessionId)) {
+    return NextResponse.json<SessionMutationErrorResponse>(
+      { code: "not_found", error: "Session not found" },
+      { status: 404 },
     );
   }
 

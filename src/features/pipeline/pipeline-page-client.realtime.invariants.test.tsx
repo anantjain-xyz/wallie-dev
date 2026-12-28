@@ -387,7 +387,8 @@ describe("pipeline page realtime invariants", () => {
       await board.emit("agent_runs", {
         eventType,
         new: eventType === "DELETE" ? {} : run(status),
-        old: { id: "run-1", session_id: id },
+        // Postgres sends only the primary key of the old row.
+        old: { id: "run-1" },
       });
       return settle();
     };

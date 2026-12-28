@@ -5,6 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { ReviewUnifiedDiff } from "./review-unified-diff";
 import { SessionReviewDiff } from "./session-review-diff";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -123,6 +124,33 @@ it.each(["head", "base"] as const)(
     expect(fetchMock).toHaveBeenCalledTimes(1);
   },
 );
+
+it("colors changed lines that look like file headers inside a hunk", () => {
+  const patch = [
+    "--- a/notes.sql",
+    "+++ b/notes.sql",
+    "@@ -1,2 +1,2 @@",
+    " select 1;",
+    "--- old note",
+    "+++i;",
+    "--- a/next.sql",
+    "+++ b/next.sql",
+  ].join("\n");
+  render(<ReviewUnifiedDiff label="Diff" patch={patch} />);
+  const colors = [...screen.getByLabelText("Diff").querySelectorAll("span")].map(
+    ({ className }) => /text-(\w+)$/.exec(className)?.[1],
+  );
+  expect(colors).toEqual([
+    "foreground",
+    "foreground",
+    "accent",
+    "foreground",
+    "danger",
+    "success",
+    "foreground",
+    "foreground",
+  ]);
+});
 
 it("keeps a diff failure recoverable with a GitHub fallback", async () => {
   const fetchMock = vi

@@ -293,11 +293,24 @@ const complete = (
     candidate,
     checkId: "check-1",
     repository,
+    startedAt: new Date().toISOString(),
     userId: "user-1",
     workspaceId: "workspace-1",
   });
 
 describe("completeSandboxCapabilityCheck", () => {
+  it("lets cleanup reclaim a recorded sandbox 15 minutes after the check started", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T00:00:00Z") });
+    try {
+      await complete(adminMock().admin);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mocked.createSessionSandbox).toHaveBeenCalledWith(
+      expect.objectContaining({ recordedRecoveryAfter: new Date("2026-12-01T00:15:00Z") }),
+    );
+  });
+
   it("qualifies the saved factory runtime without reading the workspace's active defaults", async () => {
     const e2bConnection = {
       credentials: { apiKey: "fixture-key" },

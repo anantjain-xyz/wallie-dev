@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { serverFailure } from "@/lib/http/server-failure";
 import { sessionAttachmentReadParamsSchema } from "@/lib/storage/contracts";
 import { inlineContentDisposition } from "@/lib/storage/image-upload";
 import { sessionAttachmentBucket } from "@/lib/storage/session-attachment";
@@ -32,7 +33,11 @@ export async function GET(_request: Request, context: RouteContext) {
     .eq("id", parsedParams.data.sessionId)
     .maybeSingle();
   if (sessionError) {
-    return NextResponse.json({ error: sessionError.message }, { status: 500 });
+    return serverFailure(
+      "session-attachment lookup",
+      sessionError,
+      "Wallie could not load that image.",
+    );
   }
   if (!session) {
     return NextResponse.json({ error: "Session image not found." }, { status: 404 });

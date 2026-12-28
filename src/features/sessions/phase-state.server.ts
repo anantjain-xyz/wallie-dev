@@ -3,6 +3,7 @@ import "server-only";
 import type { QueryData, SupabaseClient } from "@supabase/supabase-js";
 
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
+import { logServerFailure } from "@/lib/http/server-failure";
 import type { Database } from "@/lib/supabase/database.types";
 
 import type { SessionPhaseMutationResult } from "./mutation-contracts";
@@ -34,7 +35,9 @@ export async function resolveSessionPhaseState(
       const { id, description, name, slug } = stage;
       currentStage = { id, description, name, slug, position: index + 1 };
     }
-  } catch {
+  } catch (error) {
+    // Callers may have committed a change already, so report no state instead of throwing.
+    logServerFailure("session-state pinned stage read", error);
     return null;
   }
   if (!currentStage) return null;

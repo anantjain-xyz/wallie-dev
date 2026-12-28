@@ -276,6 +276,8 @@ async function loadWallieStallTimeoutMs(
 
   if (error) {
     console.error("Failed to load the workspace stall timeout", { error, workspaceId });
+    // Without the workspace's own limit, call no run stalled.
+    return 0;
   }
   if (typeof data?.value_json !== "number" || !Number.isFinite(data.value_json)) {
     return RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms;

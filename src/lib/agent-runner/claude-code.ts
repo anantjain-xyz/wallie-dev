@@ -190,19 +190,14 @@ export class ClaudeCodeRunner implements AgentRunner {
           completion = event;
           bufferedUsageForwarded = false;
         } else {
-          if (event.type === "completion" && event.usage) bufferedUsageForwarded = true;
+          if (event.type === "usage") bufferedUsageForwarded = true;
           if (event.type === "error") {
             hadError = true;
             if (completion?.finalOutput?.trim()) {
               yield { type: "progress", text: completion.finalOutput };
             }
             if (completion?.usage && !bufferedUsageForwarded) {
-              yield {
-                type: "completion",
-                taskComplete: false,
-                summary: "Claude Code reported usage before an unsuccessful result",
-                usage: completion.usage,
-              };
+              yield { type: "usage", usage: completion.usage };
             }
             completion = undefined;
             yield* tools.gaps();
@@ -232,12 +227,7 @@ export class ClaudeCodeRunner implements AgentRunner {
         yield { type: "progress", text: completion.finalOutput };
       }
       if (completion?.usage) {
-        yield {
-          type: "completion",
-          usage: completion.usage,
-          taskComplete: false,
-          summary: "Claude Code reported usage before a nonzero exit",
-        };
+        yield { type: "usage", usage: completion.usage };
       }
       const redactedStderr = redactRunSensitiveText(safety.redact(stderrBuf));
       yield {
@@ -380,16 +370,7 @@ export function parseStreamJsonLine(line: string, tools?: ClaudeToolCapture): Ag
             ? [{ type: "progress", text: obj.result }]
             : [];
         if (!usage) return [...partialOutput, error];
-        return [
-          ...partialOutput,
-          {
-            type: "completion",
-            taskComplete: false,
-            summary: "Claude Code result was unsuccessful",
-            usage,
-          },
-          error,
-        ];
+        return [...partialOutput, { type: "usage", usage }, error];
       }
       const finalOutput = typeof obj.result === "string" ? obj.result : undefined;
       return [

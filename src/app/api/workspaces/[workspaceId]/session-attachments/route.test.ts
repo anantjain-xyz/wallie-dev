@@ -98,6 +98,16 @@ describe("POST /api/workspaces/[workspaceId]/session-attachments", () => {
     );
   });
 
+  it("answers 400 when the body is not a form", async () => {
+    grantAccess();
+
+    const response = await POST(new Request("http://localhost/", { body: "{}", method: "POST" }), {
+      params: Promise.resolve({ workspaceId: WORKSPACE_ID }),
+    });
+
+    expect(response.status).toBe(400);
+  });
+
   it("rejects a spoofed image before creating an admin client", async () => {
     grantAccess();
 

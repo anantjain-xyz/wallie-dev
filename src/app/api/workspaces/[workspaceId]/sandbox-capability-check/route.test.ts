@@ -103,6 +103,7 @@ describe("POST /api/workspaces/[workspaceId]/sandbox-capability-check", () => {
       admin,
       checkId: "check-1",
       repository,
+      startedAt: check.checkedAt,
       userId: "user-1",
       workspaceId: WORKSPACE_ID,
     });

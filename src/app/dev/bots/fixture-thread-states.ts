@@ -1235,7 +1235,13 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         draft: "Is this the same problem?",
         imageDrafts: [
           imageDraft(6, "runner.png", "#ea580c", "ready"),
-          imageDraft(7, "timeout.png", "#dc2626", "error", "Couldn’t upload the image. Retry."),
+          imageDraft(
+            7,
+            "timeout.png",
+            "#dc2626",
+            "error",
+            "The file contents do not match the selected image type. Remove it to send.",
+          ),
         ],
         imageError: "notes.pdf isn’t a PNG, JPEG or WebP image.",
       };

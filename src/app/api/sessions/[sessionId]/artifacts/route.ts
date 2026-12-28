@@ -6,6 +6,7 @@ import {
   renderMarkdownToHtml,
 } from "@/components/shared/markdown-content.server";
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
+import { serverFailure } from "@/lib/http/server-failure";
 import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -121,7 +122,11 @@ export async function GET(request: Request, context: RouteContext) {
     .maybeSingle();
 
   if (sessionError) {
-    return NextResponse.json({ error: sessionError.message }, { status: 500 });
+    return serverFailure(
+      "session-artifacts lookup",
+      sessionError,
+      "Couldn’t load this session. Try again.",
+    );
   }
   if (!sessionRow) {
     return NextResponse.json({ error: "Session not found." }, { status: 404 });
@@ -180,7 +185,11 @@ export async function GET(request: Request, context: RouteContext) {
     // physical row order into authority for the review or historical body.
     const { data: candidates, error: artifactError } = await bodyQuery.limit(2);
     if (artifactError) {
-      return NextResponse.json({ error: artifactError.message }, { status: 500 });
+      return serverFailure(
+        "session-artifacts artifact read",
+        artifactError,
+        "Couldn’t load the artifacts. Try again.",
+      );
     }
     const artifactRow = candidates?.[0];
     if (!artifactRow) {
@@ -237,7 +246,11 @@ export async function GET(request: Request, context: RouteContext) {
     .order("version", { ascending: false });
 
   if (artifactError) {
-    return NextResponse.json({ error: artifactError.message }, { status: 500 });
+    return serverFailure(
+      "session-artifacts artifact read",
+      artifactError,
+      "Couldn’t load the artifacts. Try again.",
+    );
   }
 
   const [{ data: feedbackRows, error: feedbackError }, { data: runRows, error: runError }] =
@@ -257,10 +270,18 @@ export async function GET(request: Request, context: RouteContext) {
     ]);
 
   if (feedbackError) {
-    return NextResponse.json({ error: feedbackError.message }, { status: 500 });
+    return serverFailure(
+      "session-artifacts feedback read",
+      feedbackError,
+      "Couldn’t load the artifacts. Try again.",
+    );
   }
   if (runError) {
-    return NextResponse.json({ error: runError.message }, { status: 500 });
+    return serverFailure(
+      "session-artifacts run read",
+      runError,
+      "Couldn’t load the artifacts. Try again.",
+    );
   }
 
   const rejectedVersions = new Set((feedbackRows ?? []).map((row) => row.target_version));

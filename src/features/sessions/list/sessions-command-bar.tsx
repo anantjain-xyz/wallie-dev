@@ -185,16 +185,18 @@ export function SessionsCommandBar({
     updateQueryState({ query: value });
   }
 
+  // Clearing again before an earlier clear is answered must not forget that clear: its answer
+  // would then replace whatever was typed since.
   function handleClearSearch() {
     const needsNavigation = Boolean(latestQueryRef.current.query.trim());
-    setSearch({ ...search, draft: "", submitted: needsNavigation ? "" : null });
+    setSearch({ ...search, draft: "", ...(needsNavigation && { submitted: "" }) });
     if (needsNavigation) updateQueryState({ query: "" });
     searchInputRef.current?.focus();
   }
 
   function handleClear() {
     const needsNavigation = hasActiveFilters(latestQueryRef.current);
-    setSearch({ ...search, draft: "", submitted: needsNavigation ? "" : null });
+    setSearch({ ...search, draft: "", ...(needsNavigation && { submitted: "" }) });
     if (needsNavigation) updateQueryState(DEFAULT_QUERY_STATE);
     searchInputRef.current?.focus();
   }

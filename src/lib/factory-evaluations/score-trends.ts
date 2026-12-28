@@ -123,6 +123,7 @@ export async function loadScoreTrendPanel(
     revisionId,
     policyId,
     ...(read === "limit" ? { limitExceeded: true } : {}),
+    ...(revisionOptions?.next ? { olderRevisionsOmitted: true } : {}),
   };
 }
 

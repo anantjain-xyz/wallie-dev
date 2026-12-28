@@ -405,7 +405,8 @@ export function RevisionReviewPanel({
             type="button"
             className={buttonClass}
             disabled={loading}
-            onClick={() => setThreadPage(threads.nextCursor)}
+            // A copy, so asking for the same page again after a failure still loads it.
+            onClick={() => setThreadPage(threads.nextCursor && { ...threads.nextCursor })}
           >
             Load more unresolved threads
           </Button>
@@ -469,7 +470,7 @@ export function RevisionReviewPanel({
             type="button"
             className={buttonClass}
             disabled={loading}
-            onClick={() => setBatchPage(history.nextCursor)}
+            onClick={() => setBatchPage(history.nextCursor && { ...history.nextCursor })}
           >
             Load more feedback batches
           </Button>

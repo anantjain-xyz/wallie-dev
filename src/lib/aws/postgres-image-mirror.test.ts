@@ -373,10 +373,18 @@ describe("PostgreSQL ECR image mirror", () => {
     expect(h.calls.some((call) => call.command === "aws")).toBe(false);
   });
 
-  it("stops before upload when repository ownership or scan mode differs", async () => {
+  it.each([
+    ["repository ownership", { tags: [] }, "ownership marker"],
+    [
+      "the registry scan type",
+      { registryScan: { registryId: account, scanningConfiguration: { scanType: "ENHANCED" } } },
+      "BASIC ECR scanning is required",
+    ],
+    ["the repository scan mode", { effective: { scanningConfigurations: [] } }, "scan-on-push"],
+  ])("stops before upload when %s differs", async (_name, overrides, message) => {
     const h = harness();
-    h.overrides.tags = [];
-    await expect(mirrorPostgresImage(base, h.dependencies)).rejects.toThrow("ownership marker");
+    Object.assign(h.overrides, overrides);
+    await expect(mirrorPostgresImage(base, h.dependencies)).rejects.toThrow(message);
     expect(h.calls.some((call) => call.command === "skopeo" && call.args[0] === "copy")).toBe(
       false,
     );

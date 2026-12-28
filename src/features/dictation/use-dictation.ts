@@ -252,9 +252,12 @@ export function useDictation({
       if (discard) chunksRef.current = [];
       const recorder = recorderRef.current;
       recorderRef.current = null;
-      if (recorder && recorder.state !== "inactive") {
+      if (recorder && (discard || recorder.state !== "inactive")) {
+        // A stopped recorder may still have its last events to fire.
         recorder.ondataavailable = null;
         recorder.onstop = null;
+      }
+      if (recorder && recorder.state !== "inactive") {
         try {
           recorder.stop();
         } catch {

@@ -653,7 +653,7 @@ export function AgentPromptForm({
           title="Put it into use"
         >
           <AgentUseStatus
-            editing={{ unsavedRevision: unsaved ? basedOn + 1 : null }}
+            editing={{ unsavedRevision: unsaved ? latestRevision + 1 : null }}
             latest={{ revision: latestRevision, empty: latestEmpty }}
             state={releaseState}
           />

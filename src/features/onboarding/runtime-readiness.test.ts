@@ -84,6 +84,7 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
       fullName: "acme/app",
       repositoryId,
     },
+    linearConnector: null,
     linearKey: { configured: true },
     primaryRepositoryProfile: {
       configured: true,
@@ -177,6 +178,25 @@ describe("buildRuntimeReadiness", () => {
         repositorySetup: { repositoryId, status: "not_set_up" },
       }).canComplete,
     ).toBe(false);
+  });
+
+  it("asks for the repository profile when only that is missing", () => {
+    const unprofiled = {
+      ...health(),
+      primaryRepositoryProfile: { configured: false, fullName: null, repositoryId: null },
+    };
+    const checklist = buildVerifyChecklist({
+      agentConfig: { agent_provider: "claude-code" },
+      health: unprofiled,
+      onboarding: onboarding(),
+    });
+    for (const id of ["repository-setup", "provider-credentials"]) {
+      const item = checklist.find((entry) => entry.id === id);
+      expect(item).toMatchObject({
+        detail: expect.stringContaining("Save the selected repository’s profile"),
+        passed: false,
+      });
+    }
   });
 
   it("requires an Anthropic API key for claude-code", () => {
@@ -502,6 +522,46 @@ describe("buildVerifyChecklist", () => {
     expect(linearConnected(current)).toBe(true);
     expect(checklist.find((item) => item.id === "linear")).toMatchObject({
       detail: "The Linear API key is saved. Issues route with the workspace’s Linear settings.",
+      passed: true,
+    });
+  });
+
+  it.each([[[]], [["linear" as const]]])(
+    "needs attention in Settings while the connector waits for a replaced key, with %j skipped",
+    (skippedSteps) => {
+      const current = health({ linearConnector: "needs_reconnect" });
+      const checklist = buildVerifyChecklist({
+        agentConfig: current.agentConfig.values,
+        health: current,
+        mode: "settings",
+        onboarding: onboarding({ completedSteps: [], skippedSteps }),
+      });
+
+      expect(verifyBlockersFromChecklist(checklist)).toEqual([
+        {
+          detail: expect.stringMatching(/Linear API key changed.*Reconnect Linear/u),
+          id: "linear",
+          label: "Linear configured",
+          step: "linear",
+        },
+      ]);
+    },
+  );
+
+  it("does not ask to reconnect a connector once its key is removed", () => {
+    const current = health({
+      linearConnector: "needs_reconnect",
+      linearKey: { configured: false },
+    });
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      mode: "settings",
+      onboarding: onboarding({ completedSteps: [], skippedSteps: ["linear"] }),
+    });
+
+    expect(checklist.find((item) => item.id === "linear")).toMatchObject({
+      detail: "Linear was skipped. Sessions start from prompts until a Linear API key is saved.",
       passed: true,
     });
   });

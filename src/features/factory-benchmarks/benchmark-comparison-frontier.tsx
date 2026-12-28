@@ -100,13 +100,14 @@ export type ComparisonMode = "choose" | "progress" | "result";
 
 export function comparisonMode(
   frontier: BenchmarkFrontier,
-  comparison: Pick<BenchmarkComparison, "counts">,
+  { counts, scheduleState }: Pick<BenchmarkComparison, "counts" | "scheduleState">,
   requiresScorerChoice: boolean,
 ): ComparisonMode {
   if (requiresScorerChoice) return "choose";
   const { status, reason } = frontier.recommendation;
   if (reason === "comparison_in_progress") return "progress";
-  return status === "unavailable" && trialsToRun(comparison.counts) > 0 ? "progress" : "result";
+  const unfinished = trialsToRun(counts) + (scheduleState === "canceled" ? counts.canceled : 0);
+  return status === "unavailable" && unfinished > 0 ? "progress" : "result";
 }
 
 export function ComparisonVerdict({
@@ -178,7 +179,7 @@ export function ComparisonVerdict({
       action = scheduleAction;
     } else if (comparison.scheduleState === "canceled") {
       tone = "warn";
-      headline = `No recommendation: the schedule was canceled with ${plural(left, "trial")} not run.`;
+      headline = `No recommendation: the schedule was canceled with ${plural(left + comparison.counts.canceled, "trial")} not run.`;
       detail =
         "A canceled schedule can’t be resumed. Freeze a new comparison from the suite to finish the work.";
       action = (

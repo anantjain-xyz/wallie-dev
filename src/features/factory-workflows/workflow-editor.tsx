@@ -85,6 +85,7 @@ import {
 } from "./editor-graph";
 import {
   diagnosticSection,
+  diagnosticsAfterRemoval,
   diagnosticStep,
   diagnosticTransition,
   editedSections,
@@ -755,6 +756,7 @@ export function WorkflowEditor({
       // The restored copy becomes the unsaved edits, which get their own copy.
       if (confirmation.source !== "kept") removeRecovery(confirmation.source);
       setGraph(recovery.graph);
+      setDiagnostics([]);
       setRoles(recovery.roles);
       setNodeIndex(0);
       setEdgeIndex(0);
@@ -780,6 +782,7 @@ export function WorkflowEditor({
     const next = deleteEditorNode(graph, nodeIndex);
     const survivor = Math.min(nodeIndex, next.nodes.length - 1);
     setGraph(next);
+    setDiagnostics((current) => diagnosticsAfterRemoval(current, graph, next));
     setNodeIndex(Math.max(0, survivor));
     setEdgeIndex(0);
     setFocusRequest({
@@ -812,7 +815,9 @@ export function WorkflowEditor({
 
   function removeTransition() {
     const survivor = Math.min(edgeIndex, graph.edges.length - 2);
-    setGraph(updateEditorEdge(graph, edgeIndex));
+    const next = updateEditorEdge(graph, edgeIndex);
+    setGraph(next);
+    setDiagnostics((current) => diagnosticsAfterRemoval(current, graph, next));
     setEdgeIndex(Math.max(0, survivor));
     // The removed row's button may unmount, so keep focus on the transitions that remain.
     setFocusRequest({

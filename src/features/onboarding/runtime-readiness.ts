@@ -53,6 +53,8 @@ export type VerifyChecklistItem = {
     | "sandbox-connection";
   label: string;
   passed: boolean;
+  /** Needs attention, but no other check waits on it. */
+  standalone?: boolean;
   statusLabel?: string;
   step: WorkspaceOnboardingStep;
 };
@@ -137,7 +139,9 @@ export function buildRuntimeReadiness(input: {
     {
       detail: configValid
         ? "The agent settings meet the setup requirements."
-        : "Review the highlighted agent settings.",
+        : providerModelValid
+          ? "Review the highlighted agent settings."
+          : `Choose a model that ${AGENT_PROVIDER_LABELS[provider]} supports.`,
       id: "agent-config",
       label: "Agent settings",
       passed: configValid,
@@ -182,7 +186,9 @@ export function buildRuntimeReadiness(input: {
         {
           detail:
             input.repositorySetup.status === "ready" && input.repositorySetup.repositoryId
-              ? "Selected repository setup is ready for sandboxed CLI runs."
+              ? input.repositorySetup.repositoryId === input.primaryRepositoryId
+                ? "Selected repository setup is ready for sandboxed CLI runs."
+                : "Save the selected repository’s profile before Claude Code can run."
               : "Selected repository Wallie setup must be ready before Claude Code can run.",
           id: "claude-repository",
           label: "Sandbox repository",
@@ -294,7 +300,8 @@ export function capabilityCheckMatchesCurrentSetup(health: OnboardingSetupHealth
 }
 
 /**
- * Whether Linear is connected: a saved API key. Every workspace gets a default routing row when it
+ * Whether Linear is connected: a saved API key (`linearNeedsReconnect` covers a connector left on
+ * an older one). Every workspace gets a default routing row when it
  * is created, and routing is edited in Workspace → Integrations and Factory → Connectors, so the
  * key is the only thing a workspace has to add. Onboarding's Verify step and Settings → Verify
  * setup both read Linear readiness from here.
@@ -302,6 +309,19 @@ export function capabilityCheckMatchesCurrentSetup(health: OnboardingSetupHealth
 export function linearConnected(health: Pick<OnboardingSetupHealth, "linearKey">) {
   return health.linearKey.configured;
 }
+
+/**
+ * Whether the Linear connector was set up with a key that has since been replaced. It does nothing
+ * until someone reconnects it in Factory → Connectors, so Linear must not read as done.
+ */
+export function linearNeedsReconnect(
+  health: Pick<OnboardingSetupHealth, "linearConnector" | "linearKey">,
+) {
+  return linearConnected(health) && health.linearConnector === "needs_reconnect";
+}
+
+export const LINEAR_RECONNECT_DETAIL =
+  "The Linear API key changed, so mapped teams and projects stopped syncing. Reconnect Linear in Factory → Connectors.";
 
 export function buildVerifyChecklist(input: {
   agentConfig: AgentConfigMap;
@@ -351,8 +371,11 @@ export function buildVerifyChecklist(input: {
     : completedSteps.has("pipeline");
   // Linear is optional, as in onboarding: a saved key connects it, and skipping the Linear step
   // is a decision to start from prompts. A completed step whose key was later removed is not.
+  // Settings also fails it while the connector must be reconnected; onboarding only shows that,
+  // because the fix is outside setup.
+  const needsReconnect = linearNeedsReconnect(input.health);
   const linearPassed = useSetupHealth
-    ? linearConnected(input.health) || skippedSteps.has("linear")
+    ? !needsReconnect && (linearConnected(input.health) || skippedSteps.has("linear"))
     : stepSatisfied("linear");
   const runtimePassed = useSetupHealth
     ? input.health.agentConfig.configured || stepSatisfied("runtime")
@@ -382,7 +405,9 @@ export function buildVerifyChecklist(input: {
     {
       detail: input.health.selectedRepository.configured
         ? input.health.repositorySetup.status === "ready"
-          ? "Selected repository setup is ready."
+          ? input.health.repositorySetup.repositoryId === primaryRepositoryId
+            ? "Selected repository setup is ready."
+            : "Save the selected repository’s profile to finish setup."
           : input.health.repositorySetup.status === "pr_open"
             ? "Merge the repository’s setup pull request before verifying."
             : input.health.repositorySetup.status === "conflict"
@@ -413,17 +438,21 @@ export function buildVerifyChecklist(input: {
     },
     {
       detail: useSetupHealth
-        ? linearConnected(input.health)
-          ? "The Linear API key is saved. Issues route with the workspace’s Linear settings."
-          : linearPassed
-            ? "Linear was skipped. Sessions start from prompts until a Linear API key is saved."
-            : "Save a Linear API key, or skip Linear in setup to start from prompts."
+        ? needsReconnect
+          ? LINEAR_RECONNECT_DETAIL
+          : linearConnected(input.health)
+            ? "The Linear API key is saved. Issues route with the workspace’s Linear settings."
+            : linearPassed
+              ? "Linear was skipped. Sessions start from prompts until a Linear API key is saved."
+              : "Save a Linear API key, or skip Linear in setup to start from prompts."
         : stepSatisfied("linear")
           ? "Linear step completed or skipped."
           : "Complete the Linear step.",
       id: "linear",
       label: useSetupHealth ? "Linear configured" : "Linear completed",
       passed: linearPassed,
+      // Sessions and the sandbox check run without the connector.
+      ...(useSetupHealth && needsReconnect ? { standalone: true } : {}),
       step: "linear",
     },
     {

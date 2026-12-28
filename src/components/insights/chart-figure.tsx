@@ -128,7 +128,6 @@ export function ChartFigure({
       clearSelection();
       return;
     }
-    if (selectedRef.current === mark) return;
     highlight(mark);
     const next = readMark(mark, index);
     setReading(next);

@@ -12,6 +12,7 @@ import {
   mapWorkspaceMemberRow,
 } from "@/features/workspace-members/model";
 import type { WorkspaceMemberRow } from "@/features/workspace-members/types";
+import { serverFailure } from "@/lib/http/server-failure";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -48,9 +49,10 @@ export async function GET(request: Request, { params }: Params) {
     .maybeSingle();
 
   if (sessionError) {
-    return NextResponse.json<RunHistoryErrorResponse>(
-      { error: sessionError.message },
-      { status: 500 },
+    return serverFailure(
+      "run-history lookup",
+      sessionError,
+      "Couldn’t load this session. Try again.",
     );
   }
 
@@ -97,9 +99,6 @@ export async function GET(request: Request, { params }: Params) {
       })),
     });
   } catch (error) {
-    return NextResponse.json<RunHistoryErrorResponse>(
-      { error: error instanceof Error ? error.message : "Could not load run history." },
-      { status: 500 },
-    );
+    return serverFailure("run-history read", error, "Couldn’t load the run history. Try again.");
   }
 }

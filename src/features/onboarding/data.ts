@@ -265,6 +265,7 @@ type PipelineRow = Pick<Tables<"pipelines">, "id" | "is_default" | "name" | "ope
 type PipelineStageRow = Pick<
   Tables<"pipeline_stages">,
   | "approver_member_ids"
+  | "approvers_left_at"
   | "anyone_can_approve"
   | "archived_at"
   | "description"
@@ -327,7 +328,6 @@ type OnboardingSnapshot = {
   codexCredentials: {
     account_email: string | null;
     access_token_expires_at: string | null;
-    auth_reconnect_reason: string | null;
     auth_reconnect_required: boolean;
     credential_type: string;
     updated_at: string;
@@ -336,7 +336,6 @@ type OnboardingSnapshot = {
   cursorCredentials: {
     account_email: string | null;
     api_key_expires_at: string;
-    reconnect_reason: string | null;
     reconnect_required: boolean;
     updated_at: string;
   } | null;
@@ -345,6 +344,7 @@ type OnboardingSnapshot = {
   openCodeCredentialsCheckedAt: string;
   openCodeProviderCredentials: Array<{ providerId: string; updatedAt: string }>;
   github: WorkspaceGitHubData;
+  linearConnector: OnboardingSetupHealth["linearConnector"];
   linearRoutingRow: LinearRoutingRow | null;
   onboardingRow: Tables<"workspace_onboarding">;
   pipelineRow: PipelineRow | null;
@@ -385,7 +385,7 @@ function createOnboardingSnapshot(
         context.supabase
           .from("pipeline_stages")
           .select(
-            "id, pipeline_id, position, slug, name, description, prompt_template_md, anyone_can_approve, approver_member_ids, archived_at",
+            "id, pipeline_id, position, slug, name, description, prompt_template_md, anyone_can_approve, approver_member_ids, approvers_left_at, archived_at",
           )
           .eq("workspace_id", workspaceId)
           .eq("pipeline_id", pipelineId)
@@ -399,6 +399,7 @@ function createOnboardingSnapshot(
       pipelineResult,
       stageResult,
       secretResult,
+      linearConnectorResult,
       routingResult,
       agentConfigResult,
       providerResults,
@@ -423,6 +424,9 @@ function createOnboardingSnapshot(
         admin.rpc("load_workspace_onboarding_secret_previews", {
           target_workspace_id: workspaceId,
         }),
+      ),
+      timing.segment("snapshot.linear-connector", () =>
+        admin.rpc("read_workspace_linear_connector_status", { p_workspace_id: workspaceId }),
       ),
       timing.segment("snapshot.routing", async () => {
         const [mappings, stages] = await Promise.all([
@@ -458,7 +462,7 @@ function createOnboardingSnapshot(
             admin
               .from("user_codex_credentials")
               .select(
-                "account_email, access_token_expires_at, auth_reconnect_reason, auth_reconnect_required, credential_type, updated_at",
+                "account_email, access_token_expires_at, auth_reconnect_required, credential_type, updated_at",
               )
               .eq("user_id", context.user.id)
               .maybeSingle(),
@@ -473,9 +477,7 @@ function createOnboardingSnapshot(
           timestampQueryResult(
             admin
               .from("user_cursor_credentials")
-              .select(
-                "account_email, api_key_expires_at, reconnect_reason, reconnect_required, updated_at",
-              )
+              .select("account_email, api_key_expires_at, reconnect_required, updated_at")
               .eq("user_id", context.user.id)
               .maybeSingle(),
           ),
@@ -540,6 +542,14 @@ function createOnboardingSnapshot(
     ]) {
       if (error) throw error;
     }
+    // It only decides whether to ask for a reconnect, so setup still loads without it,
+    // for example before the API has seen a function that this deployment added.
+    if (linearConnectorResult.error) {
+      console.error("[onboarding] could not read the Linear connector status", {
+        error: linearConnectorResult.error.message,
+        workspaceId,
+      });
+    }
 
     return {
       agentConfigRows: (agentConfigResult.data ?? []) as AgentConfigRow[],
@@ -558,6 +568,7 @@ function createOnboardingSnapshot(
         updatedAt: row.updated_at,
       })),
       github,
+      linearConnector: linearConnectorResult.data as OnboardingSetupHealth["linearConnector"],
       linearRoutingRow: routingResult.data as LinearRoutingRow | null,
       onboardingRow,
       pipelineRow: pipelineResult.data as PipelineRow | null,
@@ -579,6 +590,7 @@ function derivePipeline(snapshot: OnboardingSnapshot): PipelineConfiguration | n
   if (!snapshot.pipelineRow) return null;
   const mapStage = (stage: PipelineStageRow): PipelineStage => ({
     approverMemberIds: stage.approver_member_ids ?? [],
+    approversLeft: Boolean(stage.approvers_left_at),
     anyoneCanApprove: stage.anyone_can_approve,
     description: stage.description,
     id: stage.id,
@@ -665,6 +677,7 @@ function deriveSetupHealth(
       ? mapSandboxCapabilityCheckRow(latestSandboxRow)
       : null,
     sandboxConnection: deriveActiveSandboxConnectionHealth(snapshot.sandboxSettings),
+    linearConnector: snapshot.linearConnector,
     linearKey: {
       configured: Boolean(linearSecret),
     },
@@ -770,8 +783,17 @@ export async function loadWorkspaceOnboardingDataForContext(
 async function loadRepositorySelectionHealthDelta(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   workspaceId: string,
-  selectedRepositoryId: string | null,
+  savedSelectionId: string | null,
 ): Promise<OnboardingSetupHealthDelta> {
+  const profileResult = await admin
+    .from("workspace_repository_profiles")
+    .select("github_repository_id")
+    .eq("workspace_id", workspaceId)
+    .eq("is_primary", true)
+    .maybeSingle();
+  if (profileResult.error) throw profileResult.error;
+  // Without a saved selection, the page uses the primary profile's repository.
+  const selectedRepositoryId = savedSelectionId ?? profileResult.data?.github_repository_id ?? null;
   if (!selectedRepositoryId) {
     return {
       latestSandboxCapabilityCheck: null,
@@ -792,34 +814,27 @@ async function loadRepositorySelectionHealthDelta(
     };
   }
 
-  const [repositoryResult, profileResult, setupResult, latestSandboxCapabilityCheck] =
-    await Promise.all([
-      admin
-        .from("github_repositories")
-        .select("id, full_name, is_archived")
-        .eq("workspace_id", workspaceId)
-        .eq("id", selectedRepositoryId)
-        .maybeSingle(),
-      admin
-        .from("workspace_repository_profiles")
-        .select("github_repository_id")
-        .eq("workspace_id", workspaceId)
-        .eq("is_primary", true)
-        .maybeSingle(),
-      admin
-        .from("repository_onboarding_status")
-        .select("github_repository_id, status")
-        .eq("workspace_id", workspaceId)
-        .eq("github_repository_id", selectedRepositoryId)
-        .maybeSingle(),
-      getLatestSandboxCapabilityCheck({
-        admin,
-        repositoryId: selectedRepositoryId,
-        workspaceId,
-      }),
-    ]);
+  const [repositoryResult, setupResult, latestSandboxCapabilityCheck] = await Promise.all([
+    admin
+      .from("github_repositories")
+      .select("id, full_name, is_archived")
+      .eq("workspace_id", workspaceId)
+      .eq("id", selectedRepositoryId)
+      .maybeSingle(),
+    admin
+      .from("repository_onboarding_status")
+      .select("github_repository_id, status")
+      .eq("workspace_id", workspaceId)
+      .eq("github_repository_id", selectedRepositoryId)
+      .maybeSingle(),
+    getLatestSandboxCapabilityCheck({
+      admin,
+      repositoryId: selectedRepositoryId,
+      workspaceId,
+    }),
+  ]);
 
-  const firstError = repositoryResult.error ?? profileResult.error ?? setupResult.error;
+  const firstError = repositoryResult.error ?? setupResult.error;
   if (firstError) throw firstError;
 
   const repository =
