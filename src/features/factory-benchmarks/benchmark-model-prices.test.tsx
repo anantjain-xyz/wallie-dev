@@ -437,6 +437,7 @@ describe("model prices section", () => {
     await waitFor(() => expect(first.getByRole("button", { name: "Cancel" })).toBeEnabled());
     fireEvent.click(first.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(refresh).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "Enter price for openai/model-tiny" }));
     const second = within(screen.getByRole("dialog", { name: "Enter model price" }));
