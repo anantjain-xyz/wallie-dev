@@ -11473,41 +11473,6 @@ export type Database = {
           },
         ]
       }
-      workspace_run_retention: {
-        Row: {
-          context_days: number | null
-          evidence_days: number | null
-          last_swept_at: string | null
-          transcript_days: number | null
-          updated_at: string
-          workspace_id: string
-        }
-        Insert: {
-          context_days?: number | null
-          evidence_days?: number | null
-          last_swept_at?: string | null
-          transcript_days?: number | null
-          updated_at?: string
-          workspace_id: string
-        }
-        Update: {
-          context_days?: number | null
-          evidence_days?: number | null
-          last_swept_at?: string | null
-          transcript_days?: number | null
-          updated_at?: string
-          workspace_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "workspace_run_retention_workspace_id_fkey"
-            columns: ["workspace_id"]
-            isOneToOne: true
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       workspace_sandbox_cleanup_receipts: {
         Row: {
           confirmed_at: string
@@ -20480,31 +20445,6 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "workspace_repository_profiles"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      save_workspace_run_retention: {
-        Args: {
-          p_actor_user_id: string
-          p_confirm_shortening: boolean
-          p_context_days?: number
-          p_evidence_days?: number
-          p_expected_limits: Json
-          p_transcript_days?: number
-          p_workspace_id: string
-        }
-        Returns: {
-          context_days: number | null
-          evidence_days: number | null
-          last_swept_at: string | null
-          transcript_days: number | null
-          updated_at: string
-          workspace_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspace_run_retention"
           isOneToOne: true
           isSetofReturn: false
         }

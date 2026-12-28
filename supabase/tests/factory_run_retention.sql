@@ -157,11 +157,6 @@ select results_eq($$select f.label || '=' || coalesce(p.transcript_days::text, '
   from public.factory_run_retention p join frr_factories f on f.id = p.factory_id
   where p.workspace_id = pg_temp.frr(10) order by f.label$$,
   $$values ('A=1/1/1'), ('B=30/30/60')$$, 'each factory keeps its own saved limits');
-select is((select count(*) from public.workspace_run_retention where workspace_id = pg_temp.frr(10)), 0::bigint,
-  'factory saves never write the retired workspace table');
-select throws_ok($$select public.save_workspace_run_retention(pg_temp.frr(10), pg_temp.frr(1),
-  '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1, 1)$$,
-  'PT409', 'Run retention is saved per factory.', 'the retired workspace save asks the editor to reload');
 
 -- ---------------------------------------------------------------- sweep
 

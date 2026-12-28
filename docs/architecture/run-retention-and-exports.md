@@ -62,10 +62,9 @@ call (least recently swept first).
 
 `20261220200200_factory_run_retention` copied each workspace's
 `workspace_run_retention` limits to every factory in that workspace, active or
-archived, so no content expires sooner or stays longer on deploy. That table
-stays in place but is no longer read or written, and
-`save_workspace_run_retention` now refuses with `PT409` so an old Settings page
-asks the editor to reload. A later migration can drop both.
+archived, so no content expired sooner or stayed longer on deploy.
+`20261228042400_drop_workspace_run_retention` then dropped that table and its
+save function.
 
 ## Export contract
 
